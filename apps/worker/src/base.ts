@@ -494,14 +494,6 @@ export class Base extends DurableObject<Env> {
     return { ...this.#told(note), ...(role && { role }) };
   }
 
-  /** What members' own records are told of a project here: none of its words once it is for owners only. */
-  projectNow(noteId: string, caller: Caller): ToldProject | Forbidden | undefined {
-    const ctx = this.context(caller);
-    if ("status" in ctx) return ctx;
-    const note = getNote(this.sql, noteId);
-    return note?.type === "Project" && note.deletedAt === null ? this.#told(note) : undefined;
-  }
-
   #told(note: NoteRow): ToldProject {
     return { project: note.id, rev: note.rev, line: projectLine(this.sql, note) };
   }

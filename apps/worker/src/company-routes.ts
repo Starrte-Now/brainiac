@@ -361,10 +361,11 @@ export async function routeCompanies(
     const kept = await own.keepProject({ ...said, company: of, line: { ...line, title } }, part, PERSON);
     if ("status" in kept) return written(kept) ?? json({ state: "waiting" });
     // It may have changed since it was read, and been told while their record didn't listen yet.
-    // Asked as the record tells it, since a member no longer sees one that turned owners-only.
-    const latest = await record.projectNow(noteId, caller);
-    if (!latest || "status" in latest || latest.rev === said.rev) return json(kept);
-    await own.hearProject({ ...latest, company: of });
+    const latest = await record.project(noteId, caller);
+    const seen = latest && !("status" in latest) ? latest : undefined;
+    if (seen?.rev === said.rev) return json(kept);
+    // One they may no longer see is taken back, as the change that hid it would.
+    await own.hearProject({ ...(seen ?? { project: noteId, rev: said.rev + 1, line: null }), company: of });
     const left = await own.keeping(company.id, noteId, PERSON);
     return "status" in left ? refusal(left) : json(left);
   }

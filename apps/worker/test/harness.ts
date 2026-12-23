@@ -149,17 +149,21 @@ export class TestBase extends Base {
       .map((row) => row.id);
   }
 
-  #hidesOnceRead = false;
+  #onceRead: "hide" | "unseat" | undefined;
 
-  /** Has the next project a member reads turn owners-only right after, as if an owner did it meanwhile. */
-  hideOnceRead(): void {
-    this.#hidesOnceRead = true;
+  /** Has the next project a member reads turn owners-only right after, or the member leave, as if an owner did it. */
+  onceRead(then: "hide" | "unseat"): void {
+    this.#onceRead = then;
   }
 
   override project(...args: Parameters<Base["project"]>): ReturnType<Base["project"]> {
     const said = super.project(...args);
-    if (this.#hidesOnceRead && said && "rev" in said) {
-      this.#hidesOnceRead = false;
+    const then = this.#onceRead;
+    if (!then || !said || !("rev" in said)) return said;
+    this.#onceRead = undefined;
+    const { member } = args[1];
+    if (then === "unseat") this.unseat({ ...member, rev: member.rev + 1 });
+    else {
       const hide = { op: "classify", noteId: said.project, baseRev: said.rev, class: "sensitive" } as const;
       const { status } = this.mutate(hide, { actor: "human" });
       if (status !== "applied") throw new Error(`The project didn't turn owners-only: ${status}`);

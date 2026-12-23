@@ -61,14 +61,17 @@ describe("a company's project in a person's own record", () => {
     expect(await own.keeping("acme", PROJECT, human)).toEqual({ state: "waiting" });
   });
 
-  it("is taken back when it turns owners-only while a member adds it", async () => {
-    const { ownId, companyId, own, company } = await records("turns");
+  it.each([
+    ["it turns owners-only", "hide"],
+    ["they are removed", "unseat"],
+  ] as const)("is taken back when %s while a member adds it", async (_, then) => {
+    const { ownId, companyId, own, company } = await records(then);
     const made = await company.addNote("Project", "Gripper v2", { status: "active" }, human);
     if (made.status !== "applied") throw new Error(JSON.stringify(made));
-    await createCompany(db, { id: "acme", baseId: companyId, name: "Acme Robotics", userId: "nadia" });
+    await createCompany(db, { id: then, baseId: companyId, name: "Acme Robotics", userId: "nadia" });
     await db.query(`update "company_members" set "role" = 'viewer'`);
-    await company.hideOnceRead();
-    const url = `https://kipi.test/api/companies/acme/projects/${made.noteId}`;
+    await company.onceRead(then);
+    const url = `https://kipi.test/api/companies/${then}/projects/${made.noteId}`;
     const answer = await routeCompanies(
       new Request(url, { method: "POST", headers: { origin: "https://kipi.test" }, body: "{}" }),
       { BASE },
