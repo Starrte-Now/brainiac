@@ -49,6 +49,16 @@ it("says who gets the email, and changes only once the company has saved it", as
   expect(screen.getByRole("alert").elements()).toEqual([]);
 });
 
+it("shows what another owner chose once the page loads the company again", async () => {
+  let on = true;
+  vi.stubGlobal("fetch", async () => Response.json({ on }));
+  await using screen = await render(<CompanyReminders view={view("Nadia Karim")} />);
+  await expect.element(screen.getByRole("switch")).toBeChecked();
+  on = false;
+  await screen.rerender(<CompanyReminders view={view("Nadia Karim")} />);
+  await expect.element(screen.getByRole("switch")).not.toBeChecked();
+});
+
 it("counts the owners once there are many", async () => {
   vi.stubGlobal("fetch", async () => Response.json({ on: false }));
   await using screen = await render(

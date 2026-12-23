@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import { companyReminders } from "../companies.ts";
 import type { CompanyView } from "../companies.ts";
@@ -21,24 +21,24 @@ export function CompanyReminders({ view }: { readonly view: CompanyView }) {
   const [on, setOn] = useState<boolean>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  // Only the answer to the newest request counts: the page may ask again while a change is on its way.
+  const newest = useRef(0);
+  const show = useCallback((asked: number, done: Awaited<ReturnType<typeof companyReminders>>) => {
+    if (asked !== newest.current) return;
+    setError("error" in done ? done.error : undefined);
+    if ("value" in done) setOn(done.value.on);
+  }, []);
+  // `view` is new each time the page reloads the company, when another owner may have changed this.
   useEffect(() => {
-    let here = true;
-    void companyReminders(view.id).then((done) => {
-      if (!here) return;
-      if ("error" in done) setError(done.error);
-      else setOn(done.value.on);
-    });
-    return () => {
-      here = false;
-    };
-  }, [view.id]);
+    const asked = ++newest.current;
+    void companyReminders(view.id).then((done) => show(asked, done));
+  }, [view, show]);
 
   const toggle = async (next: boolean) => {
     setBusy(true);
-    const done = await companyReminders(view.id, next);
+    const asked = ++newest.current;
+    show(asked, await companyReminders(view.id, next));
     setBusy(false);
-    setError("error" in done ? done.error : undefined);
-    if ("value" in done) setOn(done.value.on);
   };
 
   return (

@@ -20,6 +20,7 @@ import { expect, it } from "vite-plus/test";
 
 import type { JobWork } from "./base.ts";
 import { consume } from "./jobs.ts";
+import { plainLine } from "./auth/email.ts";
 import { remind, reminderEmail } from "./reminders.ts";
 import { testPostgres } from "../test/postgres.ts";
 import { changeMember, createCompany } from "./companies.ts";
@@ -209,6 +210,28 @@ it("puts a company's name on one line, with no link of its own", async () => {
   await run();
   expect(mails[0]?.subject).toBe("Something at Acme Pay now expires soon");
   expect(mails.map(({ text }) => text).join("\n")).not.toContain("evil.example");
+});
+
+it.each([
+  ["Lease, ftp://evil.example/pay", "Lease,"],
+  ["Lease mailto:pay@evil.example", "Lease"],
+  ["Lease evil.example/pay", "Lease evil. example/pay"],
+  ["Lease evil。example", "Lease evil. example"],
+  ["ISO 9001:2015, v2.1 (No. 7)", "ISO 9001:2015, v2.1 (No. 7)"],
+])("writes %s so that no mail app makes a link of it", (title, plain) => {
+  expect(plainLine(title)).toBe(plain);
+});
+
+it("doesn't mail an owner who left while the addresses were looked up", async () => {
+  await acme();
+  const to: Array<string> = [];
+  const leaves = async (userId: string) => {
+    if (userId === "priya")
+      await db.query(`delete from "company_members" where "companyId" = 'acme' and "userId" = 'priya'`, []);
+    return emailOf(userId);
+  };
+  await remind(db, leaves, async (message) => void to.push(message.to), ORIGIN)("acme-record", REMINDER);
+  expect(to).toEqual(["omar@example.edu"]);
 });
 
 it("reads a company's owners as it sends", async () => {

@@ -57,24 +57,37 @@ function companyReminderEmail(
 export type Remind = (baseId: string, reminder: Reminder) => Promise<void>;
 
 /**
- * Mails a person's reminder to them, or a company's to whoever owns it now. It fails only when it reached nobody, so
- * the job may run again without mailing anyone twice. An owner whose mail failed while another's went out hears of the
- * next stage.
+ * Mails a person's reminder to them, or a company's to whoever owns it now. It fails only when nobody is known to have
+ * got it, so the job may run again: a send that failed after all arrived is mailed twice, which beats a document that
+ * expires in silence. An owner whose mail failed while another's went out hears of the next stage.
  */
 export const remind =
   (db: Db, emailOf: (userId: string) => Promise<string | undefined>, mail: Mailer, origin: string): Remind =>
   async (baseId, reminder) => {
     if (reminder.lines.length === 0 && reminder.private === 0) return;
-    const { rows } = await db.query<{ userId: string; id: string | null; name: string | null }>(
-      `select coalesce(m."userId", b."ownerId") as "userId", c."id", c."name" from "bases" b
-       left join "companies" c on c."baseId" = b."id"
-       left join "company_members" m on m."companyId" = c."id" and m."role" = 'owner'
-       where b."id" = $1 and b."deletedAt" is null and (m."userId" is not null or b."ownerId" not like 'company:%')`,
-      [baseId],
+    const recipients = async () =>
+      (
+        await db.query<{ userId: string; id: string | null; name: string | null }>(
+          `select coalesce(m."userId", b."ownerId") as "userId", c."id", c."name" from "bases" b
+           left join "companies" c on c."baseId" = b."id"
+           left join "company_members" m on m."companyId" = c."id" and m."role" = 'owner'
+           where b."id" = $1 and b."deletedAt" is null and (m."userId" is not null or b."ownerId" not like 'company:%')`,
+          [baseId],
+        )
+      ).rows;
+    const addresses = new Map(
+      await Promise.all(
+        (await recipients()).map(
+          async ({ userId }) =>
+            [userId, await emailOf(userId).catch((error: unknown) => ({ error }))] as const,
+        ),
+      ),
     );
+    // Read again, since looking up an address takes a while and an owner may have left meanwhile.
     const sent = await Promise.allSettled(
-      rows.map(async ({ userId, id, name }) => {
-        const to = await emailOf(userId);
+      (await recipients()).map(async ({ userId, id, name }) => {
+        const to = addresses.get(userId);
+        if (typeof to === "object") throw to.error;
         if (!to) return false;
         await mail(
           id === null
