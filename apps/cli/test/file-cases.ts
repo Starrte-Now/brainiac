@@ -463,11 +463,26 @@ export function fileCases(folder: (prefix: string) => string): Record<string, ()
       const letter = v.record.upload(LETTER, "letter");
       v.record.reads(letter.id, PAGES);
       await v.until(() => textsOf(v).length === 1, "its text");
-      v.write("locked.txt", "nobody may read this");
+      v.write("locked.txt", "x".repeat(LETTER.length)); // as long as the document, so it could be it
       chmodSync(join(v.root, "locked.txt"), 0);
       rmSync(join(v.root, pathOf(v.record, letter.id)));
       await v.quiet();
       same(textsOf(v), []);
+      const asked = v.record.texts.length;
+      v.record.reads(letter.id, ["Read again: birdwatching."]);
+      await v.quiet();
+      same(
+        [textsOf(v), v.record.texts.length],
+        [[], asked],
+        "nor comes again for a document that isn't there",
+      );
+      ok(
+        v.sync.store.held().some(({ id }) => id === letter.id),
+        "it may be the one that can't be read",
+      );
+      chmodSync(join(v.root, "locked.txt"), 0o600);
+      writeFileSync(join(v.root, "locked.txt"), LETTER);
+      await v.until(() => textsOf(v).length === 1, "its text, once it proves to be the document");
       v.daemon.stop();
     },
 

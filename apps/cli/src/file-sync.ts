@@ -154,6 +154,8 @@ export class FileSync {
   #store: FileStore | undefined;
   #issues = new Map<string, Issue>();
   #failed = false;
+  /** Those of `#settling` that couldn't be read. One may be a file moved here, but nothing can say so yet. */
+  readonly #unreadable = new Set<string>();
   readonly #settling = new Map<string, { size: number; mtimeMs: number; since: number }>();
   /** What the record refused, so the same bytes aren't sent again until something could have changed. */
   readonly #refused = new Map<string, { sha256: string; why: string }>();
@@ -389,6 +391,7 @@ export class FileSync {
     const known = new Set(this.store.held().flatMap((file) => (file.gone ? [] : [file.path])));
     for (const path of seen.keys()) if (!here.has(path)) this.store.unsee(path);
     for (const path of this.#settling.keys()) if (!here.has(path)) this.#settling.delete(path);
+    for (const path of this.#unreadable) if (!here.has(path)) this.#unreadable.delete(path);
     const found: Array<Found> = [];
     for (const path of walked) {
       const judged = judge(disk, path);
@@ -422,10 +425,12 @@ export class FileSync {
     try {
       read = await readStill(this.#host.disk, path);
     } catch (error) {
+      this.#unreadable.add(path);
       this.#fail(path, error, "it couldn't be read");
       return undefined;
     }
     this.#check();
+    this.#unreadable.delete(path);
     if (!read) return undefined;
     const guide = isGuide(Buffer.from(read.bytes.subarray(0, GUIDE_BYTES)).toString());
     const sha256 = guide ? GUIDE : sha256Of(read.bytes);
@@ -501,13 +506,16 @@ export class FileSync {
   /** The documents still here. One of another size was edited, though it may never be hashed, as when it is empty. */
   #here(): Set<string> {
     const { root } = this.#host.disk;
-    const settling = new Set([...this.#settling.values()].map(({ size }) => size));
+    const settling = new Set(
+      [...this.#settling].flatMap(([path, { size }]) => (this.#unreadable.has(path) ? [] : [size])),
+    );
     return new Set(
       this.store
         .held()
         .filter((file) => {
           if (file.gone) return false;
           // One that is missing may have been moved, while a file of its size settles somewhere for the scan to follow.
+          // Its row in `cloud_files` waits longer, for one that can't be read yet. Its text can always come again.
           // Something else in its place, a link included, is not it.
           const there = plainFile(root, file.path);
           return there ? there.size === file.bytes : settling.has(file.bytes) && !isTaken(root, file.path);
@@ -535,12 +543,16 @@ export class FileSync {
 
   async #downloadTexts(files: ReadonlyArray<LaptopFile>): Promise<void> {
     const here = this.#here();
+    const held = new Map(this.store.held().map((file) => [file.id, file.path]));
+    const isPlaced = (id: string) => plainFile(this.#host.disk.root, held.get(id) ?? "") !== undefined;
     const have = new Set(
       fileTexts(this.#host.sql())
         .files()
         .map((file) => file.id),
     );
-    const wanted = files.filter(isRead).filter((file) => here.has(file.id) && !have.has(file.id));
+    const wanted = files
+      .filter(isRead)
+      .filter((file) => here.has(file.id) && !have.has(file.id) && isPlaced(file.id));
     await eachOf(wanted, DOWNLOADS_AT_ONCE, async (file) => {
       try {
         const got = await this.#options.cloud.text(file.id, this.#abort.signal);

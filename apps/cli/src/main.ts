@@ -569,6 +569,10 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
       if (vault !== undefined) removeMap(vault);
       saveConfig(dir, kept);
       const running = vault !== undefined && request(dir, vault, "restart");
+      if (vault !== undefined && !running) {
+        const { forgetDocuments } = await import("./commands.ts");
+        forgetDocuments(dir, vault, (file) => file.class === "sensitive");
+      }
       return console.log(
         running
           ? `Sensitive notes and their files are leaving ${place}. They stay in your record.`

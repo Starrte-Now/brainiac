@@ -15,7 +15,7 @@ import { dirname, join, resolve } from "node:path";
 
 import { bunSql } from "@kipi/base/bun";
 import { fileOwner, laptopChunks, migrate } from "@kipi/base";
-import type { ChunkInput } from "@kipi/base";
+import type { ChunkInput, ReadFile } from "@kipi/base";
 import { SyncClient } from "@kipi/sync";
 import type { Remote } from "@kipi/sync";
 import { parseNote } from "@kipi/core";
@@ -23,7 +23,7 @@ import { parseNote } from "@kipi/core";
 import { inVault, metaFolder, place, readNote, walkVault } from "./disk.ts";
 import { loadConfig } from "./config.ts";
 import { fileChecks } from "./file-sync.ts";
-import { closeDocuments, fileTexts } from "./file-texts.ts";
+import { closeDocuments, fileTexts, searchable } from "./file-texts.ts";
 import { isGuide, ownFiles } from "./folder-guide.ts";
 import { inICloud, isNote, otherSyncTools } from "./guards.ts";
 import { chunksOf } from "./embeddings.ts";
@@ -239,13 +239,17 @@ export const closeOffline = (vault: string): void => {
 };
 
 /** Takes the documents' texts and vectors off this laptop when no daemon runs to do it. */
-export function forgetDocuments(config: string, vault: string): void {
+export function forgetDocuments(
+  config: string,
+  vault: string,
+  gone: (file: ReadFile) => boolean = () => true,
+): void {
   const meta = ownMeta(vault);
   if (!existsSync(join(meta, "state.db"))) return;
   const unlock = lockVault(config, vault);
   try {
     const state = openState(join(meta, "state.db"));
-    const ids = fileTexts(state.sql).drop(() => true);
+    const ids = fileTexts(state.sql).drop(gone);
     checkpoint(state.sql);
     state.close();
     const { index } = openIndex(join(meta, "index.db"));
@@ -310,7 +314,9 @@ function offlineModel(config: string, vault: string): Check {
     notesLeft = embedded < chunks;
     if (state?.query("SELECT 1 FROM sqlite_master WHERE name = 'file_texts'").get()) {
       const texts = fileTexts(bunSql(state));
-      for (const file of texts.files()) count(fileOwner(file.id), laptopChunks(file, texts.pages(file.id)));
+      const documents = searchable(vault, bunSql(state));
+      for (const file of texts.files())
+        if (documents.has(file.id)) count(fileOwner(file.id), laptopChunks(file, texts.pages(file.id)));
     }
   } finally {
     scratch.close();
