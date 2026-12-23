@@ -261,7 +261,6 @@ kbd,
 .fields h2,
 .group h2 {
   font: 500 11px / 1.4 var(--mono);
-  text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--fg-faint);
   margin: 0 0 6px;
@@ -458,7 +457,6 @@ kbd,
 }
 .palette [cmdk-group-heading] {
   font: 500 11px var(--mono);
-  text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--fg-faint);
   padding: 8px 8px 4px;
@@ -1217,7 +1215,6 @@ button.danger {
   grid-column: 1 / -1;
   margin: 0 0 4px;
   font: 500 11px / 1.4 var(--mono);
-  text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--fg-faint);
 }
@@ -1888,7 +1885,6 @@ h2 {
 }
 .group h2 .group-action {
   order: 3;
-  text-transform: none;
   letter-spacing: 0;
 }
 .group h2 .group-action button {

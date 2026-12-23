@@ -1,0 +1,1 @@
+node scripts/pr-text.ts "$1"

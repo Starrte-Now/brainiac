@@ -11,14 +11,15 @@ import * as Redacted from "effect/Redacted";
 import { WORKER_FLAGS } from "./apps/worker/flags.ts";
 import { DIGEST_CRON, SWEEP_CRON, VAULT_SWEEP_CRON } from "./apps/worker/src/crons.ts";
 import { name } from "./infra/names.ts";
+import { refusal } from "./infra/stage.ts";
 
-const dopplerMatchesStage = Layer.effectDiscard(
+const stageMayRun = Layer.effectDiscard(
   Effect.gen(function* () {
     const { stage } = yield* Alchemy.Stack;
     const doppler = yield* Config.String("DOPPLER_CONFIG").pipe(Config.withDefault("(none)"));
-    if ((stage === "prod") !== (doppler === "prd")) {
-      return yield* Effect.die(new Error(`Stage ${stage} can't run with Doppler config ${doppler}.`));
-    }
+    const ci = (yield* Config.String("GITHUB_ACTIONS").pipe(Config.withDefault(""))) === "true";
+    const refused = refusal({ stage, doppler, ci });
+    if (refused) return yield* Effect.die(new Error(refused));
   }).pipe(Effect.orDie),
 );
 
@@ -27,7 +28,7 @@ export default Alchemy.Stack(
   {
     providers: Neon.providers().pipe(
       Layer.provideMerge(Cloudflare.providers()),
-      Layer.provideMerge(dopplerMatchesStage),
+      Layer.provideMerge(stageMayRun),
     ),
     state: Cloudflare.state({ workerName: "kipi-state" }),
   },

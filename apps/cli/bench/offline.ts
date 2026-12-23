@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { arch, availableParallelism, cpus, loadavg, platform, tmpdir, totalmem } from "node:os";
 import { join } from "node:path";
 
@@ -18,13 +18,8 @@ import { openState } from "../src/state.ts";
 import { inWorker } from "../src/offline-model.ts";
 import { threadsFor } from "../src/runtime.ts";
 
-const qualityBar = readFileSync(
-  new URL("../../../docs/internals/10_quality-bar.md", import.meta.url),
-  "utf8",
-);
-const target = /^\| Offline `search`, warm, 20k chunks\s*\| < (\d+) ms/m.exec(qualityBar)?.[1];
-if (!target) throw new Error("Missing offline search target in the quality bar");
-const TARGET = Number(target);
+/** The p95 a question it hasn't seen may take, its embedding included. */
+const TARGET = 250;
 const NOTES = 1000;
 const CHUNKS = 20_000;
 const DIMS = 768;

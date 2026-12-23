@@ -88,6 +88,35 @@ export default defineConfig({
         globals: { Astro: "readonly" },
       },
       {
+        // One library for each job, so the app looks and moves like one thing.
+        files: ["apps/web/**", "apps/extension/**"],
+        rules: {
+          "eslint/no-restricted-imports": [
+            "error",
+            {
+              patterns: [
+                {
+                  group: ["@radix-ui/*", "radix-ui", "@headlessui/*", "@ariakit/*", "react-aria*"],
+                  message: "Primitives come from Base UI (@base-ui/react).",
+                },
+                {
+                  group: [
+                    "lucide-react",
+                    "@heroicons/*",
+                    "@tabler/icons-react",
+                    "react-icons",
+                    "react-icons/*",
+                  ],
+                  message: "Icons come from Phosphor (@phosphor-icons/react).",
+                },
+                { group: ["framer-motion", "gsap", "@react-spring/*"], message: "Springs come from motion." },
+                { group: ["sonner", "react-hot-toast"], message: "Toasts come from ding." },
+              ],
+            },
+          ],
+        },
+      },
+      {
         files: ["packages/render/src/office/**"],
         rules: {
           "eslint/no-shadow": "off",
