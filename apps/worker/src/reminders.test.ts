@@ -217,6 +217,7 @@ it.each([
   ["Lease mailto:pay@evil.example", "Lease"],
   ["Lease evil.example/pay", "Lease evil. example/pay"],
   ["Lease evil。example", "Lease evil. example"],
+  ["Lease दिल्ली.com", "Lease दिल्ली. com"],
   ["ISO 9001:2015, v2.1 (No. 7)", "ISO 9001:2015, v2.1 (No. 7)"],
 ])("writes %s so that no mail app makes a link of it", (title, plain) => {
   expect(plainLine(title)).toBe(plain);
@@ -232,6 +233,17 @@ it("doesn't mail an owner who left while the addresses were looked up", async ()
   };
   await remind(db, leaves, async (message) => void to.push(message.to), ORIGIN)("acme-record", REMINDER);
   expect(to).toEqual(["omar@example.edu"]);
+});
+
+it("mails someone who became an owner while the addresses were looked up", async () => {
+  await acme();
+  const to: Array<string> = [];
+  const joins = async (userId: string) => {
+    await db.query(`update "company_members" set "role" = 'owner' where "userId" = 'nadia'`, []);
+    return emailOf(userId);
+  };
+  await remind(db, joins, async (message) => void to.push(message.to), ORIGIN)("acme-record", REMINDER);
+  expect(to.toSorted()).toEqual(["nadia@example.edu", "omar@example.edu", "priya@example.edu"]);
 });
 
 it("reads a company's owners as it sends", async () => {

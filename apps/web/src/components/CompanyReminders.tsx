@@ -36,8 +36,9 @@ export function CompanyReminders({ view }: { readonly view: CompanyView }) {
 
   const toggle = async (next: boolean) => {
     setBusy(true);
-    const asked = ++newest.current;
-    show(asked, await companyReminders(view.id, next));
+    const done = await companyReminders(view.id, next);
+    // Newer than anything asked while it was on its way, which may have been answered before it was saved.
+    show(++newest.current, done);
     setBusy(false);
   };
 

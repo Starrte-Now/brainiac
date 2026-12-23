@@ -59,6 +59,24 @@ it("shows what another owner chose once the page loads the company again", async
   await expect.element(screen.getByRole("switch")).not.toBeChecked();
 });
 
+it("keeps what was saved when the page asks again before the save is answered", async () => {
+  const saving = Promise.withResolvers<Response>();
+  const asking = Promise.withResolvers<Response>();
+  let asks = 0;
+  vi.stubGlobal("fetch", async (_: unknown, init?: RequestInit) => {
+    if (init?.method === "POST") return saving.promise;
+    return asks++ === 0 ? Response.json({ on: true }) : asking.promise;
+  });
+  await using screen = await render(<CompanyReminders view={view("Nadia Karim")} />);
+  await screen.getByRole("switch").click();
+  await screen.rerender(<CompanyReminders view={view("Nadia Karim")} />);
+  saving.resolve(Response.json({ on: false }));
+  await expect.element(screen.getByRole("switch")).not.toBeChecked();
+  asking.resolve(Response.json({ on: true }));
+  await expect.element(screen.getByRole("switch")).toBeEnabled();
+  await expect.element(screen.getByRole("switch")).not.toBeChecked();
+});
+
 it("counts the owners once there are many", async () => {
   vi.stubGlobal("fetch", async () => Response.json({ on: false }));
   await using screen = await render(

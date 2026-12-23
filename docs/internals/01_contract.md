@@ -110,7 +110,7 @@ or their agent writes it there, or the person keeps one of its projects.
   Sensitive notes are only counted, as in a person's. One switch, on until an owner turns it off, holds for the whole
   company, and only an owner reads or changes it. The weekly questions email is never sent for a company.
 - **A reminder is tried again only while no owner is known to have got it**, so one that reaches one owner and fails for
-  another isn't sent again. Changing an expiry date starts its reminders over, also when it is changed back.
+  another isn't sent again. Changing an expiry date and then changing it back can send one again.
 - **Search samples and usage events are off** for a company's record.
 
 ### Attribution and the hold window

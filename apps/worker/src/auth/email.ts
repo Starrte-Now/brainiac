@@ -8,7 +8,7 @@ export const plainLine = (text: string): string =>
   text
     .replaceAll(/\p{C}/gu, " ")
     .replaceAll(/\b(?:[a-z][a-z0-9+.-]*:\/\/|mailto:|tel:|www\.)\S*/gi, "")
-    .replaceAll(/(?<=[\p{L}\p{N}-])[.\u3002\uFF0E\uFF61](?=\p{L})/gu, ". ")
+    .replaceAll(/(?<=[\p{L}\p{M}\p{N}-])[.\u3002\uFF0E\uFF61](?=\p{L})/gu, ". ")
     .replaceAll(/\s+/g, " ")
     .trim();
 

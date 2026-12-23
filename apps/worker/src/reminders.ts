@@ -75,17 +75,24 @@ export const remind =
           [baseId],
         )
       ).rows;
-    const addresses = new Map(
+    // Looking up an address takes a while, and owners may come and go meanwhile. So the list is read again after each
+    // round, until it has nobody new.
+    const addresses = new Map<string, string | undefined | { readonly error: unknown }>();
+    let people = await recipients();
+    for (
+      let fresh = people;
+      fresh.length > 0;
+      fresh = people.filter(({ userId }) => !addresses.has(userId))
+    ) {
       await Promise.all(
-        (await recipients()).map(
-          async ({ userId }) =>
-            [userId, await emailOf(userId).catch((error: unknown) => ({ error }))] as const,
+        fresh.map(async ({ userId }) =>
+          addresses.set(userId, await emailOf(userId).catch((error: unknown) => ({ error }))),
         ),
-      ),
-    );
-    // Read again, since looking up an address takes a while and an owner may have left meanwhile.
+      );
+      people = await recipients();
+    }
     const sent = await Promise.allSettled(
-      (await recipients()).map(async ({ userId, id, name }) => {
+      people.map(async ({ userId, id, name }) => {
         const to = addresses.get(userId);
         if (typeof to === "object") throw to.error;
         if (!to) return false;
