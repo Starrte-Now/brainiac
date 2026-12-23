@@ -63,11 +63,16 @@ export function adder({
   who = () => undefined,
   later = (run) => void setTimeout(run, AGAIN_MS),
 }: {
-  readonly send: (file: File, progress: (part: number) => void, signal: AbortSignal) => Promise<Sent>;
+  readonly send: (
+    file: File,
+    progress: (part: number) => void,
+    signal: AbortSignal,
+    who: string | undefined,
+  ) => Promise<Sent>;
   /** Whether the record already held a file before this one was sent. */
   readonly has: (sha256: string) => boolean;
   readonly online: () => boolean;
-  /** Who is signed in to this browser now, which another tab can change. */
+  /** Whose record is open now. */
   readonly who?: () => string | undefined;
   readonly later?: (run: () => void) => void;
 }): Adder {
@@ -92,7 +97,7 @@ export function adder({
       return pump();
     }
     set(id, { kind: "sending", part: 0 });
-    const sent = await send(file, (part) => set(id, { kind: "sending", part }), stopped.signal);
+    const sent = await send(file, (part) => set(id, { kind: "sending", part }), stopped.signal, item.who);
     if (stopped.signal.aborted) return;
     if (sent.kind === "added") {
       const again =
@@ -200,7 +205,12 @@ export const typeOf = (file: File) =>
   file.type || TYPES[file.name.split(".").at(-1)?.toLowerCase() ?? ""] || "application/octet-stream";
 
 /** Sends one file and says how much of it has gone, which `fetch` can't. */
-async function upload(file: File, progress: (part: number) => void, signal: AbortSignal): Promise<Sent> {
+async function upload(
+  file: File,
+  progress: (part: number) => void,
+  signal: AbortSignal,
+  who: string | undefined,
+): Promise<Sent> {
   await fresh();
   const res = await timed(
     "/api/files",
@@ -211,6 +221,8 @@ async function upload(file: File, progress: (part: number) => void, signal: Abor
         request.open("POST", "/api/files");
         request.setRequestHeader("content-type", typeOf(file));
         request.setRequestHeader("x-file-name", encodeURIComponent(file.name));
+        // The server refuses it when someone else is signed in by the time it arrives (apps/worker/src/site.ts).
+        if (who !== undefined) request.setRequestHeader("x-kipi-user", who);
         request.upload.addEventListener("progress", ({ loaded, total }) =>
           progress(total ? loaded / total : 0),
         );
@@ -235,6 +247,12 @@ async function upload(file: File, progress: (part: number) => void, signal: Abor
   if (res.status === 401) return { kind: "refused", why: "You're signed out. Sign in, then try again." };
   return { kind: "refused", why: errorOf(answer, "The upload failed.") };
 }
+
+let owner: string | undefined;
+/** Whose record this tab has open (record.ts). Another tab can sign someone else in, so the shared session won't do. */
+export const belongsTo = (user: string) => {
+  owner = user;
+};
 
 const local = new Map<string, { readonly file: File; url?: string }>();
 function keep(sha256: string, file: File) {
@@ -279,14 +297,7 @@ export const adding: Adder = adder({
   send: upload,
   has: (sha256) => known.has(sha256),
   online: () => navigator.onLine,
-  who: () => {
-    try {
-      // Kept by record.ts while someone is signed in, for every tab of this browser.
-      return localStorage.getItem("kipi:user") ?? undefined;
-    } catch {
-      return undefined;
-    }
-  },
+  who: () => owner,
 });
 
 const none: ReadonlyArray<Adding> = [];

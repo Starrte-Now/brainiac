@@ -118,6 +118,10 @@ export async function serveApi(
   const caller = person.caller ?? PERSON;
 
   if (pathname === "/api/session" && !post) return json({ user: person.userId });
+  // What a tab sends for one person never lands in the record of another who signed in since (apps/web/src/adding.ts).
+  const meant = request.headers.get("x-kipi-user");
+  if (meant !== null && meant !== person.userId)
+    return failed(403, "Someone else is signed in on this browser now, so nothing was saved.");
   if (pathname === "/api/onboarding" && !post) return json(await record.onboardingActivity());
   if (pathname === "/api/schema" && !post) {
     const manifest = await record.manifest(caller);

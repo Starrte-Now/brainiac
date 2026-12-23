@@ -4,7 +4,7 @@ import { SyncClient } from "@kipi/sync";
 import { openTabStore } from "@kipi/sync/browser";
 import { useSyncExternalStore } from "react";
 
-import { forgetPicked, knows } from "./adding.ts";
+import { belongsTo, forgetPicked, knows } from "./adding.ts";
 import { fresh } from "./auth.ts";
 import type { FileItem, ProposalItem } from "./decode.ts";
 import {
@@ -332,7 +332,10 @@ export async function start() {
     });
   } catch {}
   const last = remembered();
-  if (last) await openStore(last);
+  if (last) {
+    belongsTo(last);
+    await openStore(last);
+  }
   let user: string | undefined;
   try {
     const res = await api("/api/session");
@@ -348,6 +351,11 @@ export async function start() {
   if (stopped) return;
   if (!user) return setStatus("signed-out");
   watch();
+  belongsTo(user);
+  // Someone else signed in from another tab: this one still shows, and would still save to, the person before them.
+  window.addEventListener("storage", ({ key, newValue }) => {
+    if (key === LAST_USER && newValue !== null && newValue !== user) void stop();
+  });
   if (user !== last) {
     try {
       localStorage.setItem(LAST_USER, user);

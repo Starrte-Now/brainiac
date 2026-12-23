@@ -146,6 +146,26 @@ describe("files", () => {
     expect((await mf.dispatchFetch(await tokenUrl("passkey", transcript, false))).status).toBe(200);
   });
 
+  it("refuses an upload meant for whoever was signed in before, and takes one meant for this person", async () => {
+    const { user } = type({ user: "string" }).assert(
+      await (await mf.dispatchFetch(`${SITE}/api/session`, { headers: tab("switched") })).json(),
+    );
+    const send = (meant: string) =>
+      mf.dispatchFetch(`${SITE}/api/files`, {
+        method: "POST",
+        headers: { ...tab("switched"), "content-type": "application/pdf", "x-kipi-user": meant },
+        body: new TextEncoder().encode("%PDF-Another person's passport\n"),
+      });
+    expect((await send(`${user}-before`)).status).toBe(403);
+    const listed = async () =>
+      type({ files: "unknown[]" }).assert(
+        await (await mf.dispatchFetch(`${SITE}/api/files`, { headers: tab("switched") })).json(),
+      ).files.length;
+    expect(await listed()).toBe(0);
+    expect((await send(user)).status).toBe(200);
+    expect(await listed()).toBe(1);
+  });
+
   it("keeps the uploader's filename for the person, and opens the file from its sidecar note", async () => {
     const name = "Nadia Karim transcript 2019331001.pdf";
     const res = await mf.dispatchFetch(`${SITE}/api/files`, {
