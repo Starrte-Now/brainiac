@@ -115,7 +115,7 @@ describe("worker", () => {
     );
     expect(
       await landsOn(new URLSearchParams({ redirect_url: `${clerk}/v1/tickets/accept?ticket=t1` }).toString()),
-    ).toBe(JSON.stringify("https://kipi.test/account"));
+    ).toBe(JSON.stringify("https://kipi.test/"));
     expect(
       await landsOn(new URLSearchParams({ next: "/approvals", redirect_url: authorize }).toString()),
     ).toBe(JSON.stringify("https://kipi.test/approvals"));

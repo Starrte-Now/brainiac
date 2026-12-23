@@ -142,7 +142,7 @@ export function refuseUpload(
  * as private as "national-id". A word too many here costs a passkey check. One too few would show an ID to an agent.
  */
 const VAULT_KIND =
-  /(?:^|-)(?:passport|visa|id|ids|nid|identity|identification)(?:-|$)|^residen(?:ce|cy|t)-|^driv(?:ing|er|ers)-licen[cs]e|^bank-/;
+  /(?:^|-)(?:passports?|visas?|n?ids?|identity|identities|identification|permits?|residen(?:ce|cy|t)|driv(?:ing|er|ers)-licen[cs]es?|bank|(?:account|card|financial)-statements?)(?:-|$)/;
 export const isVaultKind = (kind: string) => VAULT_KIND.test(kind);
 const KIND = /^[a-z][a-z0-9-]{0,39}$/;
 
@@ -933,6 +933,20 @@ export const textClass = (file: Pick<FileRow, "class" | "textRead">): "normal" |
   cleared(file) ? file.class : file.class === "unclassified" && file.textRead === 2 ? "sensitive" : undefined;
 
 const reach = (file: Pick<FileRow, "class" | "textRead">) => RANK[textClass(file) ?? file.class];
+
+/**
+ * Moves the files already called an ID, in any words, into the vault, as saying so now does. It only ever tightens:
+ * their text leaves search, and what the person let an agent see stays as they chose.
+ */
+export function lockIdentityFiles(sql: Sql): void {
+  const files = sql
+    .all<FileRow>(`SELECT ${COLUMNS} FROM files WHERE class <> 'vault' AND kind IS NOT NULL`)
+    .filter((file) => file.kind !== null && isVaultKind(file.kind));
+  for (const { sha256, rev } of files) {
+    sql.all("UPDATE files SET class = 'vault', rev = rev + 1 WHERE sha256 = ?", sha256);
+    putFileChunks(sql, sha256, rev + 1, []);
+  }
+}
 
 function followUp(sql: Sql, file: FileRow, before: FileClass = file.class): void {
   if (!textClass(file) || file.class !== before) putFileChunks(sql, file.sha256, file.rev, []);

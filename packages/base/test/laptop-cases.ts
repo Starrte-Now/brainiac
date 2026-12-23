@@ -1,3 +1,5 @@
+import { MIGRATIONS } from "../src/schema.ts";
+import { lockIdentityFiles } from "../src/vault.ts";
 import { deepStrictEqual as same, equal, notEqual, ok } from "node:assert/strict";
 
 import {
@@ -143,7 +145,10 @@ export const laptopCases: Record<string, Case> = {
   "a file read before readings were told apart gives a laptop its text, and one never read gives none": (
     sql,
   ) => {
-    migrate(sql, { to: SCHEMA_VERSION - 1 });
+    const before = MIGRATIONS.findIndex((steps) =>
+      steps.some((step) => typeof step === "string" && step.includes("ADD COLUMN reading")),
+    );
+    migrate(sql, { to: before });
     const [read, unread] = ["5".repeat(64), "6".repeat(64)];
     for (const id of [read, unread])
       sql.all(
@@ -156,8 +161,32 @@ export const laptopCases: Record<string, Case> = {
       `file:${read}`,
       read,
     );
-    same(migrate(sql), { from: SCHEMA_VERSION - 1, to: SCHEMA_VERSION });
+    same(migrate(sql), { from: before, to: SCHEMA_VERSION });
     same([getFile(sql, read)?.reading, getFile(sql, unread)?.reading], ["before 3", null]);
+  },
+
+  "a file already called an ID in other words goes into the vault, and its text leaves search": (sql) => {
+    migrate(sql, { to: MIGRATIONS.findIndex((steps) => steps.includes(lockIdentityFiles)) });
+    const [card, transcript] = ["7".repeat(64), "8".repeat(64)];
+    for (const [id, kind] of [
+      [card, "id-card"],
+      [transcript, "transcript"],
+    ] as const) {
+      sql.all(
+        "INSERT INTO files (sha256, r2Key, mime, bytes, encrypted, class, kind, confirmedAt) VALUES (?, ?, 'text/plain', 1, 1, 'sensitive', ?, 1)",
+        id,
+        id,
+        kind,
+      );
+      sql.all(
+        "INSERT INTO chunks (noteId, rev, family, fileSha, page, header, text) VALUES (?, 0, 'sensitive', ?, 1, '', 'x')",
+        `file:${id}`,
+        id,
+      );
+    }
+    migrate(sql);
+    same([getFile(sql, card)?.class, getFile(sql, transcript)?.class], ["vault", "sensitive"]);
+    same(sql.all("SELECT fileSha FROM chunks"), [{ fileSha: transcript }]);
   },
 
   "a cleared class alone gives a laptop nothing until the checks have run and the person has confirmed": (

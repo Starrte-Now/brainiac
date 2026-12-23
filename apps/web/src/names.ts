@@ -166,8 +166,12 @@ export function timeLeft(deadline: string, now: number): string | undefined {
   return days === 1 ? "1 day left" : `${days} days left`;
 }
 
-/** Whether saying what a file is would open it to agents that see sensitive notes: the checks found nothing in it. */
-export const opensToAgents = (file: Pick<FileItem, "checks" | "confirmed">, kind: string) =>
-  file.checks === "clean" &&
+/**
+ * Whether saying what a file is could let agents that see sensitive notes read it, now or once its checks finish. A
+ * photo never can, since Kipi can't vouch for a picture, and neither can what stays in the vault.
+ */
+export const opensToAgents = (file: Pick<FileItem, "checks" | "confirmed" | "mime">, kind?: Kind) =>
   !file.confirmed &&
-  !(["passport", "national-id", "visa", "bank-statement"] as ReadonlyArray<string>).includes(kind);
+  file.checks !== "found" &&
+  (!file.mime.startsWith("image/") || file.mime === "image/svg+xml") &&
+  !(kind === "passport" || kind === "national-id" || kind === "visa" || kind === "bank-statement");

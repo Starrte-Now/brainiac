@@ -83,9 +83,12 @@ it("keeps a typed kind under the name Kipi knows it by", () => {
   ]);
 });
 
-it("knows when an answer would let agents read a file", () => {
-  expect(opensToAgents(file(), "transcript")).toBe(true);
-  expect(opensToAgents(file(), "passport")).toBe(false);
-  expect(opensToAgents(file({ checks: "unreadable" }), "photo")).toBe(false);
-  expect(opensToAgents(file({ confirmed: true }), "transcript")).toBe(false);
+it("knows when an answer could let agents read a file, even while it's still being read", () => {
+  const pdf = file({ mime: "application/pdf" });
+  expect(opensToAgents(pdf, "transcript")).toBe(true);
+  expect(opensToAgents({ ...pdf, checks: "unreadable" }, "transcript")).toBe(true);
+  expect(opensToAgents(pdf, "passport")).toBe(false);
+  expect(opensToAgents({ ...pdf, checks: "found" }, "transcript")).toBe(false);
+  expect(opensToAgents({ ...pdf, confirmed: true }, "transcript")).toBe(false);
+  expect(opensToAgents(file(), "photo")).toBe(false);
 });

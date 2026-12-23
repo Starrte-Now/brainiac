@@ -1,7 +1,7 @@
 import { classifyAreas, classifyGrades } from "./mutate.ts";
 import { purgeFiles } from "./jobs.ts";
 import type { Sql } from "./sql.ts";
-import { placeExistingUploads } from "./vault.ts";
+import { lockIdentityFiles, placeExistingUploads } from "./vault.ts";
 
 export const MIGRATIONS: ReadonlyArray<ReadonlyArray<string | ((sql: Sql) => void)>> = [
   [
@@ -384,6 +384,7 @@ export const MIGRATIONS: ReadonlyArray<ReadonlyArray<string | ((sql: Sql) => voi
     `UPDATE files SET reading = 'before ' || pipelineVersion
      WHERE sha256 IN (SELECT fileSha FROM chunks WHERE noteId = 'file:' || fileSha)`,
   ],
+  [lockIdentityFiles],
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

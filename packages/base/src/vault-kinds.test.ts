@@ -15,6 +15,14 @@ it.each([
   "driving-licence",
   "drivers-license",
   "bank-statement",
+  "bank-statements",
+  "my-bank-statement",
+  "credit-card-statement",
+  "passports",
+  "old-visas",
+  "uk-residence-permit",
+  "work-permit",
+  "full-driving-licence",
 ])("keeps %s in the vault", (kind) => expect(isVaultKind(kind)).toBe(true));
 
 it.each([
@@ -24,6 +32,8 @@ it.each([
   "cv",
   "letter",
   "birth-certificate",
+  "statement-of-purpose",
+  "video-idea",
   "video",
   "nursing-licence",
 ])("leaves %s to the checks", (kind) => expect(isVaultKind(kind)).toBe(false));

@@ -38,7 +38,13 @@ export default {
           const view = page.locator(".file-view");
           // One passkey check opens every private file for ten minutes.
           const unlock = view.getByRole("button", { name: "Check with your passkey" });
-          await unlock.or(view.locator(shows).first()).waitFor();
+          // A preview has no second domain to serve files from, so there the page says so and shows nothing.
+          const unavailable = view
+            .getByRole("alert")
+            .filter({ hasText: "This stage has no usercontent domain" });
+          await unlock.or(view.locator(shows).first()).or(unavailable).waitFor();
+          if (new URL(page.url()).hostname.endsWith(".workers.dev") && (await unavailable.isVisible()))
+            continue;
           if (await unlock.isVisible()) await unlock.click();
           await view.locator(shows).first().waitFor();
           if (await view.getByRole("alert").count()) throw new Error(`${path} opened with a problem`);
@@ -50,7 +56,7 @@ export default {
       run: async (page) => {
         await page.goto(new URL("/", page.url()).href);
         const asked = page.locator(".sorting");
-        const name = asked.getByRole("paragraph").first();
+        const name = asked.locator("h2 + p");
         const first = await name.textContent();
         if (!first) throw new Error("Today asked about a file with no name");
         await asked.getByRole("button", { name: "Something else" }).click();

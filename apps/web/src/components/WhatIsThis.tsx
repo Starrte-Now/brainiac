@@ -115,10 +115,10 @@ export function WhatIsThis({
           Something else
         </button>
       )}
-      {opensToAgents(file, "") && (
+      {opensToAgents(file) && (
         <p className="muted">
-          Kipi found nothing secret in it, so once you say what it is, agents you let see sensitive notes can
-          read it. A passport, an ID, a visa or a bank statement stays locked.
+          Once you say what it is, agents you let see sensitive notes can read it, unless Kipi finds something
+          secret in it. A passport, an ID, a visa or a bank statement stays locked.
         </p>
       )}
       {!online && <p className="muted">Go online to sort this file.</p>}
