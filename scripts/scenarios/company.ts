@@ -213,7 +213,9 @@ export default {
         const { page } = second();
         await page.goto(new URL("/record", page.url()).href);
         await page.getByRole("link", { name: /Gripper Pro/ }).click();
-        await page.locator('[value="Sensor design"]').waitFor();
+        await page.waitForFunction(
+          "[...document.querySelectorAll('input, textarea')].some((field) => field.value === 'Sensor design')",
+        );
       },
     },
   ],
