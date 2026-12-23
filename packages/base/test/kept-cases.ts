@@ -22,6 +22,7 @@ import {
   reindex,
   startCompany,
   takeSeat,
+  unkeep,
 } from "../src/index.ts";
 import type { ProjectLine, Sql } from "../src/index.ts";
 import type { Case } from "./cases.ts";
@@ -147,6 +148,22 @@ export const keptCases: Record<string, Case> = {
     same(waiting(sql), [{ by: "Acme Robotics", sets }]);
     answer(sql, "accept");
     same(kept(sql), sets);
+  },
+
+  "one taken back before it was accepted is as if never asked for, and an accepted one stays": (sql) => {
+    migrate(sql);
+    keep(sql);
+    same(unkeep(sql, "acme", PROJECT, T0), { state: "no" });
+    same(waiting(sql), []);
+    hear(sql, 2, { title: "Gripper Pro" });
+    same(waiting(sql), []);
+    same(keep(sql), { state: "waiting" });
+    answer(sql, "accept");
+    hear(sql, 2, { ...GRIPPER, title: "Gripper Pro" });
+    equal(unkeep(sql, "acme", PROJECT, T0).state, "kept");
+    same(waiting(sql), [{ by: "Acme Robotics", sets: { title: "Gripper Pro" } }]);
+    hear(sql, 3, { ...GRIPPER, title: "Gripper Max" });
+    same(waiting(sql), [{ by: "Acme Robotics", sets: { title: "Gripper Max" } }]);
   },
 
   "one turned down or deleted hears no more, and can be asked for again": (sql) => {

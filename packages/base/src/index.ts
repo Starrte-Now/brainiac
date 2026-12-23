@@ -82,6 +82,7 @@ export {
   hearProject,
   keeping,
   keepProject,
+  unkeep,
   type CompanyProject,
   type Keeping,
   type OwnPart,

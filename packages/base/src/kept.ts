@@ -156,6 +156,18 @@ export function keepProject(
   });
 }
 
+/** Takes back a project nobody has accepted yet, as if it was never asked for. One already accepted stays. */
+export function unkeep(sql: Sql, company: string, project: string, now: number): Keeping {
+  return sql.transaction(() => {
+    const row = rowOf(sql, company, project);
+    if (row && keeping(sql, company, project).state === "waiting") {
+      withdraw(sql, row.proposalId, { actor: `${ACTOR}${company}`, now });
+      sql.all("DELETE FROM kept_projects WHERE company = ? AND project = ?", company, project);
+    }
+    return keeping(sql, company, project);
+  });
+}
+
 /**
  * What a company says of a project now. A record that never kept it, or whose person turned it down or deleted it, does
  * nothing. For the rest, what changed since they last decided is one proposal, in place of the one still waiting.

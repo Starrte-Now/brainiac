@@ -342,11 +342,9 @@ export async function routeCompanies(
     if ("status" in said) return refusal(said);
     const { line, role } = said;
     const own = recordOf(person.baseId);
-    if (!post) {
-      const kept = await own.keeping(company.id, noteId, PERSON);
-      if ("status" in kept) return refusal(kept);
-      return json({ ...kept, ...(role && { role }), ...line });
-    }
+    const had = await own.keeping(company.id, noteId, PERSON);
+    if ("status" in had) return refusal(had);
+    if (!post) return json({ ...had, ...(role && { role }), ...line });
     const part = Part(body);
     if (part instanceof type.errors)
       return failed(400, "Write dates like 2026-03, or only the year, and your part on one short line.");
@@ -357,6 +355,8 @@ export async function routeCompanies(
         409,
         "This project's name has someone's name or email in it, so it can't leave the company. Add the project to your record yourself, in your own words.",
       );
+    // Their record already listens, so there is nothing to ask for and nothing to take back.
+    if (had.state !== "no") return json(had);
     const of = { id: company.id, name: company.name };
     const kept = await own.keepProject({ ...said, company: of, line: { ...line, title } }, part, PERSON);
     if ("status" in kept) return written(kept) ?? json({ state: "waiting" });
@@ -364,9 +364,10 @@ export async function routeCompanies(
     const latest = await record.project(noteId, caller);
     const seen = latest && !("status" in latest) ? latest : undefined;
     if (seen?.rev === said.rev) return json(kept);
-    // One they may no longer see is taken back, as the change that hid it would.
-    await own.hearProject({ ...(seen ?? { project: noteId, rev: said.rev + 1, line: null }), company: of });
-    const left = await own.keeping(company.id, noteId, PERSON);
+    if (seen) await own.hearProject({ ...seen, company: of });
+    const left = seen
+      ? await own.keeping(company.id, noteId, PERSON)
+      : await own.unkeep(company.id, noteId, PERSON);
     return "status" in left ? refusal(left) : json(left);
   }
 

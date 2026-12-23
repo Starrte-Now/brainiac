@@ -68,6 +68,7 @@ import {
   hearProject,
   keeping,
   keepProject,
+  unkeep,
   partIn,
   projectLine,
   listSecrets,
@@ -520,6 +521,14 @@ export class Base extends DurableObject<Env> {
     const result = keepProject(this.sql, kept, part, Date.now());
     this.#scheduleAndNotify();
     return result;
+  }
+
+  unkeep(company: string, project: string, caller: Caller): Keeping | Forbidden {
+    const refused = this.#notOwnRecord(caller);
+    if (refused) return refused;
+    const left = unkeep(this.sql, company, project, Date.now());
+    this.#scheduleAndNotify();
+    return left;
   }
 
   hearProject(told: CompanyProject): void {

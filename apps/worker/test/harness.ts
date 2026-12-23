@@ -149,10 +149,10 @@ export class TestBase extends Base {
       .map((row) => row.id);
   }
 
-  #onceRead: "hide" | "unseat" | undefined;
+  #onceRead: "hide" | "unseat" | "role" | undefined;
 
-  /** Has the next project a member reads turn owners-only right after, or the member leave, as if an owner did it. */
-  onceRead(then: "hide" | "unseat"): void {
+  /** Has an owner do this right after a member next reads a project: hide it, remove them, or change their role. */
+  onceRead(then: "hide" | "unseat" | "role"): void {
     this.#onceRead = then;
   }
 
@@ -162,7 +162,9 @@ export class TestBase extends Base {
     if (!then || !said || !("rev" in said)) return said;
     this.#onceRead = undefined;
     const { member } = args[1];
-    if (then === "unseat") this.unseat({ ...member, rev: member.rev + 1 });
+    const rev = member.rev + 1;
+    if (then === "unseat") this.unseat({ ...member, rev });
+    else if (then === "role") this.seat({ ...member, role: "editor", rev });
     else {
       const hide = { op: "classify", noteId: said.project, baseRev: said.rev, class: "sensitive" } as const;
       const { status } = this.mutate(hide, { actor: "human" });

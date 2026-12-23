@@ -40,6 +40,43 @@ async function records(name: string) {
   };
 }
 
+/** A viewer at a company with one project, and their press on "keep" for it. */
+async function viewer(id: string) {
+  const { ownId, companyId, own, company } = await records(id);
+  const made = await company.addNote("Project", "Gripper v2", { status: "active" }, human);
+  if (made.status !== "applied") throw new Error(JSON.stringify(made));
+  await createCompany(db, { id, baseId: companyId, name: "Acme Robotics", userId: "nadia" });
+  await db.query(`update "company_members" set "role" = 'viewer' where "companyId" = $1`, [id]);
+  const press = async () => {
+    const url = `https://kipi.test/api/companies/${id}/projects/${made.noteId}`;
+    const answer = await routeCompanies(
+      new Request(url, { method: "POST", headers: { origin: "https://kipi.test" }, body: "{}" }),
+      { BASE },
+      {
+        db,
+        person: {
+          userId: "nadia",
+          baseId: ownId,
+          checked: async () => ({ passkey: false }),
+          approval: async () => undefined,
+          usage: {
+            add: async () => {},
+            set: async () => {},
+            state: async () => ({ on: false, events: 0 }),
+          },
+        },
+        emailsOf: async () => new Map(),
+        mail: undefined,
+        now: Date.UTC(2026, 11, 23),
+      },
+    );
+    return answer.json();
+  };
+  const hear = (rev: number, title: string) =>
+    own.hearProject({ company: { id, name: "Acme Robotics" }, project: made.noteId, rev, line: { title } });
+  return { own, company, press, hear, rev: made.rev };
+}
+
 describe("a company's project in a person's own record", () => {
   it("is kept for the person alone, and never in a company's record", async () => {
     const { own, company } = await records("callers");
@@ -55,6 +92,7 @@ describe("a company's project in a person's own record", () => {
     for (const [base, caller] of refused) {
       expect(await base.keeping("acme", PROJECT, caller)).toMatchObject({ status: "forbidden" });
       expect(await base.keepProject(kept, {}, caller)).toMatchObject({ status: "forbidden" });
+      expect(await base.unkeep("acme", PROJECT, caller)).toMatchObject({ status: "forbidden" });
       expect(await base.proposals()).toEqual([]);
     }
     expect(await own.keepProject(kept, {}, human)).toEqual({ state: "waiting" });
@@ -64,32 +102,33 @@ describe("a company's project in a person's own record", () => {
   it.each([
     ["it turns owners-only", "hide"],
     ["they are removed", "unseat"],
+    ["their role changes", "role"],
   ] as const)("is taken back when %s while a member adds it", async (_, then) => {
-    const { ownId, companyId, own, company } = await records(then);
-    const made = await company.addNote("Project", "Gripper v2", { status: "active" }, human);
-    if (made.status !== "applied") throw new Error(JSON.stringify(made));
-    await createCompany(db, { id: then, baseId: companyId, name: "Acme Robotics", userId: "nadia" });
-    await db.query(`update "company_members" set "role" = 'viewer'`);
+    const { own, company, press, hear, rev } = await viewer(then);
     await company.onceRead(then);
-    const url = `https://kipi.test/api/companies/${then}/projects/${made.noteId}`;
-    const answer = await routeCompanies(
-      new Request(url, { method: "POST", headers: { origin: "https://kipi.test" }, body: "{}" }),
-      { BASE },
-      {
-        db,
-        person: {
-          userId: "nadia",
-          baseId: ownId,
-          checked: async () => ({ passkey: false }),
-          approval: async () => undefined,
-          usage: { add: async () => {}, set: async () => {}, state: async () => ({ on: false, events: 0 }) },
-        },
-        emailsOf: async () => new Map(),
-        mail: undefined,
-        now: Date.UTC(2026, 11, 23),
-      },
-    );
-    expect(await answer.json()).toEqual({ state: "no" });
+    expect(await press()).toEqual({ state: "no" });
     expect(await own.proposals()).toEqual([]);
+    // Nothing is left of it to come back with a later change.
+    await hear(rev + 2, "Gripper v3");
+    expect(await own.proposals()).toEqual([]);
+  });
+
+  it("stays, with its waiting change, when their role changes as they press again", async () => {
+    const { own, company, press, hear, rev } = await viewer("again");
+    expect(await press()).toEqual({ state: "waiting" });
+    const accept = async () => {
+      const [waiting = "", ...more] = await own.proposals();
+      expect(more).toEqual([]);
+      const decided = await own.decide(waiting, "accept", human);
+      if (!("noteId" in decided)) throw new Error(JSON.stringify(decided));
+      return own.noteRaw(decided.noteId);
+    };
+    expect(await accept()).toContain("Gripper v2");
+    await hear(rev + 1, "Gripper v3");
+    await company.onceRead("role");
+    expect(await press()).toMatchObject({ state: "kept" });
+    expect(await own.proposals()).toHaveLength(1);
+    await hear(rev + 2, "Gripper v4");
+    expect(await accept()).toContain("Gripper v4");
   });
 });
