@@ -70,7 +70,7 @@ Kipi has no one-click export or account deletion yet. A [local copy](./local-cop
 - Each normal note found, by its type and redacted title. Sensitive notes appear by type only.
 - The notes your agent opened that search hadn't shown, the same way, and how search ranked each one.
 
-A sample never holds a file, a note's text or field values, a secret, or anything from a laptop offline. Turn it off in **Account → Help improve search**. That needs no passkey, takes effect from the next search, and deletes every kept sample. Turning it back on needs your passkey.
+A sample never holds a file, a note's text or field values, a secret, or anything from a laptop offline. Turn it off in **Account → Shared with the Kipi team → Improve search**. That needs no passkey, takes effect from the next search, and deletes every kept sample. Turning it back on needs your passkey.
 
 ## Help improve Kipi
 
@@ -83,7 +83,7 @@ A sample never holds a file, a note's text or field values, a secret, or anythin
 - How sync is going on your laptops: how many notes and files wait, were noticed late or aren't synced, and why, as a few fixed words like "name taken". Never a file's or note's name.
 - What your agent tells the team when Kipi fails it. Emails, links, logins, long numbers, and IDs are removed.
 
-Your agent is asked to leave what your record says out of that. Nothing else shared holds what you type, what a note says, its title, or what your agent searched for. Turn it off in **Account → Help improve Kipi**. That deletes everything kept, and you can turn it back on whenever you like.
+Your agent is asked to leave what your record says out of that. Nothing else shared holds what you type, what a note says, its title, or what your agent searched for. Turn it off in **Account → Shared with the Kipi team → Improve Kipi**. That deletes everything kept, and you can turn it back on whenever you like.
 
 **Something off?** in the top bar sends the team a message in your own words. It's sent as you wrote it, even with **Help improve Kipi** off, so leave out passwords and ID numbers.
 

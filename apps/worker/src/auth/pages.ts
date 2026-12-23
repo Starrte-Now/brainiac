@@ -1,12 +1,6 @@
-import { connectionName } from "@kipi/base";
-import type { AuditCall, Connection, PlanView } from "@kipi/base";
+import { choose, picker } from "./selection.ts";
 
-import { NEW_AGENT_SELECTION } from "../mcp/resource.ts";
-import { doesNow, editLevels, LEVEL_STYLES, levelForm } from "./levels.ts";
-import { picker, choose, editSelection } from "./selection.ts";
-import type { ApprovalPasskey } from "./approval-passkeys.ts";
-
-const escape = (text: string) => text.replaceAll(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+export const escape = (text: string) => text.replaceAll(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 const AUTHORIZE = new Set(["/oauth/authorize", "/oauth/authorize-with-immediate-redirect"]);
 
@@ -24,7 +18,26 @@ export const landing = (next: string | null, origin: string, clerk?: string) => 
 
 const MARK = `<svg viewBox="0 0 100 100" aria-hidden="true"><path fill-rule="evenodd" fill="currentColor" d="M16 50a34 34 0 1 0 68 0a34 34 0 1 0 -68 0zM32.5 37a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0zM45.5 37a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0zM58.5 37a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0zM32.5 50a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0zM45.5 50a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0zM32.5 63a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0zM56.5 63a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0 -13 0z"/></svg>`;
 
-const page = (title: string, body: string, script: string, head = "", heading = title, back = false) =>
+interface Page {
+  readonly title: string;
+  readonly body: string;
+  readonly script: string;
+  readonly head?: string;
+  readonly heading?: string;
+  readonly styles?: string;
+  /** Signed in, so the site's places are in the bar. */
+  readonly places?: boolean;
+}
+
+export const page = ({
+  title,
+  body,
+  script,
+  head = "",
+  heading = title,
+  styles = "",
+  places = false,
+}: Page) =>
   new Response(
     `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${title} · Kipi</title><meta name="theme-color" content="#000000"><script src="/theme.js"></script><link rel="stylesheet" href="/fonts.css">${head}
@@ -36,14 +49,13 @@ body{margin:0;min-height:100dvh;display:flex;flex-direction:column;font:16px/1.5
 [data-theme=white] body{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .27 0 0 0 0 .12 0 0 0 .055 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E")}
 header,footer{display:flex;align-items:center;padding:14px clamp(18px,3vw,40px)}
 header a{display:flex;align-items:center;gap:9px;min-height:44px;font:600 20px var(--display);letter-spacing:-.03em;color:inherit;text-decoration:none}header svg{width:30px;height:30px}
-header a.back{margin-left:auto;font:500 16px "Funnel Sans Variable",system-ui,sans-serif;letter-spacing:0;color:var(--muted)}header a.back:hover{color:var(--fg)}
+header nav{display:flex;flex:1;gap:26px;margin-left:26px}header nav a{font:500 16px "Funnel Sans Variable",system-ui,sans-serif;letter-spacing:0;color:var(--muted)}header nav a:hover,header nav a[aria-current]{color:var(--fg)}header nav a:last-child{margin-left:auto}
 main{width:100%;max-width:calc(36rem + 32px);margin:clamp(1.5rem,8vh,6rem) auto 4rem;padding:0 16px}
 footer{margin-top:auto;justify-content:flex-end;font-size:15px}footer a{color:var(--faint);text-decoration:none}
 h1{font:600 clamp(42px,6vw,76px)/.98 var(--display);letter-spacing:-.045em;text-wrap:balance;margin:0 0 34px}h1 span{display:block}
 h2{font-size:22px;font-weight:600;letter-spacing:-.015em;margin:0 0 8px}a{color:var(--accent)}:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 form,section{margin:0 0 2.2rem}label{display:block;font-size:15px;font-weight:500;color:var(--muted)}
 input{display:block;width:100%;height:52px;margin:6px 0 10px;padding:0 16px;font:inherit;font-size:17px;color:inherit;background:var(--input);border:1px solid transparent;border-radius:12px}
-.scope li{display:grid;grid-template-columns:minmax(0,1fr);gap:.6rem}.scope button{justify-self:start;max-width:100%;height:auto;min-height:44px}
 .picker{overflow-wrap:anywhere;margin:10px 0}.picker label{display:flex;align-items:center;gap:10px;padding:7px 0;min-height:44px;font-size:16px;color:var(--fg)}.picker input{width:17px;height:17px;flex:none;margin:0;accent-color:var(--accent)}[data-choices],[data-groups],[data-preview]{max-height:14rem;overflow:auto;padding:6px 10px;background:var(--raised);border:0;border-radius:12px}[data-count]{font-weight:500;margin:12px 0 4px}
 input[name=otp]{font:500 20px var(--mono);letter-spacing:.4em}
 button{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:44px;padding:0 20px;font:inherit;font-weight:600;color:var(--on-accent);background:var(--accent);border:0;border-radius:99px;cursor:pointer;transition:background .12s var(--ease),transform .12s var(--ease)}
@@ -53,24 +65,13 @@ button.link{height:auto;padding:0;color:var(--muted);background:none;border:0;fo
 .wide{width:100%;min-height:52px}.center{margin:12px 0 0;text-align:center}.pair{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:10px}.links{display:flex;justify-content:space-between}
 .or{display:flex;align-items:center;gap:12px;margin:22px 0 18px;font-size:15px;color:var(--faint)}.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
 .note{color:var(--muted);font-size:15px}#error{color:var(--danger)}code{font:14px var(--mono);overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere}
-ul{padding:0;margin:0 0 12px;list-style:none}li{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:.6rem 0;border-bottom:1px solid var(--line)}#connection-permissions li{flex-direction:column;align-items:stretch;gap:.5rem}.scope span{min-width:0;overflow-wrap:anywhere}.scope button{flex:none}.activity li{flex-direction:column;align-items:flex-start;gap:2px}.activity span{min-width:0;overflow-wrap:anywhere}
-.agents{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}
-.agents a,.agents button{display:block;height:auto;text-align:left;padding:16px 18px;color:inherit;background:var(--raised);border:0;border-radius:18px;font:inherit;font-weight:600;text-decoration:none;overflow-wrap:anywhere}
-.agents :is(a,button):hover{background:var(--hover)}.agents span{display:block;font-size:15px;font-weight:400;color:var(--muted)}
+ul{padding:0;margin:0 0 12px;list-style:none}li{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:.6rem 0;border-bottom:1px solid var(--line)}
 details{padding:.5rem 0;border-bottom:1px solid var(--line)}summary{min-height:44px;display:flex;align-items:center;cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}summary::before{content:"\\203A";display:inline-block;flex:none;width:1em;color:var(--faint);transition:transform .15s var(--ease)}details[open]>summary::before{transform:rotate(90deg)}
 :where(#consent) ul{margin:0}:where(#consent) li{display:revert;padding:0;border-bottom:0}
-h3{font-size:16px;font-weight:600;margin:28px 0 0}.steps{margin:22px 0;padding:0;list-style:none;counter-reset:s}.steps li{justify-content:flex-start;align-items:baseline;gap:14px;border:0;padding:5px 0;counter-increment:s;display:block;padding-left:34px;position:relative}.steps li::before{content:counter(s);position:absolute;left:0;font:600 20px/1.2 var(--display)}
+
 .can{border-top:1px solid var(--line);margin-bottom:18px}.can li{justify-content:flex-start;align-items:flex-start;gap:10px}.can svg{flex:none;width:16px;height:16px;margin-top:3px;color:var(--muted)}
-.account{display:grid;gap:0 clamp(40px,7vw,120px)}.account>div{min-width:0}.account section{margin:0;padding:34px 0;border-top:1px solid var(--line);scroll-margin-top:12px}.account section:first-of-type{padding-top:0;border-top:0}.account h2{font:600 32px/1.05 var(--display);letter-spacing:-.035em;margin:0 0 14px}
-.index a{display:flex;align-items:center;min-height:44px;color:var(--muted);text-decoration:none;white-space:nowrap}.index a:hover,.index a[aria-current]{color:var(--fg)}.who{margin:-18px 0 34px;color:var(--muted);font-size:18px;overflow-wrap:anywhere}
-.background{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0;padding:0;border:0}.background legend{padding:0;margin-bottom:14px;color:var(--muted)}.background label{display:grid;gap:9px;font-size:16px;cursor:pointer}.background input{position:absolute;width:1px;height:1px;margin:0;opacity:0}.background label:has(:checked){color:var(--fg)}
-.background i{display:grid;align-content:center;gap:6px;height:112px;padding:0 18px;border-radius:18px;background:#000;box-shadow:inset 0 0 0 1px var(--line-2);color:#fff}.background i::before{content:"Aa";font:600 40px/1 var(--display);letter-spacing:-.05em}.background i::after{content:"";width:62%;height:6px;border-radius:9px;background:currentColor;opacity:.3}
-.background [value=white]+i{background:#f6f1e6;color:#211c14}.background [value=device]+i::before,.background [value=device]+i::after{content:none}.background [value=device]+i{background:linear-gradient(115deg,#000 49.8%,#f6f1e6 50%)}.background :checked+i{outline:2px solid var(--fg);outline-offset:3px}.background :focus-visible+i{outline:3px solid var(--fg);outline-offset:4px}
-@media (min-width:900px){main:has(.account){max-width:1080px}.account{grid-template-columns:190px minmax(0,1fr)}.index{position:sticky;top:32px;align-self:start}.index a{min-height:38px}}
-@media (max-width:899px){.index{position:sticky;top:0;z-index:2;display:flex;gap:20px;margin:0 -16px 26px;padding:4px 16px;overflow-x:auto;scrollbar-width:none;background:var(--bg)}.account section{scroll-margin-top:60px}}
-${LEVEL_STYLES}
-@media (max-width:600px){header,footer{padding:16px}main{margin-top:2.25rem}.scope li{flex-direction:column;align-items:flex-start;gap:.5rem}}@media (prefers-reduced-motion:reduce){button,summary::before{transition:none}}
-</style></head><body><header><a href="/">${MARK}Kipi</a>${back ? '<a class="back" href="/record">← Back to your record</a>' : ""}</header>
+@media (max-width:600px){header,footer{padding:16px}main{margin-top:2.25rem}}@media (prefers-reduced-motion:reduce){button,summary::before{transition:none}}
+${styles}</style></head><body><header><a href="/">${MARK}Kipi</a>${places ? '<nav aria-label="Main"><a href="/">Today</a><a href="/record">Record</a><a href="/account" aria-current="page">Account</a></nav>' : ""}</header>
 <main><h1>${heading}</h1>${body}<p id="error" role="alert"></p></main>
 <footer><a href="https://github.com/Starrte-Now/kipi">GitHub</a></footer>
 <script src="/auth.js"></script>
@@ -91,14 +92,25 @@ ${script}
     },
   );
 
+const KEY = `<svg viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M216.57,39.43A80,80,0,0,0,83.91,120.78L28.69,176A15.86,15.86,0,0,0,24,187.31V216a16,16,0,0,0,16,16H72a8,8,0,0,0,8-8V208H96a8,8,0,0,0,8-8V184h16a8,8,0,0,0,5.66-2.34l9.56-9.57A79.73,79.73,0,0,0,160,176h.1A80,80,0,0,0,216.57,39.43ZM224,98.1c-1.09,34.09-29.75,61.86-63.89,61.9H160a63.7,63.7,0,0,1-23.65-4.51,8,8,0,0,0-8.84,1.68L116.69,168H96a8,8,0,0,0-8,8v16H72a8,8,0,0,0-8,8v16H40V187.31l58.83-58.82a8,8,0,0,0,1.68-8.84A63.72,63.72,0,0,1,96,95.92c0-34.14,27.81-62.8,61.9-63.89A64,64,0,0,1,224,98.1ZM192,76a12,12,0,1,1-12-12A12,12,0,0,1,192,76Z"/></svg>`;
+
+/** Clerk's form without its card, so it reads as the rest of the page. Its first step needs no title of its own. */
+const SIGN_IN_STYLES = `main{max-width:540px}#passkeys{margin:0}#passkey{min-height:54px;font-size:17px}#passkey svg{width:20px;height:20px}#error{margin-top:18px;text-align:center}
+.cl-signIn-start .cl-header,:is(.cl-signIn-start,.cl-signUp-start) .cl-dividerRow{display:none}
+main:has(.cl-cardBox):not(:has(.cl-signIn-start,.cl-signUp-start)) #passkeys{display:none}
+#clerk :is(.cl-cardBox,.cl-card){width:100%;max-width:none}#clerk .cl-formFieldInput{max-height:none;height:54px}#clerk :is(.cl-socialButtonsBlockButton,.cl-formButtonPrimary,.cl-formFieldInput):not(:focus-visible){border-color:transparent!important;box-shadow:none!important}
+#passkeys:not([hidden])~#clerk :is(.cl-signIn-start,.cl-signUp-start) .cl-formButtonPrimary{color:var(--fg)!important;background:var(--input)!important}#passkeys:not([hidden])~#clerk :is(.cl-signIn-start,.cl-signUp-start) .cl-formButtonPrimary:hover{background:var(--hover)!important}`;
+
 export function signInPage(landsOn: string): Response {
-  return page(
-    "Sign in",
-    `<section id="passkeys" hidden><button type="button" class="wide" id="passkey">Sign in with your passkey</button>
-<p class="center"><button type="button" class="link" id="older-passkey">Use an older passkey on this browser</button></p>
-<div class="or">Continue with email</div></section>
+  return page({
+    title: "Sign in",
+    heading: "Sign in <span>to your record.</span>",
+    styles: SIGN_IN_STYLES,
+    body: `<section id="passkeys" hidden><button type="button" class="wide" id="passkey">${KEY}<span>Sign in with your passkey</span></button>
+<p class="center" hidden><button type="button" class="link" id="older-passkey">Use an older passkey on this browser</button></p>
+<div class="or">or</div></section>
 <div id="clerk"></div><p class="note" id="no-clerk" hidden>This server has no Clerk keys, so nobody can sign in here by hand. Use the dev sign-in link: <code>vp run dev:sign-in --stage &lt;stage&gt;</code>.</p>`,
-    `const landsOn = ${JSON.stringify(landsOn).replaceAll("<", String.raw`\u003c`)};
+    script: `const landsOn = ${JSON.stringify(landsOn).replaceAll("<", String.raw`\u003c`)};
 // Clerk's sign-in and sign-up forms redeem a ticket in their address by themselves, and anyone with a passkey can now
 // get a ticket for their own account: a link carrying one would sign the visitor in to someone else's record. They also
 // take a landing from their address, the fragment their router reads included, and a forced one there beats landsOn.
@@ -127,42 +139,46 @@ addEventListener("hashchange", cleanAgain, true);
 addEventListener("popstate", cleanAgain, true);
 run(async () => {
   await kipiAuth.ready;
-  if (await kipiAuth.signedIn()) kipiAuth.go(landsOn);
+  if (await kipiAuth.signedIn()) {
+    // The site sends signed-out people here at once, so it has to know when that didn't help (apps/web/src/auth.ts).
+    let again = false;
+    try { again = sessionStorage.getItem("kipi:sent-back") !== null; sessionStorage.setItem("kipi:sent-back", "1"); } catch {}
+    // A second time without the site opening in between goes to the page that can say so and stop.
+    kipiAuth.go(again ? location.origin + "/" : landsOn);
+  }
   else if (!kipiAuth.signIn(document.getElementById("clerk"), landsOn)) document.getElementById("no-clerk").hidden = false;
   else if (window.PublicKeyCredential) document.getElementById("passkeys").hidden = false;
 })();
 // A password manager can hold the request for seconds before any prompt shows, so the button says it's working.
 const passkey = document.getElementById("passkey");
+const older = document.getElementById("older-passkey");
 passkey.onclick = run(async () => {
-  const label = passkey.textContent;
+  const says = passkey.querySelector("span");
+  const label = says.textContent;
   passkey.disabled = true;
-  passkey.textContent = "Waiting for your passkey…";
+  says.textContent = "Waiting for your passkey…";
   try {
-    if (await kipiAuth.passkeySignIn()) kipiAuth.go(landsOn);
+    if (await kipiAuth.passkeySignIn()) return kipiAuth.go(landsOn);
+    older.parentElement.hidden = false;
+  } catch (error) {
+    // Someone whose only passkey is Clerk's finds out here, so its button comes up once this one didn't work.
+    older.parentElement.hidden = false;
+    throw error;
   } finally {
     passkey.disabled = false;
-    passkey.textContent = label;
+    says.textContent = label;
   }
 });
-document.getElementById("older-passkey").onclick = run(async () => {
+older.onclick = run(async () => {
   if (await kipiAuth.olderPasskeySignIn()) kipiAuth.go(landsOn);
 });`,
-    "",
-    "Sign in <span>to your record.</span>",
-  );
-}
-
-function reachOf(selection: Connection["selection"]) {
-  if (!selection) return "All notes";
-  return selection.notes.length || selection.folders.length || selection.types.length
-    ? "Selected notes only"
-    : "No notes";
+  });
 }
 
 const CAN = [
   [
     `<path d="M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/>`,
-    `<b>Starts with ${reachOf(NEW_AGENT_SELECTION).toLowerCase()}.</b> After its first call, choose notes in Connection permissions on your account page.`,
+    "<b>Starts with no notes.</b> After its first call, choose its notes on your account page.",
   ],
   [
     `<path d="M3 13h10M4 10.5 11 3.5l1.5 1.5-7 7H4z"/>`,
@@ -181,528 +197,18 @@ const CAN = [
  * whose `Origin` is `null`, hence the referrer policy Clerk asks for. Someone signed out is sent to sign in first.
  */
 export function consentPage(): Response {
-  return page(
-    "Connect an agent",
-    `<h2>A new agent</h2><ul class="can">${CAN.map(([icon, text]) => `<li><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">${icon}</svg><span>${text}</span></li>`).join("")}</ul>
+  return page({
+    title: "Connect an agent",
+    heading: "Connect an agent <span>to your record.</span>",
+    head: `<meta name="referrer" content="strict-origin-when-cross-origin">`,
+    body: `<h2>A new agent</h2><ul class="can">${CAN.map(([icon, text]) => `<li><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">${icon}</svg><span>${text}</span></li>`).join("")}</ul>
 <div id="consent"></div><p class="note">An agent you connected before keeps what you allowed it. You can disconnect one on your account page, and it stays out until you allow it again there, when it starts over as a new agent.</p><p class="note" id="no-clerk" hidden>A dev session can't connect an agent through sign-in. Use <code>vp run dev:token</code>.</p>`,
-    `run(async () => {
+    script: `run(async () => {
   await kipiAuth.ready;
   if (!(await kipiAuth.signedIn())) location.replace("/sign-in?next=" + encodeURIComponent(location.pathname + location.search));
   else if (!kipiAuth.consent(document.getElementById("consent"))) document.getElementById("no-clerk").hidden = false;
 })();`,
-    `<meta name="referrer" content="strict-origin-when-cross-origin">`,
-    "Connect an agent <span>to your record.</span>",
-  );
-}
-
-const appOf = ({ connection }: Activity) =>
-  connection.kind === "oauth" && connection.oauthClientId !== null ? connection.oauthClientId : undefined;
-
-const hostOf = (oauthClientId: string) => connectionName({ kind: "oauth", oauthClientId });
-
-const ADDED = new Intl.DateTimeFormat("en-US", {
-  year: "numeric",
-  month: "long",
-  day: "numeric",
-  hour: "numeric",
-  minute: "2-digit",
-  timeZoneName: "short",
-  timeZone: "UTC",
-});
-
-const named = (connection: Activity["connection"]) =>
-  `<span data-connection="${escape(connection.id)}" data-at="${connection.createdAt}">${escape(connectionName(connection))}</span>`;
-
-export const LABELS = `{
-  const day = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
-  const minute = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
-  const rows = [...document.querySelectorAll("#connection-permissions [data-at]")];
-  const onDay = (el) => el.textContent + ", connected " + day.format(Number(el.dataset.at));
-  const counts = new Map();
-  for (const el of rows) counts.set(onDay(el), (counts.get(onDay(el)) ?? 0) + 1);
-  const labels = new Map(rows.map((el) => [el.dataset.connection, counts.get(onDay(el)) > 1 ? el.textContent + ", connected " + minute.format(Number(el.dataset.at)) : onDay(el)]));
-  for (const el of document.querySelectorAll("[data-connection]")) el.textContent = labels.get(el.dataset.connection) ?? el.textContent;
-}`;
-
-export function accountPage(
-  email: string | undefined,
-  passkeys: ReadonlyArray<ApprovalPasskey>,
-  connections: ReadonlyArray<Activity> = [],
-  blocked: ReadonlyArray<string> = [],
-  github?: GithubSection,
-  orcid?: OrcidSection,
-  plan?: PlanSection,
-  sharing?: SharingSection,
-  usage?: UsageSection,
-  inCompany = false,
-): Response {
-  const appRows = connections
-    .map(appOf)
-    .filter((clientId) => clientId !== undefined)
-    .map(
-      (
-        clientId,
-      ) => `<li><span>${escape(hostOf(clientId))}<br><span class="note">${escape(clientId)}</span></span>
-<button type="button" class="quiet" data-disconnect="${escape(clientId)}" data-name="${escape(hostOf(clientId))}">Disconnect</button></li>`,
-    )
-    .join("");
-  const blockedRows = blocked
-    .map(
-      (
-        clientId,
-      ) => `<li><span>${escape(hostOf(clientId))}<br><span class="note">Disconnected. It can't use your record.</span></span>
-<button type="button" class="quiet" data-allow="${escape(clientId)}">Allow again</button></li>`,
-    )
-    .join("");
-  const scopeRows = connections
-    .map(({ connection }) => {
-      const { sensitive, directReads, companies, level } = connection;
-      const id = escape(connection.id);
-      const fills = level === "write" && !connection.selection ? " · Can request fills by name" : "";
-      const reach = reachOf(connection.selection);
-      return `<li><strong>${named(connection)}</strong>
-<span class="note">${doesNow(connection)} · ${reach}<br>Sensitive notes ${sensitive ? "on" : "off"} · Direct reads ${directReads ? "on" : "off"}${companies ? " · Works in your companies" : ""}${fills}</span>
-<button type="button" class="quiet" data-change>Change what it can do</button>${levelForm(id, escape(connectionName(connection)), connection)}
-<button type="button" class="quiet" data-select="${escape(connection.id)}">Choose notes</button>${picker}
-<button type="button" data-save hidden>Save access</button>
-${connection.kind === "cli" ? `<button type="button" class="quiet" data-laptop="${escape(connection.id)}">Disconnect laptop</button>` : ""}
-<button type="button" class="quiet" data-limited-grant="${!!connection.selection}" data-sensitive="${id}" data-on="${!sensitive}">${sensitive ? "Stop it seeing sensitive notes" : "Let it see sensitive notes"}</button>
-${sensitive && !connection.selection ? `<button type="button" class="quiet" data-direct="${id}" data-on="${!directReads}">${directReads ? "Stop direct reads" : "Allow direct reads"}</button>` : ""}
-${inCompany || companies ? `<button type="button" class="quiet" data-companies="${id}" data-on="${!companies}">${companies ? "Stop it working in your companies" : "Let it work in your companies"}</button>` : ""}
-</li>`;
-    })
-    .join("");
-  const activityRows = connections
-    .map(({ connection, calls }) => {
-      const items = calls.map(
-        (call) =>
-          `<li><span>${escape(call.tool)}${describeNotes(call)}</span><span class="note">${new Date(call.at).toUTCString()}</span></li>`,
-      );
-      return `<details><summary>${named(connection)}</summary>${items.length ? `<ul class="activity">${items.join("")}</ul>` : '<p class="note">No calls yet.</p>'}</details>`;
-    })
-    .join("");
-  const githubRows = (github?.installations ?? [])
-    .map((i) => {
-      const state = i.suspended
-        ? "Suspended on GitHub"
-        : i.member?.lapsed
-          ? 'Your GitHub sign-in ran out, so nothing is read. <a href="/connectors/github/install">Connect again</a>'
-          : i.checkedAt
-            ? `Checked ${i.checkedAt.toUTCString()}`
-            : "Waiting for its first daily check";
-      const repos = i.member?.lapsed
-        ? ""
-        : i.member?.repos.length
-          ? `<br><span class="note">Reads the repos you can see: ${i.member.repos.map(escape).join(", ")}</span>`
-          : i.member
-            ? '<br><span class="note">You can see none of its repos on GitHub, so nothing is read.</span>'
-            : "";
-      return `<li><span>${escape(i.account || `Installation ${i.id}`)}<br><span class="note">${state} · <a href="https://github.com/apps/${escape(github?.slug ?? "")}/installations/new">Pick repos on GitHub</a></span>${repos}</span>
-<button type="button" class="quiet" data-github="${i.id}" data-name="${escape(i.account)}">Disconnect</button></li>`;
-    })
-    .join("");
-  const outcome = github?.outcome ? GITHUB_OUTCOMES[github.outcome] : undefined;
-  const githubSection = github
-    ? `<section id="github"><h2>GitHub</h2>${outcome ? `<p role="status">${outcome}</p>` : ""}${githubRows ? `<ul>${githubRows}</ul>` : ""}<a href="/connectors/github/install">${githubRows ? "Connect more repos" : "Connect GitHub repos"}</a>
-<p class="note">You pick the repos on GitHub. Each one becomes a project for you to accept, private repos as sensitive notes. Stars, language and archived status stay up to date; everything else on a project is yours. On an organization, only the repos you can see there are read, checked again each day.</p></section>`
-    : "";
-  const orcidOutcome = orcid?.outcome ? ORCID_OUTCOMES[orcid.outcome] : undefined;
-  const orcidSection = orcid
-    ? `<section id="orcid"><h2>ORCID</h2>${orcidOutcome ? `<p role="status">${orcidOutcome}</p>` : ""}${
-        orcid.linked
-          ? `<ul><li><span><a href="${escape(orcid.profile)}">${escape(orcid.linked)}</a><br><span class="note">Your verified iD</span></span>
-<button type="button" class="quiet" id="orcid-unlink">Unlink</button></li></ul><a href="/connectors/orcid/link">Link again to bring in new works</a>`
-          : `<a href="/connectors/orcid/link">Link your ORCID iD</a>`
-      }
-<p class="note">You sign in to ORCID to prove the iD is yours. Each of your works that isn't in your record yet becomes a paper for you to accept, and a paper whose registry names your iD shows which author you are.</p></section>`
-    : "";
-  const limits = plan?.view.limits;
-  const planSection =
-    plan && limits
-      ? `<section id="plan"><h2>Plan</h2>${plan.paid && plan.view.plan === "free" ? '<p role="status">Thanks. Pro turns on as soon as Polar confirms the payment, usually within a minute. Reload to see it.</p>' : ""}
-<p>${plan.view.plan === "pro" ? "Pro" : "Free"}: ${plan.view.notes}${Number.isFinite(limits.notes) ? ` of ${limits.notes}` : ""} notes, ${megabytes(plan.view.bytes)} of ${megabytes(limits.bytes)} of files.</p>
-${
-  plan.view.plan === "pro"
-    ? '<button type="button" class="quiet" id="billing-portal">Manage billing</button><p class="note">Invoices, your card, and cancelling, on Polar.</p>'
-    : '<button type="button" id="billing-checkout">Upgrade to Pro, $6 a month</button><p class="note">Pro has no note limit and holds 10 GB of files. Polar takes the payment and handles tax. Every file you have uploaded counts, deleted ones too.</p>'
-}</section>`
-      : "";
-  const samples = `${sharing?.samples ?? 0} ${sharing?.samples === 1 ? "sample" : "samples"}`;
-  const sharingSection = sharing
-    ? `<section id="search-sharing"><h2>Help improve search</h2><ul class="scope"><li>${
-        sharing.on
-          ? `<span>On<br><span class="note">${samples} shared, each kept 30 days. Turning it off deletes them now, with no passkey.</span></span>
-<button type="button" class="quiet" data-sharing="false">Turn off</button>`
-          : `<span>Off<br><span class="note">Your agents' searches stay in your record. Turning it on needs your passkey.</span></span>
-<button type="button" class="quiet" data-sharing="true">Turn on</button>`
-      }</li></ul>
-<details><summary>What gets shared</summary><p>After each search or ask your agent makes, the Kipi team gets the question, with ID, passport, card and phone numbers, links and logins removed; the title and type of each normal note it found, and how it matched; sensitive notes as their type only; and the notes your agent opened that search missed.</p><p class="note">Never files, note text, field values or secrets. Each sample is kept 30 days, and deleting your account deletes them too.</p></details></section>`
-    : "";
-  const usageSection = usage
-    ? `<section id="usage-sharing"><h2>Help improve Kipi</h2><ul class="scope"><li>${
-        usage.on
-          ? `<span>On<br><span class="note">${usage.events} ${usage.events === 1 ? "event" : "events"} shared, each kept 90 days. Turning it off deletes them now.</span></span>
-<button type="button" class="quiet" data-usage="false">Turn off</button>`
-          : `<span>Off<br><span class="note">Nothing about how you or your agents use Kipi is shared.</span></span>
-<button type="button" class="quiet" data-usage="true">Turn on</button>`
-      }</li></ul>
-<details><summary>What gets shared</summary><p>So the Kipi team can see where people get stuck, tied to your account: the pages you open, the controls you press, how long things take, errors, and forms you start and leave. For your agents: which tools they call, whether each call worked, why one failed, and problems they report to the team in their own words, with IDs, links and logins removed.</p><p class="note">Never what you type, what a note says, files or secrets, except a message you write to the team yourself.</p></details></section>`
-    : "";
-  const places = [
-    ["background", "Background", true],
-    ["connect-agent", "Connect an agent", true],
-    ["connected-apps", "Connected apps", true],
-    ["connection-permissions", "What they can do", activityRows !== ""],
-    ["activity", "What they did", activityRows !== ""],
-    ["passkeys", "Passkeys", true],
-    ["sign-in", "Sign-in", true],
-    ["emails", "Emails", true],
-    ["github", "GitHub", githubSection !== ""],
-    ["orcid", "ORCID", orcidSection !== ""],
-    ["plan", "Plan", planSection !== ""],
-    ["search-sharing", "Improve search", sharingSection !== ""],
-    ["usage-sharing", "Improve Kipi", usageSection !== ""],
-  ] as const;
-  return page(
-    "Your account",
-    `<p class="who">${email ? `Signed in as ${escape(email)}.` : "Signed in."}</p>
-<div class="account"><nav class="index" aria-label="On this page">${places
-      .filter(([, , here]) => here)
-      .map(([id, label]) => `<a href="#${id}">${label}</a>`)
-      .join("")}</nav><div>
-<section id="background"><h2>Background</h2><fieldset class="background"><legend>Easy on your eyes, on this device.</legend>
-<label><input type="radio" name="background" value="black"><i aria-hidden="true"></i>Black</label>
-<label><input type="radio" name="background" value="white"><i aria-hidden="true"></i>Cream</label>
-<label><input type="radio" name="background" value="device"><i aria-hidden="true"></i>Like my device</label></fieldset></section>
-<section id="connect-agent"><h2>Connect an agent</h2>
-<p>A new agent sees nothing until you choose notes for it, and its changes wait for you. Grades, scores and IDs stay hidden until your passkey allows them. Passwords and ID numbers need a separate yes.</p>
-<div class="agents">
-<a id="connect-claude" target="_blank" rel="noopener noreferrer">Claude<span>Open prefilled form ↗</span></a>
-<a id="connect-codex">Codex<span>Open setup prompt ↗</span></a>
-<button type="button" id="connect-antigravity">Antigravity<span>Copy CLI command</span></button>
-<a id="connect-grok" href="https://grok.com/connectors" target="_blank" rel="noopener noreferrer">Grok<span>Copy URL and open ↗</span></a>
-</div>
-<p id="copy-status" class="note" role="status"></p>
-<label for="mcp-url">Remote MCP URL</label><input id="mcp-url" readonly aria-describedby="copy-status">
-<button type="button" class="quiet" id="copy-mcp">Copy MCP URL</button>
-<ol class="steps"><li>Connect it above, then ask it to run Kipi describe.</li><li><a id="reload-connections" href="/account#connected-apps">Reload connections and permissions</a>, and choose the notes it can see.</li><li><a href="/record">Return to your record</a>. What it suggests shows up on Today.</li></ol>
-<p class="note">By default the Kipi team gets redacted search questions, note titles and result types, and how you and your agents use Kipi, never what a note says. Turn off <a href="#search-sharing">Help improve search</a> or <a href="#usage-sharing">Help improve Kipi</a> to stop and delete it.</p>
-<h3>Step by step</h3>
-<details><summary>Claude web or desktop</summary><p>Open Customize → Connectors in Claude, add a custom connector, and paste the URL above. Choose OAuth sign-in and “Claude’s OAuth client (CIMD)”, then connect and authorize Kipi. Enable the connector in your chat. Your organization may need to allow custom connectors first.</p><a href="https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp">Claude connector guide</a></details>
-<details><summary>Claude Code</summary><p>Run this in your terminal:</p><pre><code id="claude-command"></code></pre><p>In Claude Code, open <code>/mcp</code> and authenticate Kipi in the browser.</p><a href="https://code.claude.com/docs/en/mcp">Claude Code MCP guide</a></details>
-<details><summary>Codex</summary><p>Review and send the setup prompt in the desktop app, or run these commands in your terminal:</p><pre><code id="codex-command"></code></pre><p>Complete the browser authorization, then start a new Codex session.</p><a href="https://developers.openai.com/codex/mcp">Codex MCP guide</a></details>
-<details id="antigravity-setup"><summary>Antigravity</summary><p>Run this in your terminal:</p><pre><code id="antigravity-command"></code></pre><p>Then open <code>/mcp</code> in the Antigravity CLI, choose kipi, choose Authenticate, sign in to Kipi in the browser, and paste the code it shows back into Antigravity. In the Antigravity app or IDE (2.6.0 or later), add <code>"kipi": { "serverUrl": "&lt;the URL above&gt;" }</code> under <code>mcpServers</code> in its MCP config file (app: Customizations → Installed → MCP Servers → Copy Config File Path; IDE: Manage MCP Servers → View raw config), then sign in when Antigravity asks (in the app: Authenticate next to kipi, then paste the code). Remote Agents can't sign in to Kipi; use Antigravity on your own computer.</p><a href="https://antigravity.google/docs/mcp">Antigravity MCP guide</a></details>
-<details><summary>Grok and Grok Bot</summary><p>On Grok web, choose Add a custom connector, name it Kipi and paste the remote MCP URL.</p><p>In Grok Bot, add a custom remote MCP server using the URL above and complete OAuth sign-in. Grok Bot documents support for Streamable HTTP and OAuth with a client metadata URL (CIMD), which Kipi uses. Availability depends on your Grok client; other bots may need an MCP-capable client or bridge.</p><a href="https://docs.grok.com/grok-bot/mcp">Grok Bot MCP support</a></details>
-<details><summary>Other MCP client or local stdio</summary><p>For remote connections, use the URL above with Streamable HTTP and OAuth. Kipi requires a client that identifies itself with a client metadata URL (CIMD). If your client cannot do that, use the local stdio bridge below.</p><p>For a client that launches local commands, install the Kipi CLI, then sign in once:</p><pre><code id="login-command"></code></pre><p>Configure its stdio server command as <code>kipi</code> with arguments <code>mcp serve</code>. The CLI uses your saved sign-in. Online it forwards to your record; offline reads use your last synced local copy and writes are refused.</p></details>
-<p class="note">Setup and authorization need an internet connection. Cloud agents cannot reach a localhost URL; use your deployed Kipi site.</p>
-</section>
-<section id="connected-apps"><h2>Connected apps</h2>${appRows || blockedRows ? `<ul>${appRows}${blockedRows}</ul>` : '<p>No remote MCP apps connected yet. <a href="#connect-agent">Choose an agent above</a> to get started.</p>'}${activityRows ? '<p><a href="#connection-permissions">Connection permissions and recent activity</a></p>' : ""}<p class="note">A disconnected app can't use your record at all until you allow it again. Then it starts from nothing: it can propose changes, sees no sensitive notes (grades, test scores, IDs, health, money, family), and asks you for anything more.</p></section>
-${
-  activityRows
-    ? `<section id="connection-permissions"><h2>What your connections can see and do</h2><p>Sensitive access covers notes and eligible files. Even if you granted it before, each connection needs separate passkey approval to read saved secrets directly.</p>
-<p class="note">Selections turn off direct reads and named fills. Letting a connection see or do more needs your passkey. Offline devices update on reconnect. Prior downloads and chats can remain.</p>
-<ul class="scope">${scopeRows}</ul>
-<p class="note">For a fill by name, press Fill on the saved domain. The extension puts the value in the form without showing it to the agent.</p>
-<p class="note">Direct reads send eligible values to the agent’s model. Stop them at any time and keep note access. Stopping sensitive access also stops direct reads.</p></section>
-<section id="activity"><h2>What your connections did</h2>${activityRows}<p class="note">The last 50 entries show calls, direct read decisions and secrets read by name. Background filing is marked.</p></section>`
-    : ""
-}
-<section id="passkeys"><h2>Passkeys</h2><p class="note">Use your Kipi passkeys to sign in and approve changes.</p>${
-      passkeys.length
-        ? `<ul>${passkeys
-            .map(
-              (passkey) =>
-                `<li><span>Added ${ADDED.format(passkey.addedAt)}</span>
-<button type="button" class="quiet" data-passkey="${escape(passkey.credentialId)}">Remove</button></li>`,
-            )
-            .join("")}</ul>`
-        : `<p role="status">You have no Kipi passkey yet. Add one here, or your first approval makes one.</p>`
-    }<button type="button" id="add-passkey">Add a passkey on this device</button>
-<p class="note">If your old passkey only signed you in, use it or your email to get in, then add a Kipi passkey. After that, use your Kipi passkey for both.</p></section>
-<section id="sign-in"><h2>Sign-in</h2><button type="button" class="quiet" id="manage">Manage sign-in</button></section>
-<section id="emails"><h2>Emails</h2><p>Expiry reminders and the weekly questions email each have a switch. <a href="/emails">Change your emails</a></p></section>
-${githubSection}
-${orcidSection}
-${planSection}
-${sharingSection}
-${usageSection}
-<section><button type="button" class="quiet" id="sign-out">Sign out</button></section></div></div>`,
-    `const KEY = "kipi:theme";
-let kept = "device";
-try { kept = localStorage.getItem(KEY) ?? "device"; } catch {}
-for (const choice of document.getElementsByName("background")) {
-  choice.checked = choice.value === kept;
-  choice.onchange = () => {
-    try {
-      if (choice.value === "device") localStorage.removeItem(KEY);
-      else localStorage.setItem(KEY, choice.value);
-    } catch {}
-    const light = choice.value === "device" ? matchMedia("(prefers-color-scheme: light)").matches : choice.value === "white";
-    document.documentElement.toggleAttribute("data-theme", light);
-    if (light) document.documentElement.dataset.theme = "white";
-    document.querySelector("meta[name=theme-color]").content = light ? "#f6f1e6" : "#000000";
-  };
-}
-document.getElementById("reload-connections").onclick = (event) => {
-  event.preventDefault();
-  location.hash = "connected-apps";
-  location.reload();
-};
-const mcpUrl = location.origin + "/mcp";
-document.getElementById("mcp-url").value = mcpUrl;
-document.getElementById("claude-command").textContent = "claude mcp add --transport http kipi " + mcpUrl;
-const codexCommand = "codex mcp add kipi --url " + mcpUrl;
-const agyCommand = "agy mcp add kipi " + mcpUrl;
-document.getElementById("codex-command").textContent = codexCommand + "\\ncodex mcp login kipi";
-document.getElementById("antigravity-command").textContent = agyCommand;
-document.getElementById("login-command").textContent = "kipi login --server " + location.origin;
-document.getElementById("connect-claude").href = "https://claude.ai/customize/connectors?" +
-  new URLSearchParams({ modal: "add-custom-connector", connectorName: "Kipi", connectorUrl: mcpUrl });
-document.getElementById("connect-codex").href = "codex://new?" + new URLSearchParams({
-  prompt: "Help me connect Kipi to Codex. If kipi is not configured, run " + codexCommand +
-    " and guide me through browser sign-in. Do not replace an existing connection."
-});
-const copyStatus = document.getElementById("copy-status");
-async function copyMcp() {
-  try {
-    await navigator.clipboard.writeText(mcpUrl);
-    copyStatus.textContent = "Copied MCP URL. Paste it in your agent to connect.";
-  } catch {
-    document.getElementById("mcp-url").select();
-    copyStatus.textContent = "Copy was blocked. Copy the selected URL manually.";
-  }
-}
-document.getElementById("copy-mcp").onclick = copyMcp;
-// Let the link open normally while the clipboard request still has user activation.
-document.getElementById("connect-grok").onclick = copyMcp;
-document.getElementById("connect-antigravity").onclick = async () => {
-  const setup = document.getElementById("antigravity-setup");
-  setup.open = true;
-  try {
-    await navigator.clipboard.writeText(agyCommand);
-    copyStatus.textContent = "Command copied. Run it in your terminal, then open /mcp in Antigravity to authenticate.";
-  } catch {
-    copyStatus.textContent = "Copy was blocked. Copy the command under Antigravity manually.";
-    setup.scrollIntoView({ block: "nearest" });
-  }
-};
-document.getElementById("manage").onclick = run(async () => {
-  await kipiAuth.ready;
-  if (!kipiAuth.manage()) throw new Error("A dev session has no sign-in to manage.");
-});
-document.getElementById("add-passkey").onclick = run(async () => {
-  await kipiAuth.ready;
-  if (!(await kipiAuth.addPasskey())) throw new Error("No passkey was added.");
-  location.reload();
-});
-for (const button of document.querySelectorAll("[data-passkey]")) {
-  button.onclick = run(async () => {
-    if (!confirm("Remove this passkey? It can't sign in or approve anything after this. Remove it from your device's passkeys too.")) return;
-    const remove = () => fetch("/account/passkeys/remove", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ credentialId: button.dataset.passkey }) });
-    let res = await remove();
-    // One that can approve goes only with a passkey check just now.
-    if (res.status === 403 && (await res.clone().json().catch(() => ({}))).needsPasskey) {
-      await kipiAuth.ready;
-      if (!(await kipiAuth.passkey())) throw new Error("No passkey answered, so it wasn't removed.");
-      res = await remove();
-    }
-    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "Couldn't remove it. Try again.");
-    location.reload();
   });
-}
-for (const button of document.querySelectorAll("[data-disconnect]")) {
-  button.onclick = run(async () => {
-    if (!confirm("Disconnect " + button.dataset.name + "? It loses everything you granted it, and can't use your record until you allow it again.")) return;
-    const res = await fetch("/api/apps/disconnect", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ clientId: button.dataset.disconnect }) });
-    if (!res.ok) throw new Error("Couldn't disconnect. Try again.");
-    location.reload();
-  });
-}
-${LABELS}
-${editLevels}
-${editSelection}
-for (const button of document.querySelectorAll("[data-sensitive], [data-direct], [data-companies]")) {
-  button.onclick = run(async () => {
-    const on = button.dataset.on === "true";
-    const name = button.closest("li").querySelector("[data-connection]").textContent;
-    const { direct, companies } = button.dataset;
-    const effect = companies
-      ? "work in your companies? It reads and changes each one as you, within your role there and what you let it do here."
-      : direct
-      ? "read saved secrets directly? Its model can receive passwords, including those set to ask before filling, without another prompt or a domain check. Identity numbers stay masked and Never entries stay private. File access and named fills stay the same."
-      : button.dataset.limitedGrant==="true" ? "see sensitive notes and eligible file text within this selection? Secrets stay private." : "see all sensitive notes, including grades, test scores, IDs and eligible file text, and list secret names? This keeps direct reads off. Named fills stay the same.";
-    if (on && !confirm("Let " + name + " " + effect)) return;
-    const path = "/api/connections/" + encodeURIComponent(companies ?? direct ?? button.dataset.sensitive) + (companies ? "/companies" : direct ? "/directReads" : "/sensitive");
-    const send = (challenge) => fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(challenge === undefined ? { on } : { on, challenge }) });
-    let res = await send();
-    // Letting it is a grant: the record names the exact change, and the person's passkey signs that.
-    if (res.status === 409) {
-      const { challenge } = await res.json();
-      await kipiAuth.ready;
-      if (!(await kipiAuth.passkey(challenge))) throw new Error("No passkey answered, so nothing changed.");
-      res = await send(challenge);
-    }
-    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "That didn't save. Try again.");
-    location.reload();
-  });
-}
-for (const button of document.querySelectorAll("[data-sharing]")) {
-  button.onclick = run(async () => {
-    const on = button.dataset.sharing === "true";
-    if (!on && !confirm("Turn off Help improve search? Every sample already shared is deleted now.")) return;
-    const send = (challenge) => fetch("/api/search-sharing", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(challenge === undefined ? { on } : { on, challenge }) });
-    let res = await send();
-    // Turning it on lets the record's searches out: the record names that change, and the person's passkey signs it.
-    if (res.status === 409) {
-      const { challenge } = await res.json();
-      await kipiAuth.ready;
-      if (!(await kipiAuth.passkey(challenge))) throw new Error("No passkey answered, so nothing changed.");
-      res = await send(challenge);
-    }
-    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "That didn't save. Try again.");
-    location.reload();
-  });
-}
-for (const button of document.querySelectorAll("[data-usage]")) {
-  button.onclick = run(async () => {
-    const on = button.dataset.usage === "true";
-    if (!on && !confirm("Turn off Help improve Kipi? Everything already shared, messages to the team included, is deleted now.")) return;
-    const res = await fetch("/api/usage-sharing", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ on }) });
-    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "That didn't save. Try again.");
-    location.reload();
-  });
-}
-for (const button of document.querySelectorAll("[data-allow]")) {
-  button.onclick = run(async () => {
-    const res = await fetch("/api/apps/allow", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ clientId: button.dataset.allow }) });
-    if (!res.ok) throw new Error("Couldn't allow it. Try again.");
-    location.reload();
-  });
-}
-for (const button of document.querySelectorAll("[data-github]")) {
-  button.onclick = run(async () => {
-    if (!confirm("Stop reading " + button.dataset.name + "'s repos? Your projects stay as they are. To remove the app from GitHub too, do it on GitHub.")) return;
-    const res = await fetch("/connectors/github/disconnect", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ installationId: Number(button.dataset.github) }) });
-    if (!res.ok) throw new Error("Couldn't disconnect. Try again.");
-    location.reload();
-  });
-}
-for (const [id, path] of [["billing-checkout", "/billing/checkout"], ["billing-portal", "/billing/portal"]]) {
-  const button = document.getElementById(id);
-  if (button) button.onclick = run(async () => {
-    const res = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
-    if (!res.ok) throw new Error("Couldn't reach Polar. Try again.");
-    location.href = (await res.json()).url;
-  });
-}
-const orcidUnlink = document.getElementById("orcid-unlink");
-if (orcidUnlink) orcidUnlink.onclick = run(async () => {
-  if (!confirm("Unlink your ORCID iD? Your papers stay, without the author positions it gave them.")) return;
-  const res = await fetch("/connectors/orcid/unlink", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
-  if (!res.ok) throw new Error("Couldn't unlink. Try again.");
-  location.href = "/account";
-});
-document.getElementById("sign-out").onclick = run(async () => {
-  await kipiAuth.ready;
-  await kipiAuth.signOut();
-  // The site's copy of the record (apps/web/src/record.ts) leaves with the session. Every open tab of the site
-  // closes its socket and its connection to the copy first; one that doesn't answer in a few seconds (an old
-  // build) keeps it until it closes, when the deletion still queued here goes through.
-  try { new BroadcastChannel("kipi:session").postMessage("signed-out"); } catch {}
-  try { localStorage.removeItem("kipi:user"); } catch {}
-  const names = ((await indexedDB.databases?.()) ?? []).map((db) => db.name).filter((name) => name?.startsWith("kipi:"));
-  await Promise.all(names.map((name) => new Promise((done) => {
-    const deleting = indexedDB.deleteDatabase(name);
-    deleting.onsuccess = deleting.onerror = done;
-    deleting.onblocked = () => setTimeout(done, 3000);
-  })));
-  location.href = "/sign-in";
-});`,
-    "",
-    "Your account",
-    true,
-  );
-}
-
-const GITHUB_OUTCOMES: Readonly<Record<string, string>> = {
-  connected: "GitHub is connected. Its repos wait for you as projects to accept.",
-  requested:
-    "Your organization's owner has to approve the app on GitHub first. Connect again once they have.",
-  failed:
-    "That didn't connect. Start again from Connect GitHub repos, signed in to GitHub as the account that has the repos.",
-};
-
-const ORCID_OUTCOMES: Readonly<Record<string, string>> = {
-  linked: "ORCID is linked. Works that aren't in your record yet wait for you as papers to accept.",
-  denied: "ORCID wasn't linked: you didn't allow it on ORCID.",
-  failed: "That didn't link. Start again from Link your ORCID iD.",
-};
-
-export interface PlanSection {
-  readonly view: PlanView;
-  readonly paid: boolean;
-}
-
-const megabytes = (bytes: number) =>
-  bytes >= 1024 ** 3
-    ? `${Number((bytes / 1024 ** 3).toFixed(1))} GB`
-    : `${Number((bytes / 1024 ** 2).toFixed(1))} MB`;
-
-export interface SharingSection {
-  readonly on: boolean;
-  readonly samples: number;
-}
-
-/** "Help improve Kipi" (usage.ts): whether it's on, and how many events are kept now. */
-export interface UsageSection {
-  readonly on: boolean;
-  readonly events: number;
-}
-
-export interface OrcidSection {
-  readonly linked: string | null;
-  readonly profile: string;
-  readonly outcome?: string | null;
-}
-
-export interface GithubSection {
-  readonly slug: string;
-  readonly outcome?: string | null;
-  readonly installations: ReadonlyArray<{
-    readonly id: number;
-    readonly account: string;
-    readonly checkedAt: Date | null;
-    readonly suspended: boolean;
-    readonly member?: { readonly repos: ReadonlyArray<string>; readonly lapsed: boolean };
-  }>;
-}
-
-export interface Activity {
-  readonly connection: Pick<
-    Connection,
-    | "id"
-    | "kind"
-    | "oauthClientId"
-    | "level"
-    | "sensitive"
-    | "directReads"
-    | "companies"
-    | "holdDays"
-    | "rev"
-    | "createdAt"
-    | "selection"
-  >;
-  readonly calls: ReadonlyArray<AuditCall>;
-}
-
-function describeNotes(call: AuditCall): string {
-  const paths = call.notes.map((note) => note.path ?? "a deleted note");
-  const shown = paths.slice(0, 3).join(", ") + (paths.length > 3 ? ` and ${paths.length - 3} more` : "");
-  return (
-    (shown ? `: ${escape(shown)}` : "") +
-    (call.approvalId ? ' <span class="note">with your approval</span>' : "") +
-    (call.background ? ' <span class="note">by background filing</span>' : "")
-  );
 }
 
 export interface CliLoginOptions {
@@ -713,20 +219,20 @@ export interface CliLoginOptions {
 }
 
 export function cliLoginPage({ email, device, port, state }: CliLoginOptions): Response {
-  return page(
-    "Connect a laptop",
-    `<p>The <strong>kipi</strong> command on <strong>${escape(device)}</strong> wants to sync your Kipi record.</p>
+  return page({
+    title: "Connect a laptop",
+    body: `<p>The <strong>kipi</strong> command on <strong>${escape(device)}</strong> wants to sync your Kipi record.</p>
 <p class="note">Continue only if you just ran <code>kipi login</code>. It won't see your sensitive notes unless you allow it.${email ? ` You're signed in as ${escape(email)}.` : ""}</p>
 <form method="post"><input type="hidden" name="port" value="${port}"><input type="hidden" name="state" value="${escape(state)}"><input type="hidden" name="device" value="${escape(device)}">
 <input type="hidden" name="selection">${picker}<button disabled>Connect</button></form>`,
-    `${choose}
+    script: `${choose}
 run(async()=>{
   const form=document.querySelector("form");
   const {value}=await choose(form.querySelector(".picker"),"/api/selection");
   form.onsubmit=()=>{form.elements.selection.value=JSON.stringify(value());};
   form.querySelector("button").disabled=false;
 })();`,
-  );
+  });
 }
 
 export function cliLoginDone({
@@ -734,13 +240,13 @@ export function cliLoginDone({
   state,
   token,
 }: Omit<CliLoginOptions, "email" | "device"> & { token: string }) {
-  return page(
-    "Connect a laptop",
-    `<p>Handing the connection to your terminal…</p>
+  return page({
+    title: "Connect a laptop",
+    body: `<p>Handing the connection to your terminal…</p>
 <form id="hand" method="post" action="http://127.0.0.1:${port}/callback"><input type="hidden" name="state" value="${escape(state)}"><input type="hidden" name="token" value="${escape(token)}">
 <noscript><button>Continue</button></noscript></form>`,
-    `document.getElementById("hand").submit();`,
-  );
+    script: `document.getElementById("hand").submit();`,
+  });
 }
 
 export const cliLoginInvalid = () =>
@@ -879,6 +385,21 @@ export function authScript(mode: {
         elements,
       };
     };
+    // Its sign-in without the card: the page's own buttons and fields, straight on the page.
+    const none = { background: "none", border: 0, borderRadius: 0, boxShadow: "none" };
+    const pill = { minHeight: "54px", border: 0, borderRadius: "99px", boxShadow: "none", fontSize: "17px", fontWeight: 600 };
+    const FLAT = {
+      cardBox: { ...none, width: "100%", overflow: "visible" },
+      card: { ...none, padding: 0, gap: "20px" },
+      main: { gap: "12px" },
+      footer: { ...none, "& > div": { background: "none", border: 0, padding: "18px 0 0" } },
+      socialButtonsBlockButton: { ...pill, background: "var(--input)", "&:hover": { background: "var(--hover)" } },
+      socialButtonsBlockButtonText: { color: "var(--fg)", fontSize: "17px", fontWeight: 600 },
+      formFieldLabel: { color: "var(--muted)", fontSize: "15px" },
+      formFieldInput: { height: "54px", border: 0, borderRadius: "12px", boxShadow: "none", padding: "0 18px", fontSize: "17px" },
+      formButtonPrimary: { ...pill, backgroundImage: "none", "&::after": { display: "none" } },
+      buttonArrowIcon: { display: "none" },
+    };
     return {
       ready,
       signedIn: async () => { await ready; return Boolean(window.Clerk.session); },
@@ -897,7 +418,7 @@ export function authScript(mode: {
         // It lands on landsOn (from landing), never on a redirect_url in the address, which Clerk would follow itself.
         // Without Clerk's own "Use passkey instead": "Use an older passkey on this browser" above is that, and points a
         // Kipi passkey to the right button.
-        form = { element, props: { forceRedirectUrl: landsOn, signUpForceRedirectUrl: landsOn, withSignUp: true, appearance: skin({ rootBox: { width: "100%" }, cardBox: { width: "100%" }, footerAction__usePasskey: { display: "none" } }) } };
+        form = { element, props: { forceRedirectUrl: landsOn, signUpForceRedirectUrl: landsOn, withSignUp: true, appearance: skin({ rootBox: { width: "100%" }, ...FLAT, footerAction__usePasskey: { display: "none" } }) } };
         showForm();
         return true;
       },

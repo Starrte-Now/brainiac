@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Drawer } from "vaul";
 
+import { forgetSentBack, sentBack } from "../auth.ts";
 import { useMedia } from "../media.ts";
 import { BASE, PHONE } from "../motion.ts";
 import { useNeeds } from "../needs.ts";
@@ -57,6 +58,32 @@ function Home({ onToday }: { readonly onToday: boolean }) {
   );
 }
 
+/**
+ * Straight to sign-in, unless that can't help: offline, or sign-in found a live session and sent the person back here
+ * (a deleted record), which would go round forever.
+ */
+function SignedOut() {
+  const [stay] = useState(() => !navigator.onLine || sentBack());
+  const signIn = `/sign-in?next=${encodeURIComponent(location.pathname + location.search)}`;
+  useEffect(() => {
+    if (stay) forgetSentBack();
+    else location.replace(signIn);
+  }, [stay, signIn]);
+  return (
+    <div className="clear">
+      <Mark />
+      {stay && (
+        <>
+          <Say>Sign in to see your record.</Say>
+          <a className="button" href={signIn}>
+            Sign in
+          </a>
+        </>
+      )}
+    </div>
+  );
+}
+
 export function Shell({
   noteId,
   fileId,
@@ -85,7 +112,9 @@ export function Shell({
   }, []);
   // After start, whose session lets usage events begin; each page mounts its own Shell, so repeats are dropped there.
   useEffect(() => {
-    if (status !== "loading" && status !== "signed-out") viewed(pathname);
+    if (status === "loading" || status === "signed-out") return;
+    forgetSentBack();
+    viewed(pathname);
   }, [pathname, status]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -96,16 +125,7 @@ export function Shell({
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
   }, []);
-  if (status === "signed-out")
-    return (
-      <div className="clear">
-        <Mark />
-        <Say>Sign in to see your record.</Say>
-        <a className="button" href={`/sign-in?next=${encodeURIComponent(location.pathname)}`}>
-          Sign in
-        </a>
-      </div>
-    );
+  if (status === "signed-out") return <SignedOut />;
   const side = (
     <>
       <Tree notes={notesOf(client)} files={files} selected={noteId} onOpen={() => setDrawer(false)} />

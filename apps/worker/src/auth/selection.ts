@@ -71,35 +71,19 @@ async function choose(root, url) {
 }
 `;
 
+/** `signed` is the account page's (account-client.ts). */
 export const editSelection = `${choose}
 for (const button of document.querySelectorAll("[data-select]")) {
-  button.onclick = run(async () => {
-    const row = button.closest("li");
-    const root = row.querySelector(".picker");
-    const save = row.querySelector("[data-save]");
-    if (!root.hidden) {
-      root.hidden = save.hidden = true;
-      button.textContent = "Choose notes";
-      return;
-    }
+  const fold = document.getElementById(button.getAttribute("aria-controls"));
+  const root = fold.querySelector(".picker");
+  const save = fold.querySelector("[data-save]");
+  fold.addEventListener("opened", run(async () => {
+    save.disabled = true;
     const url = "/api/connections/" + encodeURIComponent(button.dataset.select) + "/selection";
     const {value,rev} = await choose(root,url);
-    button.textContent = "Cancel";
-    save.hidden = false;
-    save.onclick = run(async () => {
-      const selection = value();
-      const send = challenge => fetch(url,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({selection,rev,challenge})});
-      let res = await send();
-      if (res.status===409) {
-        const {challenge} = await res.json();
-        await kipiAuth.ready;
-        if (!challenge || !(await kipiAuth.passkey(challenge))) throw new Error("No passkey answered. Nothing changed.");
-        res = await send(challenge);
-      }
-      if (!res.ok) throw new Error((await res.json().catch(()=>({}))).error ?? "Couldn't save access.");
-      location.reload();
-    });
-  });
+    save.disabled = false;
+    save.onclick = run(() => signed(url, { selection: value(), rev }));
+  }));
 }
 for (const button of document.querySelectorAll("[data-laptop]")) {
   button.onclick = run(async () => {

@@ -94,7 +94,7 @@ kipi filing off
 - Every change it makes to your notes waits for you as a proposal, whatever the laptop's level. Questions it asks appear at once. Changes to numbers, dates, or verified facts cite the source page.
 - It needs a laptop connection with record-wide access. A laptop limited to selected notes can't take inbox items.
 - At most 3 of its questions wait at once, shown as untrusted text without links.
-- **What your connections did** in **Account** marks its calls as background filing.
+- **Account** marks its calls as background filing, in the list that opens from when the laptop was last used.
 
 ## When sync stops to ask
 

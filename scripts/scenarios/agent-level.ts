@@ -16,13 +16,13 @@ const save = async (agent: Agent, title: string, status: string) => {
 };
 
 const choose = async (page: Page, level: "Read" | "Suggest" | "Edit") => {
-  await press(page.getByRole("button", { name: "Change what it can do" }));
+  await press(page.getByRole("button", { name: /^What it can do/ }));
   await page.getByRole("radio", { name: level }).check();
 };
 
-/** Saving loads the page again, and only then does the row say the new level. */
-const now = (page: Page, says: string) =>
-  page.locator("#connection-permissions li > .note").filter({ hasText: says }).waitFor();
+/** Saving loads the page again, and only then does the agent's sentence say the new level. */
+const now = (page: Page, says: string | RegExp) =>
+  page.locator("#connection-permissions .sentence").filter({ hasText: says }).waitFor();
 
 export default {
   next: "/account",
@@ -35,7 +35,7 @@ export default {
         await choose(page, "Edit");
         await page.getByRole("button", { name: "Save with your passkey" }).waitFor();
         await page.getByRole("button", { name: "Cancel" }).click();
-        await now(page, "Suggests changes");
+        await now(page, "It suggests changes to");
         await save(agent, "Suggested second", "proposed");
       },
     },
@@ -45,7 +45,7 @@ export default {
         await choose(page, "Edit");
         await page.getByLabel("Changed facts wait").selectOption({ label: "7 days" });
         await page.getByRole("button", { name: "Save with your passkey" }).click();
-        await now(page, "Edits, and changed facts wait 7 days");
+        await now(page, /It edits .*Changed facts wait 7 days\./s);
         await save(agent, "Saved at once", "applied");
       },
     },
@@ -54,7 +54,7 @@ export default {
       run: async (page, { agent }) => {
         await choose(page, "Read");
         await page.getByRole("button", { name: "Save", exact: true }).click();
-        await now(page, "Reads");
+        await now(page, "It reads");
         await save(agent, "Refused", "forbidden");
       },
     },

@@ -22,7 +22,8 @@ import {
 } from "./approval-passkeys.ts";
 import type { Asker, Bound } from "./approval-passkeys.ts";
 import { devUserId } from "./identity.ts";
-import { accountPage, authScript } from "./pages.ts";
+import { accountPage } from "./account.ts";
+import { authScript } from "./pages.ts";
 import { createAuthenticator } from "./test-authenticator.ts";
 import { testPostgres } from "../../test/postgres.ts";
 
@@ -454,7 +455,10 @@ describe("the pages that run the ceremonies", () => {
       const script = await authScript(mode).text();
       expect(() => new Script(script)).not.toThrow();
     }
-    const html = await accountPage("nadia@example.com", [{ credentialId: "abc", addedAt: NOW }]).text();
+    const html = await accountPage({
+      email: "nadia@example.com",
+      passkeys: [{ credentialId: "abc", addedAt: NOW }],
+    }).text();
     const scripts = html
       .split("<script>")
       .slice(1)

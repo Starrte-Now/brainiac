@@ -457,8 +457,11 @@ Traps in the sign-in page:
 - That autofill would also offer Kipi passkeys, which Clerk can only refuse.
 - A password manager can sit on the request before it shows anything (a locked 1Password holds it for 10 seconds), so
   the button says it's waiting.
-- Clerk's "Use passkey instead" link is hidden. Each button points to the other when given the wrong kind of
-  passkey.
+- Clerk's "Use passkey instead" link is hidden. "Use an older passkey on this browser" comes up only after the passkey
+  button didn't sign the person in, and each points to the other when given the wrong kind of passkey.
+- The site sends signed-out visitors straight to `/sign-in`, which sends anyone with a live Clerk session back. An account
+  whose record was deleted has both, so `/sign-in` leaves a mark in the tab (`kipi:sent-back`), and a page that finds it
+  while still signed out stops and says so.
 - Clerk's Manage sign-in hides its add-passkey button, so nobody makes a passkey that approves nothing.
 
 ### Approval checks

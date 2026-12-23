@@ -19,3 +19,20 @@ export const passkey = async (action?: string): Promise<boolean | string> => {
     return error instanceof Error && error.message ? error.message : false;
   }
 };
+
+/** Set by the sign-in page (apps/worker/src/auth/pages.ts) when it finds a live session and sends the person on. */
+const SENT_BACK = "kipi:sent-back";
+
+export const sentBack = () => {
+  try {
+    return sessionStorage.getItem(SENT_BACK) !== null;
+  } catch {
+    return false;
+  }
+};
+
+export const forgetSentBack = () => {
+  try {
+    sessionStorage.removeItem(SENT_BACK);
+  } catch {}
+};

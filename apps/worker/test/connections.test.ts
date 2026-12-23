@@ -13,7 +13,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 import { bundleWorker } from "../../../scripts/bundle-worker.ts";
 import { Miniflare } from "../../../scripts/miniflare.ts";
 import { labelsOf } from "@kipi/core";
-import { accountPage, consentPage, LABELS } from "../src/auth/pages.ts";
+import { accountPage } from "../src/auth/account.ts";
+import { LABELS } from "../src/auth/account-client.ts";
+import { consentPage } from "../src/auth/pages.ts";
 import type { TestBase } from "./harness.ts";
 
 const SITE = "https://kipi.test";
@@ -316,10 +318,11 @@ describe("connections", () => {
     expect(cliCalls?.map((c) => c.background)).toEqual([true, false]);
     expect(cliCalls?.[1]?.notes).toEqual([{ id: tum, path: TUM }]);
 
-    const html = await accountPage("nadia@example.com", [], activity).text();
-    expect(html).toContain("What your connections did");
-    expect(html).toContain(`get: ${TUM}</span>`);
-    expect(html).toContain(`describe: ${TUM} <span class="note">by background filing</span>`);
+    const html = await accountPage({ connections: activity }).text();
+    expect(html).toContain(`Read: ${TUM}</span>`);
+    expect(html).toContain(
+      `Looked at how your record is set up: ${TUM} <span class="note">by background filing</span>`,
+    );
     expect(html).toContain("claude.ai");
     expect(html).toContain("Kipi CLI");
   });
@@ -330,13 +333,16 @@ describe("connections", () => {
     const cli = await base.addConnection({ kind: "cli" });
     const get = () => base.tool({ connectionId: cli.id }, "get", { ids: [ielts] });
     const control = async () => {
-      const html = await accountPage("nadia@example.com", [], await base.activity()).text();
-      const button = new RegExp(
-        `<span data-connection="${cli.id}" data-at="\\d+">([^<]+)</span>.*?data-sensitive="${cli.id}" data-on="(true|false)">([^<]+)<`,
-        "s",
-      ).exec(html);
-      if (!button) throw new Error("No sensitive control for the connection");
-      return { on: button[2] === "true", name: button[1], label: button[3] };
+      const html = await accountPage({ connections: await base.activity() }).text();
+      const name = new RegExp(`<span data-connection="${cli.id}" data-at="\\d+">([^<]+)</span>`).exec(
+        html,
+      )?.[1];
+      const says = /aria-label="Grades, scores and IDs: (\w+)"/.exec(html)?.[1];
+      const chosen = new RegExp(`data-grant="${cli.id}/sensitive">.*?value="(true|false)" checked`, "s").exec(
+        html,
+      );
+      if (!chosen) throw new Error("No sensitive control for the connection");
+      return { on: chosen[1] === "true", name, says };
     };
     const send = async (on: boolean, challenge?: string, proved = false) =>
       mf.dispatchFetch(`${SITE}/api/connections/${cli.id}/sensitive`, {
@@ -350,11 +356,10 @@ describe("connections", () => {
       });
 
     const before = await control();
-    expect(before).toMatchObject({ on: true, label: "Let it see sensitive notes" });
-    expect(before.name).toBe("Kipi CLI");
+    expect(before).toEqual({ on: false, name: "Kipi CLI", says: "hidden" });
     expect(await get()).toMatchObject({ ok: true, value: { notes: [], missing: [ielts] } });
 
-    const asked = await send(before.on);
+    const asked = await send(!before.on);
     expect(asked.status).toBe(409);
     const { challenge } = Challenge.assert(await asked.json());
     const granted = await send(true, challenge, true);
@@ -362,10 +367,10 @@ describe("connections", () => {
     expect(await get()).toMatchObject({ ok: true, value: { notes: [{ id: ielts }], missing: [] } });
 
     const after = await control();
-    expect(after).toMatchObject({ on: false, label: "Stop it seeing sensitive notes" });
-    expect((await send(after.on)).status).toBe(200);
+    expect(after).toMatchObject({ on: true, says: "shown" });
+    expect((await send(!after.on)).status).toBe(200);
     expect(await get()).toMatchObject({ ok: true, value: { notes: [], missing: [ielts] } });
-    expect((await control()).on).toBe(true);
+    expect((await control()).on).toBe(false);
   });
 
   it("Help improve search sends redacted samples until the person turns it off, and their passkey turns it on again", async () => {
@@ -375,10 +380,10 @@ describe("connections", () => {
     const shown = async () => {
       const sharing = await base.searchSharing(human);
       if (!("on" in sharing)) throw new Error(JSON.stringify(sharing));
-      return accountPage("nadia@example.com", [], [], [], undefined, undefined, undefined, sharing).text();
+      return accountPage({ sharing }).text();
     };
 
-    expect(await shown()).toContain('data-sharing="false">Turn off');
+    expect(await shown()).toContain('aria-label="Help improve search" data-sharing="false"');
     await search();
     expect(await base.sharedSamples()).toMatchObject([
       { kind: "search", tool: "search", question: "Acme internship [number]", client: "cli" },
@@ -389,7 +394,7 @@ describe("connections", () => {
     expect([off.status, await off.json()]).toEqual([200, { on: false, samples: 0 }]);
     await search();
     expect(await base.sharedSamples()).toEqual([]);
-    expect(await shown()).toContain('data-sharing="true">Turn on');
+    expect(await shown()).toContain('aria-label="Help improve search" data-sharing="true"');
 
     const asked = await shareSearches(true);
     expect(asked.status).toBe(409);
@@ -460,19 +465,14 @@ describe("connections", () => {
 
   it("names connections as the file page does, in the person's time zone, two of one app on one day by the minute", async () => {
     const at = Date.UTC(2026, 11, 5, 9, 30);
-    const html = await accountPage(
-      "nadia@example.com",
-      [],
-      [claude("a", at), claude("b", at + 60 * 60_000), claude("c", at - 2 * 24 * 60 * 60_000)],
-    ).text();
-    const all = [...html.matchAll(/<span data-connection="(\w+)" data-at="(\d+)">([^<]+)<\/span>/g)].map(
+    const html = await accountPage({
+      connections: [claude("a", at), claude("b", at + 60 * 60_000), claude("c", at - 2 * 24 * 60 * 60_000)],
+    }).text();
+    const rows = [...html.matchAll(/<span data-connection="(\w+)" data-at="(\d+)">([^<]+)<\/span>/g)].map(
       ([, id, createdAt, text]) => element(id ?? "", createdAt ?? "", text ?? ""),
     );
-    const rows = all.slice(0, 3);
     expect(rows.map((el) => el.textContent)).toEqual(["claude.ai", "claude.ai", "claude.ai"]);
-    const document = {
-      querySelectorAll: (selector: string) => (selector.startsWith("#connection-permissions") ? rows : all),
-    };
+    const document = { querySelectorAll: () => rows };
     new Script(LABELS).runInNewContext({ document });
 
     const onSite = labelsOf([
@@ -482,7 +482,6 @@ describe("connections", () => {
     ]);
     expect(rows.map((el) => el.textContent)).toEqual([...onSite.values()]);
     expect(new Set(onSite.values()).size).toBe(3);
-    expect(all.slice(3).map((el) => el.textContent)).toEqual(rows.map((el) => el.textContent));
   });
 
   it("holds a write connection's change to a held value until the person accepts it", async () => {
