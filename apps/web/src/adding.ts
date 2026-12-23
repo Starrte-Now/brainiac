@@ -22,6 +22,8 @@ export type State =
 export interface Adding {
   readonly id: number;
   readonly file: File;
+  /** Who was signed in when it was picked. It goes in their record or in none. */
+  readonly who: string | undefined;
   readonly state: State;
 }
 
@@ -40,6 +42,8 @@ export interface Adder {
   readonly retry: (ids: ReadonlyArray<number>) => void;
   readonly dismiss: (ids: ReadonlyArray<number>) => void;
   readonly resume: () => void;
+  /** Signing out: nothing more is sent, what's on its way is cut off, and nothing is remembered. */
+  readonly stop: () => void;
 }
 
 const settled = ({ state }: Adding) => state.kind === "added" || state.kind === "failed";
@@ -56,17 +60,21 @@ export function adder({
   send,
   has,
   online,
+  who = () => undefined,
   later = (run) => void setTimeout(run, AGAIN_MS),
 }: {
-  readonly send: (file: File, progress: (part: number) => void) => Promise<Sent>;
+  readonly send: (file: File, progress: (part: number) => void, signal: AbortSignal) => Promise<Sent>;
   /** Whether the record already held a file before this one was sent. */
   readonly has: (sha256: string) => boolean;
   readonly online: () => boolean;
+  /** Who is signed in to this browser now, which another tab can change. */
+  readonly who?: () => string | undefined;
   readonly later?: (run: () => void) => void;
 }): Adder {
   let list: ReadonlyArray<Adding> = [];
   let next = 1;
   let paused = false;
+  const stopped = new AbortController();
   const tries = new Map<number, number>();
   const listeners = new Set<() => void>();
   const changed = () => {
@@ -79,8 +87,13 @@ export function adder({
 
   async function run(item: Adding) {
     const { id, file } = item;
+    if (item.who !== who()) {
+      set(id, { kind: "failed", why: "Someone else signed in, so it wasn't sent.", retry: false });
+      return pump();
+    }
     set(id, { kind: "sending", part: 0 });
-    const sent = await send(file, (part) => set(id, { kind: "sending", part }));
+    const sent = await send(file, (part) => set(id, { kind: "sending", part }), stopped.signal);
+    if (stopped.signal.aborted) return;
     if (sent.kind === "added") {
       const again =
         has(sent.sha256) || list.some(({ state }) => state.kind === "added" && state.sha256 === sent.sha256);
@@ -104,7 +117,7 @@ export function adder({
   }
 
   function pump() {
-    if (paused) return;
+    if (paused || stopped.signal.aborted) return;
     let room = AT_ONCE - list.filter(({ state }) => state.kind === "sending").length;
     for (const item of list) {
       if (room <= 0) return;
@@ -129,9 +142,15 @@ export function adder({
       return () => listeners.delete(listener);
     },
     add: async (files) => {
+      if (stopped.signal.aborted) return [];
       const added = files.map((file): Adding => {
         const why = refusedAtOnce(file);
-        return { id: next++, file, state: why ? { kind: "failed", why, retry: false } : { kind: "waiting" } };
+        return {
+          id: next++,
+          file,
+          who: who(),
+          state: why ? { kind: "failed", why, retry: false } : { kind: "waiting" },
+        };
       });
       const ids = new Set(added.map(({ id }) => id));
       list = [...added, ...list];
@@ -161,6 +180,11 @@ export function adder({
       changed();
     },
     resume,
+    stop: () => {
+      stopped.abort();
+      list = [];
+      changed();
+    },
   };
 }
 
@@ -176,7 +200,7 @@ export const typeOf = (file: File) =>
   file.type || TYPES[file.name.split(".").at(-1)?.toLowerCase() ?? ""] || "application/octet-stream";
 
 /** Sends one file and says how much of it has gone, which `fetch` can't. */
-async function upload(file: File, progress: (part: number) => void): Promise<Sent> {
+async function upload(file: File, progress: (part: number) => void, signal: AbortSignal): Promise<Sent> {
   await fresh();
   const res = await timed(
     "/api/files",
@@ -193,11 +217,15 @@ async function upload(file: File, progress: (part: number) => void): Promise<Sen
         request.addEventListener("load", () =>
           resolve(new Response(request.responseText, { status: request.status })),
         );
-        request.addEventListener("error", () => reject(new TypeError("The request didn't arrive.")));
-        request.send(file);
+        const lost = () => reject(new TypeError("The request didn't arrive."));
+        request.addEventListener("error", lost);
+        request.addEventListener("abort", lost);
+        signal.addEventListener("abort", () => request.abort(), { once: true });
+        if (signal.aborted) lost();
+        else request.send(file);
       }),
   ).catch(() => undefined);
-  if (!res) return { kind: "unreachable" };
+  if (!res || signal.aborted) return { kind: "unreachable" };
   const answer = await decodeResponse(res, uploadedOf);
   if (answer.kind === "ok") {
     const { file: kept, sidecar } = answer.value;
@@ -217,6 +245,14 @@ function keep(sha256: string, file: File) {
     local.delete(sha256);
     if (kept.url) URL.revokeObjectURL(kept.url);
   }, KEPT_MS);
+}
+/** The person signed out of this browser: their files leave this tab with them. */
+export function forgetPicked() {
+  adding.stop();
+  for (const { url } of local.values()) if (url) URL.revokeObjectURL(url);
+  local.clear();
+  known.clear();
+  landed.clear();
 }
 /** The very file someone picked a moment ago, still in this tab. */
 export const justPicked = (sha256: string) => local.get(sha256)?.file;
@@ -243,6 +279,14 @@ export const adding: Adder = adder({
   send: upload,
   has: (sha256) => known.has(sha256),
   online: () => navigator.onLine,
+  who: () => {
+    try {
+      // Kept by record.ts while someone is signed in, for every tab of this browser.
+      return localStorage.getItem("kipi:user") ?? undefined;
+    } catch {
+      return undefined;
+    }
+  },
 });
 
 const none: ReadonlyArray<Adding> = [];

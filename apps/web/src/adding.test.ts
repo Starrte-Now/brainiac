@@ -10,13 +10,15 @@ const huge = (name: string) => Object.defineProperty(file(name), "size", { value
 function held({
   has = () => false,
   online = () => true,
-}: { has?: (sha: string) => boolean; online?: () => boolean } = {}) {
+  who = () => "aisha",
+}: { has?: (sha: string) => boolean; online?: () => boolean; who?: () => string } = {}) {
   const waiting = new Map<string, (sent: Sent) => void>();
   const laters: Array<() => void> = [];
   const it = adder({
     send: ({ name }) => new Promise((resolve) => void waiting.set(name, resolve)),
     has,
     online,
+    who,
     later: (run) => laters.push(run),
   });
   const answer = async (name: string, sent: Sent = { kind: "added", sha256: name }) => {
@@ -106,5 +108,28 @@ describe("adding many files", () => {
     await answer("a");
     adding.dismiss(adding.list().map(({ id }) => id));
     expect(adding.list().map(({ file: { name } }) => name)).toEqual(["b"]);
+  });
+
+  it("sends nothing more once the person signs out, and forgets what was in line", async () => {
+    const { it: adding, answer, sending } = held();
+    void adding.add(["a", "b", "c", "d"].map((name) => file(name)));
+    adding.stop();
+    await answer("a");
+    expect(sending()).toEqual(["b", "c"]);
+    expect(adding.list()).toEqual([]);
+    expect(await adding.add([file("e")])).toEqual([]);
+  });
+
+  it("never puts one person's file in the record of whoever signed in after them", async () => {
+    let who = "aisha";
+    const { it: adding, answer, sending } = held({ who: () => who });
+    void adding.add(["a", "b", "c", "d"].map((name) => file(name)));
+    who = "tomas";
+    await answer("a");
+    expect(sending()).not.toContain("d");
+    expect(adding.list().find(({ file: { name } }) => name === "d")?.state).toMatchObject({
+      kind: "failed",
+      retry: false,
+    });
   });
 });

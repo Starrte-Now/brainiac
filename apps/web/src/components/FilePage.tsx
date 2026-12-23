@@ -9,6 +9,7 @@ import { justPicked } from "../adding.ts";
 import { fieldsOf } from "../fields.ts";
 import { useKey } from "../keys.ts";
 import { calm } from "../motion.ts";
+import { UNNAMED } from "../names.ts";
 import { sidecarsOf, useRecord, useRecordVersion } from "../record.ts";
 import { shelfOf, walkFrom } from "../shelf.ts";
 import type { Shelved } from "../shelf.ts";
@@ -160,7 +161,9 @@ export function FilePage({ fileId }: { readonly fileId: string }) {
   const raw = sidecar && client?.working(sidecar.id);
   const fields = raw === undefined ? [] : fieldsOf(parseNote(raw).data, manifest);
   const titled = fields.find((field) => field.name === "title");
-  const name = byId.get(fileId)?.name ?? fileLabel(file);
+  // The note that's picked, where several are about this file. One nobody has named goes by the file's own name.
+  const title = sidecar && titleOf(client, sidecar);
+  const name = title === undefined || title === UNNAMED ? fileLabel(file) : title;
   const readOnly = !online && client?.state.remote.get(sidecar?.id ?? "")?.class === "sensitive";
   const leave = () => {
     const next = order[at + 1] ?? order[at - 1];
@@ -233,7 +236,7 @@ export function FilePage({ fileId }: { readonly fileId: string }) {
                   key={sidecar.id}
                   client={client}
                   noteId={sidecar.id}
-                  title={name}
+                  title={shared ? sidecar.path : name}
                   label={shared ? "Delete note" : "Delete"}
                   details={{ linkedFile: fileLabel(file) }}
                   online={online}

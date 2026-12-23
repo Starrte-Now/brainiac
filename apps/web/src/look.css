@@ -3108,3 +3108,70 @@ button.shelved-open:hover:not(.primary) {
 .adding-dock {
   view-transition-name: adding;
 }
+
+/* The drawer belongs to the folders. What's under them stays small, and never moves them. */
+.drawer .companies {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0 14px;
+  padding: 6px 14px;
+}
+.drawer .companies h2 {
+  margin: 0;
+}
+.drawer .companies ul {
+  display: flex;
+  flex: 1;
+  gap: 0 6px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  white-space: nowrap;
+}
+.drawer .companies a {
+  min-height: 40px;
+  margin: 0;
+  padding: 0 8px;
+}
+.drawer .side-links {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 2px;
+  padding: 4px 6px;
+}
+.drawer .deleted-link {
+  min-height: 42px;
+  padding: 0 8px;
+}
+.drawer .background {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px 2px;
+  border-top: 1px solid var(--border);
+}
+.drawer .background legend {
+  float: left;
+  margin: 0 auto 0 0;
+}
+.drawer .background label {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+}
+.drawer .background i {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+}
+.drawer .background label > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

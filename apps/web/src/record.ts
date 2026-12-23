@@ -4,7 +4,7 @@ import { SyncClient } from "@kipi/sync";
 import { openTabStore } from "@kipi/sync/browser";
 import { useSyncExternalStore } from "react";
 
-import { knows } from "./adding.ts";
+import { forgetPicked, knows } from "./adding.ts";
 import { fresh } from "./auth.ts";
 import type { FileItem, ProposalItem } from "./decode.ts";
 import {
@@ -310,6 +310,7 @@ async function stop() {
   closing?.close();
   client = undefined;
   accepted.clear();
+  forgetPicked();
   files = [];
   filesLoaded = false;
   proposals = undefined;

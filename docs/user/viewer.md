@@ -62,4 +62,4 @@ Files load only while you are online. A vault document, or a file whose kind you
 
 ## Change the background
 
-The site is black, or cream like paper, following your device. To choose one yourself, pick **Black** or **Cream** under **Background** on your account page or at the bottom of **Folders**. **Like my device** follows your device again. This browser remembers your choice, on every page.
+The site is black, or cream like paper, following your device. To choose one yourself, pick **Black** or **Cream** under **Background** on your account page or at the bottom of **Folders**, where they are three round samples. **Like my device** follows your device again. This browser remembers your choice, on every page.

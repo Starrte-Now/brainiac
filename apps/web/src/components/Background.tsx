@@ -22,7 +22,7 @@ export function Background() {
             onChange={() => setTheme(choice)}
           />
           <i aria-hidden />
-          {label}
+          <span>{label}</span>
         </label>
       ))}
     </fieldset>
