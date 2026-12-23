@@ -399,6 +399,10 @@ export const MIGRATIONS: ReadonlyArray<ReadonlyArray<string | ((sql: Sql) => voi
       PRIMARY KEY (company, project)
     ) WITHOUT ROWID`,
   ],
+  [
+    "ALTER TABLE connections ADD COLUMN opensFiles INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE files ADD COLUMN openedBy TEXT",
+  ],
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

@@ -18,7 +18,11 @@ export interface FileCloud {
     id: string,
     signal: AbortSignal,
   ): Promise<{ readonly reading: string; readonly pages: ReadonlyArray<LaptopPage> } | undefined>;
-  save(file: { bytes: Uint8Array; name: string }, signal: AbortSignal): Promise<{ id: string }>;
+  /** `opens` when the person lets agents read what this laptop adds. */
+  save(
+    file: { bytes: Uint8Array; name: string },
+    signal: AbortSignal,
+  ): Promise<{ readonly id: string; readonly opens?: boolean }>;
 }
 
 /** The record answered no, so asking again with the same bytes gets the same answer. */
@@ -39,7 +43,7 @@ const Text = type({
   reading: "string",
   pages: type({ page: "1 <= number.integer <= 100000", text: "string" }).array(),
 });
-const Saved = type({ id: Id });
+const Saved = type({ id: Id, "opens?": "boolean" });
 const Refusal = type({ error: "string" });
 
 const LIST_MS = 30_000;

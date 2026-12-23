@@ -225,6 +225,13 @@ original on the site after a passkey check.
 - **A file clears only when the upload checks find nothing _and_ the person confirms its kind.** The checks look for
   MRZ, IBAN and ID-number patterns. Marking the kind at upload replaces the confirmation tap. The checks always run,
   and anything they detect stays vaulted whatever kind was chosen.
+- **A laptop's files can open without that confirmation, once the person's passkey says so** ("Files it adds open to your agents",
+  the `opensFiles` grant). It covers files added from then on by that laptop alone, in its folder or with
+  `kipi add`. The checks still have to read all of a file and find nothing, so a photo, a scan and a PDF with a picture
+  always wait. So does one whose kind or name suggests a passport, an ID, a visa, a bank statement or a photo, in the
+  same words that keep a kind in the vault ([`file-kinds.ts`](../../packages/core/src/file-kinds.ts)). The file records
+  which laptop's grant opened it (`openedBy`), the site shows it as one nobody has looked at, and anything the person
+  says replaces it. Turning it off needs no passkey and closes nothing already open.
 - **A PDF with a picture or a form is never cleared**, such as a CV with a headshot or a transcript with a crest,
   since nothing reads its picture. If the checks read all of its text and found nothing and the person confirms its
   kind, that text is searched as sensitive, like a cleared file's, while the file stays unclassified. A kind

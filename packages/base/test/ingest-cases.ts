@@ -5,6 +5,8 @@ import { ulid } from "@kipi/core";
 import fc from "fast-check";
 
 import {
+  allowScope,
+  getConnection,
   classifyFile,
   connect,
   dataKey,
@@ -143,6 +145,39 @@ export const ingestCases: Record<string, Case> = {
         [EMBED_MODEL, [127, -32, 16]],
       ],
     );
+  },
+
+  "a laptop's PDF opens once it's read, only when it was added after the person let it": (sql, fixtures) => {
+    const key = record(sql, fixtures);
+    const { id } = connect(sql, { kind: "cli" }, T0);
+    const laptop = (at: number): Context => {
+      const connection = getConnection(sql, id);
+      ok(connection);
+      return { actor: `connection:${id}`, connection: { ...connection, level: "write" }, now: at };
+    };
+    const before = uploadPdf(sql, key, "Added before\fthe switch", laptop(Date.now() - 1000));
+    const asked = allowScope(sql, id, "opensFiles", true);
+    ok("status" in asked);
+    const signature = { credentialId: "passkey-9", counter: 1, assertion: "{}" };
+    ok("connection" in allowScope(sql, id, "opensFiles", true, { challenge: asked.challenge, signature }));
+    const after = uploadPdf(sql, key, PAGES.join("\f"), laptop(Date.now() + 1000));
+
+    equal(
+      installFile(sql, key, fileJob(sql, before).id, text(["Added before", "the switch"]), [], T0),
+      "installed",
+    );
+    const early = getFile(sql, before);
+    same([early?.checks, early?.class, early?.openedBy], ["clean", "unclassified", null]);
+
+    equal(installFile(sql, key, fileJob(sql, after).id, text(PAGES), [], T0), "installed");
+    const opened = getFile(sql, after);
+    same([opened?.class, opened?.kind, opened?.openedBy], ["sensitive", "document", id]);
+    // Read once more, now that it may be searched by meaning too.
+    const again = fileJob(sql, after);
+    equal(mayClear(again.file), true);
+    equal(installFile(sql, key, again.id, text(PAGES), vectors(2), T0), "installed");
+    same(hitIds(search(sql, AGENT, "transit")), []);
+    equal(search(sql, PERSON, "transit").hits.length, 1);
   },
 
   "what extraction finds keeps a PDF in the vault, and its passport is written as the uploader": (

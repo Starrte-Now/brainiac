@@ -9,15 +9,19 @@ import type { Shelved } from "./shelf.ts";
 const PLAIN = "document";
 export const handedKind = ({ likely }: Shelved): string => likely ?? PLAIN;
 
+/** A laptop's file that opened by itself (packages/base/src/vault.ts) and that nobody has put anywhere yet. */
+export const openedUnseen = ({ file, filed }: Shelved): boolean => file.opened === true && !filed;
+
 /**
  * Whether an agent could read this file once the person says what it is. A photo or a scan takes its own passkey, and
  * what looks like an ID stays with the person, so neither is ever handed over with the rest.
  */
 export const readable = (shelved: Shelved): boolean =>
-  !shelved.file.mime.startsWith("image/") &&
-  opensToAgents(shelved.file, shelved.likely) &&
-  !namesPrivate(shelved.file.name ?? "") &&
-  mayRead(shelved.file);
+  openedUnseen(shelved) ||
+  (!shelved.file.mime.startsWith("image/") &&
+    opensToAgents(shelved.file, shelved.likely) &&
+    !namesPrivate(shelved.file.name ?? "") &&
+    mayRead(shelved.file));
 
 const mayRead = ({ checks, text, pageImages }: FileItem) =>
   checks === "clean" || text === "waiting" || pageImages === "pending";

@@ -1366,15 +1366,21 @@ export class Base extends DurableObject<Env> {
     await this.usage().add(record, [laptopEvent(health, connectionTag(record, connectionId))]);
   }
 
-  /** Answers with the file's id alone, the same whether or not the record had it or the connection may see it. */
+  /**
+   * Answers with the file's id and what this laptop's files do, the same whether or not the record had it or the
+   * connection may see it.
+   */
   async saveLaptopFile(
     connectionId: string,
     bytes: Uint8Array,
     input: { readonly mime: string; readonly name?: string },
-  ): Promise<{ readonly id: string } | Forbidden | { readonly error: string }> {
+  ): Promise<{ readonly id: string; readonly opens: boolean } | Forbidden | { readonly error: string }> {
     const saved = await this.upload(bytes, input, { actor: "laptop", connectionId, inFolder: true });
     if ("status" in saved || "error" in saved) return saved;
-    return { id: fileId(await this.dataKey(), bytes) };
+    return {
+      id: fileId(await this.dataKey(), bytes),
+      opens: getConnection(this.sql, connectionId)?.filesOpenSince !== undefined,
+    };
   }
 
   secrets(caller: Caller): Array<SecretView> | Forbidden {

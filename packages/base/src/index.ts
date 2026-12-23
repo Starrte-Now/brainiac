@@ -26,6 +26,7 @@ export {
 } from "./audit.ts";
 export {
   allowScope,
+  isScope,
   authenticate,
   canSee,
   connectionName,

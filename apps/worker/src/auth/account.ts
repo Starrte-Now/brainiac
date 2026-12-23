@@ -73,7 +73,7 @@ const holds = (days: number) =>
   days === 0 ? "" : ` Changed facts wait ${days === 1 ? "1 day" : `${days} days`}.`;
 
 function agentRow({ connection, calls }: Activity, inCompany: boolean): string {
-  const { level, sensitive, directReads, companies, selection, holdDays } = connection;
+  const { level, sensitive, directReads, companies, selection, holdDays, filesOpenSince } = connection;
   const id = escape(connection.id);
   const name = escape(connectionName(connection));
   const at = (part: string) => `${part}-${id}`;
@@ -93,6 +93,8 @@ function agentRow({ connection, calls }: Activity, inCompany: boolean): string {
         ? `<button type="button" class="quiet leave" data-laptop="${id}">Disconnect laptop</button>`
         : "";
   const works = inCompany || companies;
+  const adds = connection.kind === "cli" && !selection && !inCompany;
+  const opens = filesOpenSince !== undefined;
   return `<li class="agent" data-group>
 <header><h2><span data-connection="${id}" data-at="${connection.createdAt}">${name}</span></h2>
 <button type="button" class="when" aria-expanded="false" aria-controls="${at("did")}" aria-label="What it did, and disconnecting">${last === undefined ? "Not used yet" : `<time data-ago="${last}">${new Date(last).toUTCString()}</time>`}${CHEVRON}</button></header>
@@ -104,7 +106,7 @@ function agentRow({ connection, calls }: Activity, inCompany: boolean): string {
     sensitive && !selection
       ? ` It ${pick(at("direct"), directReads ? "can read" : "can’t read", "Saved passwords")} your saved passwords.`
       : ""
-  }${works ? ` It ${pick(at("companies"), companies ? "works" : "doesn’t work", "Your companies")} in your companies.` : ""}</p>
+  }${works ? ` It ${pick(at("companies"), companies ? "works" : "doesn’t work", "Your companies")} in your companies.` : ""}${adds ? ` Files it adds ${pick(at("files"), opens ? "open to your agents" : "wait for you", "Files it adds")}.` : ""}</p>
 ${fold(at("level"), levelForm(id, name, connection))}
 ${fold(at("notes"), `${picker}<div class="choices"><button type="button" data-save disabled>Save access</button><button type="button" class="quiet" data-cancel>Cancel</button></div>`)}
 ${fold(
@@ -149,6 +151,26 @@ ${
           asks: `Can ${name} work in your companies?`,
           off: ["No", "It stays in your own record."],
           allow: ["Yes", "It reads and changes each one as you, within your role there."],
+        }),
+      )
+    : ""
+}
+${
+  adds
+    ? fold(
+        at("files"),
+        grantForm({
+          path: `${id}/opensFiles`,
+          on: opens,
+          asks: "Can agents read the files it adds before you’ve looked at them?",
+          off: [
+            "They wait for you",
+            "No agent reads one until you say what it is. Files that already opened stay open.",
+          ],
+          allow: [
+            "They open by themselves",
+            "From now on, agents you let see sensitive notes can read each one once Kipi’s checks have read all of it and found nothing. The checks can miss something. Photos, scans, IDs, visas and bank statements still wait for you.",
+          ],
         }),
       )
     : ""
@@ -458,6 +480,7 @@ export interface Activity {
     | "sensitive"
     | "directReads"
     | "companies"
+    | "filesOpenSince"
     | "holdDays"
     | "rev"
     | "createdAt"

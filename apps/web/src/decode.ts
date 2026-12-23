@@ -84,6 +84,7 @@ const FileItem = type({
   path: "string | null",
   name: "string | null",
   shared: "boolean",
+  "opened?": "boolean",
   "text?": "'searched' | 'waiting'",
   "pageImages?": "boolean | 'pending'",
   "unreadable?": unreadable,

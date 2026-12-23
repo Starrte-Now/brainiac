@@ -51,6 +51,8 @@ interface Peer {
 const BEFORE_GRADES = 30;
 
 export function restoreBeforeGrades(sql: Sql) {
+  sql.all("ALTER TABLE files DROP COLUMN openedBy");
+  sql.all("ALTER TABLE connections DROP COLUMN opensFiles");
   sql.all("DROP TABLE kept_projects");
   sql.all("ALTER TABLE connections DROP COLUMN companies");
   sql.all("ALTER TABLE files DROP COLUMN reading");

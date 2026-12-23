@@ -3,6 +3,7 @@ import { lockIdentityFiles } from "../src/vault.ts";
 import { deepStrictEqual as same, equal, notEqual, ok } from "node:assert/strict";
 
 import {
+  allowScope,
   classifyFile,
   chunkFile,
   connect,
@@ -21,6 +22,7 @@ import {
   restrict,
   savingInFolder,
   SCHEMA_VERSION,
+  setLevel,
   sealFile,
 } from "../src/index.ts";
 import type { Connection, Context, Sql } from "../src/index.ts";
@@ -36,11 +38,11 @@ const STATEMENT = "Monthly statement\nIBAN: DE89 3704 0044 0532 0130 00\n";
 function record(sql: Sql) {
   migrate(sql);
   const key = dataKey(sql, { current: "the stage's vault key", previous: undefined });
-  const upload = (text: string, ctx: Context, kind?: string, mime = "text/plain") => {
+  const upload = (text: string, ctx: Context, kind?: string, mime = "text/plain", name?: string) => {
     const bytes = Buffer.from(text);
     const { sha256 } = sealFile(key, bytes);
     const file = { sha256, r2Key: sha256, mime, bytes: bytes.length, text: readText(bytes, mime) };
-    const result = recordUpload(sql, key, { ...file, ...(kind && { kind }) }, ctx);
+    const result = recordUpload(sql, key, { ...file, ...(kind && { kind }), ...(name && { name }) }, ctx);
     ok("file" in result, JSON.stringify(result));
     return { sha256, sidecar: result.sidecar ?? "" };
   };
@@ -59,10 +61,120 @@ function now(sql: Sql, id: string): Connection {
   return connection;
 }
 
+/** Turns on "let agents read the files it adds", as the person's passkey does. */
+function letsOpen(sql: Sql, id: string): Connection {
+  const asked = allowScope(sql, id, "opensFiles", true);
+  ok("status" in asked, JSON.stringify(asked));
+  const signature = { credentialId: "pk", counter: 0, assertion: "{}" };
+  const allowed = allowScope(sql, id, "opensFiles", true, { challenge: asked.challenge, signature });
+  ok("connection" in allowed, JSON.stringify(allowed));
+  return allowed.connection;
+}
+
+/** The laptop adding a file, after any grant made so far. */
+const adding = (sql: Sql, id: string): Context => ({
+  actor: `connection:${id}`,
+  now: Date.now() + 1000,
+  connection: savingInFolder(now(sql, id)),
+});
+
+const state = (sql: Sql, sha256: string) => {
+  const file = getFile(sql, sha256);
+  ok(file);
+  return { class: file.class, kind: file.kind, by: file.openedBy };
+};
+const CLOSED = { class: "unclassified", kind: null, by: null };
+
 const ids = (sql: Sql, connection: Connection, keepsSensitive = true) =>
   laptopFiles(sql, connection, keepsSensitive).map((file) => file.id);
 
 export const laptopCases: Record<string, Case> = {
+  "a laptop's files open by themselves only once the person's passkey lets them, and never those from before":
+    (sql) => {
+      const upload = record(sql);
+      const { id } = laptop(sql, true);
+      const before = upload(LETTER, adding(sql, id), undefined, undefined, "letter.txt");
+      same(state(sql, before.sha256), CLOSED);
+      const { filesOpenSince, sensitive, directReads, level } = letsOpen(sql, id);
+      same([filesOpenSince !== undefined, sensitive, directReads, level], [true, true, false, "propose"]);
+      same(state(sql, before.sha256), CLOSED);
+
+      const named = upload(
+        "A second letter.\n",
+        adding(sql, id),
+        undefined,
+        undefined,
+        "Reference letter.txt",
+      );
+      same(state(sql, named.sha256), { class: "sensitive", kind: "letter", by: id });
+      const plain = upload(TRANSCRIPT, adding(sql, id), undefined, undefined, "Scan 7.txt");
+      same(state(sql, plain.sha256), { class: "sensitive", kind: "document", by: id });
+
+      const off = allowScope(sql, id, "opensFiles", false);
+      ok("connection" in off && !off.connection.filesOpenSince, "turning it off takes no passkey");
+      const after = upload("A third letter.\n", adding(sql, id), undefined, undefined, "letter 3.txt");
+      same(state(sql, after.sha256), CLOSED);
+      same(state(sql, named.sha256).class, "sensitive");
+    },
+  "a laptop never opens what looks private, what the checks found something in, or what they can't read": (
+    sql,
+  ) => {
+    const upload = record(sql);
+    const { id } = laptop(sql, true);
+    letsOpen(sql, id);
+    const ctx = adding(sql, id);
+    const kept = [
+      upload(STATEMENT, ctx, undefined, undefined, "march.txt"),
+      upload("Vehicles of class B.\n", ctx, undefined, undefined, "Driving Licence.txt"),
+      upload("Republic of Utopia.\n", ctx, undefined, undefined, "my passport.txt"),
+      upload("Mine, said an agent.\n", ctx, "passport", undefined, "letter.txt"),
+      upload("Not really a picture.", ctx, undefined, "image/jpeg", "letter.jpg"),
+      upload("%PDF-1.7 not read yet", ctx, undefined, "application/pdf", "letter.pdf"),
+    ];
+    for (const { sha256 } of kept) {
+      const { class: held, by } = state(sql, sha256);
+      ok(held === "vault" || held === "unclassified", held);
+      equal(by, null);
+    }
+  },
+  "raising a laptop's level keeps its files opening since when they did": (sql) => {
+    record(sql);
+    const { id } = laptop(sql, true);
+    const { filesOpenSince } = letsOpen(sql, id);
+    ok(filesOpenSince);
+    sql.all("UPDATE connections SET opensFiles = opensFiles - 5000 WHERE id = ?", id);
+    const { rev } = now(sql, id);
+    const change = { level: "write", holdDays: 3 } as const;
+    const asked = setLevel(sql, id, rev, change);
+    ok("status" in asked);
+    const signature = { credentialId: "pk", counter: 0, assertion: "{}" };
+    ok("connection" in setLevel(sql, id, rev, change, { challenge: asked.challenge, signature }));
+    equal(now(sql, id).filesOpenSince, filesOpenSince - 5000);
+  },
+  "only a laptop that sees the whole record can have its files open, and narrowing it ends that": (sql) => {
+    record(sql);
+    const app = connect(sql, { kind: "oauth", oauthClientId: "https://claude.ai/oauth/kipi" }, T0);
+    ok("error" in allowScope(sql, app.id, "opensFiles", true));
+    const { id } = laptop(sql, true);
+    letsOpen(sql, id);
+    const narrowed = restrict(sql, id, { selection: { notes: [], types: ["Role"], folders: [] } });
+    ok("connection" in narrowed && !narrowed.connection.filesOpenSince);
+    ok("error" in allowScope(sql, id, "opensFiles", true));
+  },
+  "the person's own word replaces what opened a file, and calling it an ID takes it back from agents": (
+    sql,
+  ) => {
+    const upload = record(sql);
+    const { id } = laptop(sql, true);
+    letsOpen(sql, id);
+    const ctx = adding(sql, id);
+    const { sha256 } = upload(LETTER, ctx, undefined, undefined, "a.txt");
+    ok("file" in classifyFile(sql, sha256, "certificate", human));
+    same(state(sql, sha256), { class: "sensitive", kind: "certificate", by: null });
+    const again = upload("Another page.\n", ctx, undefined, undefined, "b.txt");
+    upload("Another page.\n", human, "passport");
+    same(state(sql, again.sha256), { class: "vault", kind: "passport", by: null });
+  },
   "a laptop may keep only cleared files, and a sensitive one only with the grant and the device's setting": (
     sql,
   ) => {
