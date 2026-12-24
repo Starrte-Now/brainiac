@@ -12,12 +12,11 @@ We reply within a week, keep you updated in the advisory until it is fixed, and 
 
 ## In scope
 
-- Anything that breaks [the contract](../docs/internals/01_contract.md): reading or changing another person's
+- Reading or changing another person's
   record, a base id taken from a URL, an agent receiving a secret's value, or a change on the approval list
   going through without a passkey.
 - The Worker, the `Base` Durable Object, its routes and MCP tools, the daemon and the CLI.
 - This repo's CI and deploy workflows, e.g. a pull request that can reach deploy secrets.
-- Design flaws in [docs/internals/07_security.md](../docs/internals/07_security.md), even before the code exists.
 
 ## Out of scope
 

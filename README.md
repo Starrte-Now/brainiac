@@ -11,8 +11,7 @@ extraction and search embeddings, and needs no API key.
 - **Live**: the app at [app.keepkipi.com](https://app.keepkipi.com), the public site at
   [keepkipi.com](https://keepkipi.com).
   Every non-draft PR from this repo gets its own preview, linked in a comment on the PR.
-- **Docs**: [`docs/`](docs/README.md): product, internals, operations. [The contract](docs/internals/01_contract.md)
-  wins over everything else.
+- **Docs**: [`docs/`](docs/README.md): the user guide and the runbooks.
 - **Tracker**: issues grouped by milestone (M0 record + sync, M1 retrieval + filing + trust,
   M2 applications, M3 hands-off) with an epic per milestone.
 - **Stack**: Cloudflare Workers, Durable Objects (one per record, SQLite), R2 and Queues; Neon;

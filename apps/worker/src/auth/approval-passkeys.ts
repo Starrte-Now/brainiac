@@ -1,5 +1,5 @@
 import { Buffer } from "../bytes.ts";
-// Kipi's own passkeys, which sign people in and approve changes (contract §4). Clerk can't say which passkey
+// Kipi's own passkeys, which sign people in and approve changes. Clerk can't say which passkey
 // answered which challenge: its session token records only a factor's age, and no Backend API hands over a Clerk
 // passkey's public key. So the Worker keeps the keys and checks each WebAuthn signature itself, whatever Clerk says.
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";

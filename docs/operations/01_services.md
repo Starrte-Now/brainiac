@@ -7,11 +7,11 @@ People bring their own Claude, so there is no model bill and no Anthropic accoun
 
 - **Cloudflare** (Workers Paid): Workers, Durable Objects, R2, Queues, Workers AI (`toMarkdown`, embeddings),
   Images, Browser Rendering, Email Service, Workers Logs and Analytics Engine. Almost the whole backend is on one
-  bill. [Architecture](../internals/02_architecture.md) maps each to the job it does.
+  bill.
 - **Neon**: accounts and the base registry. It scales to zero, with a branch per stage.
 - **Clerk**: sign-up, email and older-passkey sign-in, sessions, and the OAuth server for MCP clients. The server
   verifies Kipi passkeys for sign-in and approvals itself. Clerk bills per active user, where self-hosted Better
-  Auth cost nothing. What Clerk can't do is in [Security, "Auth"](../internals/07_security.md#auth).
+  Auth cost nothing.
 - **Polar**: payments as merchant of record. It handles tax in every country for a global student audience, for a
   percentage and no fixed fee.
 - **Cloudflare Email Service**: reminders and the weekly questions email, sent through the server's own binding.
@@ -32,7 +32,7 @@ People bring their own Claude, so there is no model bill and no Anthropic accoun
 | Not built yet: company details on a Role (domain, logo)           | `companies.enrich`                                            | from free                            |
 
 - A profile's answer stands for a day, and a link's text and snapshot, once read, are reused until the address
-  changes. [Connectors](../internals/08_connectors.md) owns those refresh rules.
+  changes.
 - Kipi never builds a profile of anyone but the user.
 - Not built yet: recording each call's cost against the record's usage.
 - treg has no background-removal tool yet, which matters only when photos ship.
@@ -60,8 +60,7 @@ People bring their own Claude, so there is no model bill and no Anthropic accoun
 
 Kipi pays only for deterministic infrastructure: storage, sync, search, document-to-text and embeddings. The
 target, still to confirm with real usage, is well under $0.25 of infrastructure per active user per month for a
-typical record (a few hundred notes, a few dozen files). The [release gate](../internals/10_quality-bar.md#release-gates)
-holds the benchmark workload to $0.25 per record.
+typical record (a few hundred notes, a few dozen files).
 
 - **No paid eval or observability SaaS.** Evals write JSONL rows plus a summary in the repo. Workers Logs holds
   logs and traces and Analytics Engine holds metrics, both in Workers Paid.

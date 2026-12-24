@@ -1,5 +1,5 @@
 // What the rest of the Worker needs to know about `/mcp` without loading it. handler.ts brings in the MCP SDK,
-// which costs startup CPU Cloudflare caps (docs/internals/02_architecture.md), so index.ts loads it on the first
+// which costs startup CPU Cloudflare caps, so index.ts loads it on the first
 // `/mcp` request; anything index.ts needs before that lives here.
 
 import type { Selection } from "@kipi/core";

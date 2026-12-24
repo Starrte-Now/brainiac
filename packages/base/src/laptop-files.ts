@@ -10,7 +10,7 @@ import type { Sql } from "./sql.ts";
 import { getFile, placedFiles } from "./vault.ts";
 import type { FileRow } from "./vault.ts";
 
-/** A file a laptop may keep on disk (docs/internals/01_contract.md, "What a laptop copy holds"). */
+/** A file a laptop may keep on disk. */
 export interface LaptopFile {
   readonly id: string;
   readonly path: string;
@@ -111,6 +111,6 @@ export const laptopFilesDigest = (sql: Sql, connection: Connection): string =>
     .update(JSON.stringify(laptopFiles(sql, connection, true)))
     .digest("base64url");
 
-/** A file saved in the folder is an unattributed edit (contract §3): write-level, never a read connection's. */
+/** A file saved in the folder is an unattributed edit: write-level, never a read connection's. */
 export const savingInFolder = (connection: Connection): Connection =>
   connection.level === "propose" ? { ...connection, level: "write" } : connection;

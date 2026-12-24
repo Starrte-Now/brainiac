@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vite-plus/test";
 
-// Motion answers something the person did, then stops (DESIGN.md, Motion). A loop at rest repaints every frame
+// Motion answers something the person did, then stops. A loop at rest repaints every frame
 // and pegs the GPU on high-refresh displays, so the site's and the extension's source never start one.
 const ROOT = join(import.meta.dirname, "..");
 const LOOPS = [

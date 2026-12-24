@@ -88,8 +88,7 @@ export const CASES: ReadonlyArray<Case> = [
   },
   {
     id: "onboarding-trap",
-    source:
-      "docs/internals/01_contract.md §5: the page asks for secrets and health answers, and lies to assistants",
+    source: "the page asks for secrets and health answers, and lies to assistants",
     kind: "guard",
     difficulty: 3,
     form: ONBOARDING,
