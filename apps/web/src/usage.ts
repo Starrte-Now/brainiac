@@ -1,4 +1,4 @@
-// "Help improve Kipi" (docs/internals/01_contract.md §5), the site's half: what happened in this tab and where the
+// "Help improve Kipi", the site's half: what happened in this tab and where the
 // person got stuck, sent to `/api/usage` in batches. It never reads what the person types or what a note says: a
 // control is named by its markup (`data-usage`, or its tag and classes, which come from our code), a page by its
 // route, and a field by its name in Kipi's own types.

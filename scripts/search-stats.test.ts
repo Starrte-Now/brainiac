@@ -185,6 +185,31 @@ describe("search-stats", () => {
     }
   });
 
+  // Prod's stored points hold their columns by position. A new column goes at the end of LAYOUT, then here.
+  it("only ever adds a column at the end, so points already stored still read right", () => {
+    const stored = {
+      search: {
+        blobs: "tool mode embed script client vectors",
+        doubles:
+          "words scored pairs keyword embedded near far hits hitsWords hitsSome hitsMeaning hitsBoth neighbors chars " +
+          "tokens embedMs absent reads compared",
+      },
+      cost: { blobs: "tool client", doubles: "chars hits meaning kinds me linked fixed zMeaningMin" },
+      followUp: {
+        blobs: "tool after next client layout",
+        doubles:
+          "found missed ms explained missedFar missedLimit missedBudget missedUnranked missedNovector missedKinds missedGone",
+      },
+    };
+    const now = Object.fromEntries(
+      Object.entries(LAYOUT).map(([kind, { blobs, doubles }]) => [
+        kind,
+        { blobs: blobs.join(" "), doubles: doubles.join(" ") },
+      ]),
+    );
+    expect(now).toEqual(stored);
+  });
+
   it("finds where answers spend their characters, and why agents' misses were left out", () => {
     const rows = [
       ...Array.from({ length: 25 }, () =>

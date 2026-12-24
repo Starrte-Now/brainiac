@@ -65,8 +65,6 @@ describe("docs", () => {
     const usage = /const USAGE = `([^`]*)`/.exec(text("apps/cli/src/main.ts"))?.[1] ?? "";
     const commands = new Set([...usage.matchAll(/^kipi (\S+)/gm)].map((match) => match[1]));
     expect(commands.size).toBeGreaterThan(0);
-    // security.md says there is no `kipi with`, on purpose.
-    commands.add("with");
     const unknown = docs.flatMap((doc) =>
       [...text(doc).matchAll(/`kipi ([a-z][a-z-]*)/g)]
         .filter((match) => !commands.has(match[1]))

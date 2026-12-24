@@ -12,7 +12,7 @@ Kipi works in the browser with nothing installed. Install the `kipi` CLI when yo
 
 ## Command line
 
-The `kipi` command runs on macOS, Linux, and Windows. Kipi has no installer yet, so build it from source. You need Node.js 26 and `vp` ([development runbook](../operations/00_development.md)).
+The `kipi` command runs on macOS, Linux, and Windows. Kipi has no installer yet, so build it from source. You need Node.js 26 and `vp`.
 
 ```sh
 git clone https://github.com/arkieforge/brainiac

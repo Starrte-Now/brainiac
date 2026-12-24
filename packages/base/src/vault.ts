@@ -302,7 +302,7 @@ const PLAIN_KIND = "document";
  * Opens a laptop's file without waiting for the person, and says whether it did. They let this laptop's files do so
  * before it was added, the checks read all of it and found nothing, and neither its kind nor its name suggests
  * something only they may open. `clean` alone leaves out every photo, scan and PDF with a picture, since no check can
- * vouch for those (contract §5).
+ * vouch for those.
  */
 function openByItself(sql: Sql, sha256: string, now: number): boolean {
   const file = getFile(sql, sha256);

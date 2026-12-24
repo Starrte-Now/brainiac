@@ -118,8 +118,7 @@ interface Person {
 /**
  * Who a request speaks for (auth/identity.ts), and their record from the registry, made on first use; `undefined`
  * when nobody is signed in, or their record was deleted. Clerk and Neon load on the first request that needs them,
- * never at startup: Cloudflare refuses a deploy whose top-level code takes over a second of CPU
- * (docs/internals/02_architecture.md).
+ * never at startup: Cloudflare refuses a deploy whose top-level code takes over a second of CPU.
  */
 async function personOf(request: Request, env: Env, pool: Pool): Promise<Person | undefined> {
   const identity = await identityOf(env);

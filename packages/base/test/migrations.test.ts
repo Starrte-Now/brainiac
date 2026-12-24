@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 
 import { describe, expect, it } from "vite-plus/test";
 
@@ -78,5 +80,17 @@ describe("record migrations", () => {
   it("are all pinned", () => {
     const unpinned = MIGRATIONS.slice(SHIPPED.length).map((steps) => `"${hash(steps)}",`);
     expect(unpinned, "add these lines to SHIPPED").toEqual([]);
+  });
+
+  // Questions and checks are computed from the notes, and edges read from front-matter, so nothing fills or
+  // reads these. A purge still empties them, as it does every table.
+  it("leave the tables nothing uses alone", () => {
+    const SRC = join(import.meta.dirname, "../src");
+    const uses = readdirSync(SRC).filter((name) =>
+      /\b(?:INTO|UPDATE|JOIN|SELECT[^`"]*FROM)\s+(?:questions|checks|edges)\b/.test(
+        readFileSync(join(SRC, name), "utf8"),
+      ),
+    );
+    expect(uses, "compute it from the notes instead").toEqual([]);
   });
 });

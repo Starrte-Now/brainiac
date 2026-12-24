@@ -1,5 +1,4 @@
 // Dev container for Kipi. Mirrors CI: Ubuntu 24.04, Node 26, Vite+ (`vp`), GitHub CLI.
-// Guide: docs/operations/00_development.md
 {
   "name": "Kipi",
   "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",

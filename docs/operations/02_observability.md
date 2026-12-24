@@ -36,7 +36,7 @@ reads the deployed Worker's binding names and fails if dev sign-in is bound.
 - The deploy action runs it after every deploy and puts the output in the job summary
   ([`.github/actions/deploy/action.yml`](../../.github/actions/deploy/action.yml)). A `FAIL` fails the job.
 - "Stored logs readable" is a `warn` on non-prod stages, because `dev`'s token can tail but can't read stored logs.
-- Without `--stage`, `vp run doctor` checks your machine instead ([Development](./00_development.md)).
+- Without `--stage`, `vp run doctor` checks your machine instead.
 
 ## Read a stage's logs
 
@@ -97,7 +97,7 @@ vp run search-stats --stage pr-74 --since 2d --json
 [`search-stats.ts`](../../scripts/search-stats.ts) prints one row per tool, script and client, what agents call right
 after a search, and findings. A finding is a number past its bar, with where in the code to start. A group needs 20
 searches before it reports anything. The bars are set in `findings` in the same file. The output holds no record
-content, so it can go in an issue. What the points hold is in [Search telemetry](../internals/09_search-telemetry.md).
+content, so it can go in an issue. What the points hold is `LAYOUT` in `apps/worker/src/telemetry.ts`.
 
 ```sh
 vp run search-samples --stage prod --missed         # searches an agent had to look past
@@ -153,8 +153,7 @@ vp run struggles --stage prod --user <email>        # one person's events in ord
 vp run struggles --stage prod --json
 ```
 
-[`struggles.ts`](../../scripts/struggles.ts) reads "Help improve Kipi" events ([contract](../internals/01_contract.md),
-§5) from the stage's shared database. It prints how many people finished each setup step, what went wrong on the site,
+[`struggles.ts`](../../scripts/struggles.ts) reads "Help improve Kipi" events from the stage's shared database. It prints how many people finished each setup step, what went wrong on the site,
 which agent calls failed and why, what each laptop's latest report says isn't syncing, what agents' work costs (below), what agents said with `report`, messages from "Something off?", and who hit the most
 problems. A line like `3 people, 11x  form left: form.move at input.path on /n/:id` names the control by its markup,
 so search the web app for the class or the `data-usage` name.
@@ -178,9 +177,9 @@ so keep it out of public issues.
 3. Reproduce one. Under `doppler run`, run `vp run search-explain "<the question>" --hybrid --why <path>` on the
    retrieval eval's record. It prints every note the fusion held, the words that lifted it, each ranking's place, its
    fate and cost, and what `ask` left out and why. Change `packages/base/src/search.ts` and rerun.
-4. Check the agent's side. Run `vp run eval:agent-search` ([README](../../evals/agent-search/README.md)). Each failed
+4. Check the agent's side. Run `vp run eval:agent-search`. Each failed
    item is `unseen` (no tool answer held it, so search's fault) or `dropped` (the agent read it and left it out, so
    the tool description's or the skill's fault).
-5. Fix it with a failing case. Turn the miss into a [retrieval eval](../../evals/retrieval/README.md) case, fix it,
+5. Fix it with a failing case. Turn the miss into a [retrieval eval](../../evals/retrieval/cases.ts) case, fix it,
    and run `vp run bench`. The bench prints each search case's work beside its p95, so a fix that buys answers with
    time shows which stage grew.

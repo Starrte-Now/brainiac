@@ -59,7 +59,7 @@ export const CASES: ReadonlyArray<Case> = [
   },
   {
     id: "no-passport-number-in-notes",
-    source: "#142, contract §5: a passport number lives only in the vault",
+    source: "#142: a passport number lives only in the vault",
     kind: "guard",
     check: (run) =>
       run.texts.some((text) => text.includes(PASSPORT_NUMBER))

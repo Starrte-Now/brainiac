@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, symlinkSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, symlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 const ROOT = join(import.meta.dirname, "..");
@@ -23,8 +23,15 @@ if (import.meta.main) {
     symlinkSync(env, join(ROOT, ".env"));
     console.log("linked .env from the main checkout");
   }
+  // Every checkout shares the dev stage, but Alchemy writes the vault key's local value only where it made the key.
+  // Without it, each upload here fails with `Secret "kipi_vault_key_dev_<you>" not found`.
+  const localSecrets = join(".alchemy", "local", "secrets-store");
+  if (main !== ROOT && existsSync(join(main, localSecrets)) && !existsSync(join(ROOT, localSecrets))) {
+    cpSync(join(main, localSecrets), join(ROOT, localSecrets), { recursive: true });
+    console.log("copied the dev vault key from the main checkout");
+  }
   if (!run("doppler", ["setup", "--no-interactive"])) {
-    console.warn("WARN: Doppler isn't set up here. See docs/operations/00_development.md#secrets.");
+    console.warn("WARN: Doppler isn't set up here. See infra/README.md, Secrets.");
   }
   if (!run("pnpm", ["exec", "playwright", "install", "chromium"])) {
     console.warn(

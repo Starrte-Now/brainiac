@@ -1,4 +1,4 @@
-// "Help improve Kipi" (docs/internals/01_contract.md §5), the agents' half: what one tool call came to, so the team
+// "Help improve Kipi", the agents' half: what one tool call came to, so the team
 // sees where agents fail, loop or find nothing, and what an agent says got in its way (the `report` tool). Labels,
 // counts and argument names go out; argument values and note content are taken out of an error's words here, before
 // anything leaves the record.

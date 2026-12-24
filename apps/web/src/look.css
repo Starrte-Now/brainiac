@@ -100,7 +100,6 @@ select:focus {
 .group h2,
 .new-secret h2 {
   font: 500 var(--small) / 1.4 var(--font);
-  text-transform: none;
   letter-spacing: 0;
   color: var(--fg-muted);
 }
@@ -810,7 +809,6 @@ select:focus {
   padding: 14px 0 4px;
   font: 500 var(--small) var(--font);
   letter-spacing: 0;
-  text-transform: none;
 }
 .palette [cmdk-item] {
   position: relative;

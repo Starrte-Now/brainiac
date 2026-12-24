@@ -299,7 +299,7 @@ export interface Caller {
   readonly runId?: string;
   readonly approvalId?: string;
   readonly review?: string;
-  /** A save in the connection's own folder, not a call it made (contract §3). */
+  /** A save in the connection's own folder, not a call it made. */
   readonly inFolder?: true;
   /** Someone in the company whose record this is, with the role the server found for them on this request. */
   readonly member?: Member;
