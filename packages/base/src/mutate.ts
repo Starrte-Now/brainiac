@@ -43,7 +43,17 @@ import type { State } from "./diff.ts";
 import { DAY_MS, holds, manifestOf, recordHeld } from "./hold.ts";
 import type { Action, Proposed } from "./hold.ts";
 import { enqueue } from "./jobs.ts";
-import { attachmentPath, fieldsOf, getNote, otherSidecars, putNote, TOMBSTONE_MS } from "./notes.ts";
+import {
+  attachmentPath,
+  fieldsOf,
+  filePaths,
+  getNote,
+  notePaths,
+  otherSidecars,
+  putNote,
+  TOMBSTONE_MS,
+  usedPaths,
+} from "./notes.ts";
 import type { NoteClass, NoteRow } from "./notes.ts";
 import { changeTypes, brokenNotes, revertTypes } from "./organize.ts";
 import type { TypeChange } from "./organize.ts";
@@ -925,11 +935,7 @@ function applyOne(
       return reader.selection
         ? invalid("note", "Cannot create this note.")
         : invalid("id", `A note with id ${id} already exists.`);
-    const live = sql.all<{ path: string; class: NoteClass }>(
-      "SELECT path, class FROM notes WHERE deletedAt IS NULL",
-    );
-    const clash = live.find((row) => findClash([row.path], path) !== undefined);
-    if (clash !== undefined)
+    if (findClash(usedPaths(sql), path) !== undefined)
       return reader.selection
         ? invalid("note", "Cannot create this note.")
         : invalid("path", `${path} is taken.`);
@@ -998,8 +1004,8 @@ function applyOne(
     return { status: "applied", noteId: note.id, rev: note.rev, seq: note.seq, runId };
   }
   const path = mutation.op === "put" && deleted ? (mutation.path ?? note.path) : note.path;
-  const paths = deleted ? livePaths(sql) : [];
-  if (deleted && findClash(paths, path) !== undefined)
+  const paths = deleted ? notePaths(sql) : [];
+  if (deleted && findClash([...paths, ...filePaths(sql)], path) !== undefined)
     return reader.selection
       ? invalid("note", "Cannot restore this note.")
       : invalid("path", `${path} is taken since this note was deleted.`);
@@ -1045,13 +1051,14 @@ function move(
   }
   if (!path.toLowerCase().endsWith(".md")) return invalid("path", `A note's path ends in .md (was ${to}).`);
   if (path === note.path) return { status: "applied", noteId: note.id, rev: note.rev, seq: note.seq, runId };
-  const others = livePaths(sql).filter((p) => pathKey(p) !== pathKey(note.path));
-  if (findClash(others, path) !== undefined) return invalid("path", `${path} is taken.`);
+  const others = notePaths(sql).filter((p) => pathKey(p) !== pathKey(note.path));
+  if (findClash([...others, ...filePaths(sql)], path) !== undefined)
+    return invalid("path", `${path} is taken.`);
   const file = fileMove(sql, note, path);
   if (file === "taken")
     return invalid(
       "path",
-      `This note's file would move beside it, onto a file already there. Pick another folder.`,
+      `This note's file would move beside it, onto a file or note already there. Pick another folder.`,
     );
   const live = new Set(others.map(pathKey));
   let raw = movedText(note.raw, note.path, path, live);
@@ -1099,6 +1106,7 @@ function fileMove(
   if (stored === undefined) return undefined;
   const dest = attachmentPath({ path: to, fm }) ?? stored.path;
   if (paths.some((row) => row !== stored && pathKey(row.path) === pathKey(dest))) return "taken";
+  if (pathKey(dest) !== key && findClash(notePaths(sql), dest) !== undefined) return "taken";
   return { from: stored.path, to: dest, sha256: stored.sha256 };
 }
 
@@ -1282,16 +1290,13 @@ function movesBack(
         : note.fm;
     const back =
       findClash(
-        livePaths(sql).filter((p) => pathKey(p) !== pathKey(note.path)),
+        usedPaths(sql).filter((p) => pathKey(p) !== pathKey(note.path)),
         path.before,
       ) === undefined && fileMove(sql, note, path.before, fm) !== "taken";
     if (!back) return path;
   }
   return undefined;
 }
-
-const livePaths = (sql: Sql) =>
-  sql.all<{ path: string }>("SELECT path FROM notes WHERE deletedAt IS NULL").map((row) => row.path);
 
 export function undoRun(
   sql: Sql,
@@ -1432,7 +1437,7 @@ function undoing(
           if (now.live && !held?.live) continue;
           if (
             held?.live ||
-            findClash(livePaths(sql), note.path) !== undefined ||
+            findClash(usedPaths(sql), note.path) !== undefined ||
             overLimit(sql, ctx.now, { notes: 1 }) !== undefined
           )
             hold(note.id, inverseFrom(now, d));
