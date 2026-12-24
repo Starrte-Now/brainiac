@@ -2,10 +2,10 @@ import { isFields } from "./note.ts";
 import type { Fields } from "./note.ts";
 import type { Check, ReviewNote } from "./review.ts";
 
-export const SITES = { linkedin: "LinkedIn", x: "X", scholar: "Google Scholar" } as const;
+const SITES = { linkedin: "LinkedIn", x: "X", scholar: "Google Scholar" } as const;
 export type Site = keyof typeof SITES;
 
-export const PROFILE_FIELDS = ["name", "headline", "about", "location"] as const;
+const PROFILE_FIELDS = ["name", "headline", "about", "location"] as const;
 export type ProfileField = (typeof PROFILE_FIELDS)[number];
 
 const SITE_FIELDS: Readonly<Record<Exclude<Site, "scholar">, ReadonlyArray<ProfileField>>> = {

@@ -17,7 +17,7 @@ import { VFile } from "vfile";
 import { remarkGithubAlerts } from "./alerts.ts";
 import { Formula } from "./math.tsx";
 
-export const SANITIZE_SCHEMA = {
+const SANITIZE_SCHEMA = {
   ...defaultSchema,
   attributes: {
     ...defaultSchema.attributes,
@@ -76,7 +76,7 @@ function remember(key: string, element: ReactElement) {
   }
 }
 
-export function renderMarkdown(text: string): ReactElement {
+function renderMarkdown(text: string): ReactElement {
   const cached = rendered.get(text);
   if (cached !== undefined) {
     rendered.delete(text);

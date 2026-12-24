@@ -458,7 +458,7 @@ const EXTENSIONS: Readonly<Record<string, string>> = {
   "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx",
 };
 
-export const UNORGANIZED = "unorganized";
+const UNORGANIZED = "unorganized";
 
 function placed(
   sql: Sql,
@@ -924,7 +924,7 @@ export function photoImages(
 }
 
 const FILE_TOKEN = /^brf_([0-9a-f]{1,128})_([\w-]{43})$/;
-export const FILE_TOKEN_MS = 60_000;
+const FILE_TOKEN_MS = 60_000;
 
 const fileTokenHash = (token: string) => createHash("sha256").update(token).digest("hex");
 

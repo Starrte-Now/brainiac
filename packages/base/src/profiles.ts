@@ -12,7 +12,7 @@ export const PROFILES_ACTOR = "connector:profiles";
 
 export const CHECK_CACHE_MS = DAY_MS;
 
-export const SCHOLAR_PAPERS = 20;
+const SCHOLAR_PAPERS = 20;
 
 export type ProfileWork =
   | { readonly site: Exclude<Site, "scholar">; readonly url: string; readonly code: string }

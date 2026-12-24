@@ -247,7 +247,7 @@ export interface Signature {
   readonly assertion: string;
 }
 
-export function lastCounter(sql: Sql, credentialId: string): number {
+function lastCounter(sql: Sql, credentialId: string): number {
   const [row] = sql.all<{ counter: number }>(
     "SELECT counter FROM passkey_keys WHERE credentialId = ?",
     credentialId,

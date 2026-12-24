@@ -1,6 +1,5 @@
 export {
   decline,
-  lastCounter,
   openReview,
   planHash,
   recordApproval,
@@ -42,7 +41,6 @@ export {
   type BlockedApp,
   getConnection,
   grant,
-  HOLD_DAYS,
   inBackground,
   mintToken,
   oauthConnection,
@@ -66,8 +64,6 @@ export {
   agentSeat,
   companyName,
   endSeat,
-  memberName,
-  memberOf,
   ownerActor,
   partIn,
   projectLine,
@@ -92,12 +88,12 @@ export { CLIENT_SHOWS } from "./forms.ts";
 export { handoff, type Handoff } from "./handoff.ts";
 export { notePrivacy, type NotePrivacy, type PrivacyNoteRef } from "./privacy.ts";
 export { writeDiary, type Written } from "./day-notes.ts";
-export { logText, logWork, repoKey, type DiaryWork, type Logged, type WorkMonth } from "./diary.ts";
+export { repoKey, type DiaryWork, type Logged, type WorkMonth } from "./diary.ts";
 export { GITHUB_ACTOR, repoDeleted, syncRepos, type Repo, type Synced } from "./github.ts";
 export { BACKGROUND_HEADER, TIMING_HEADER } from "./headers.ts";
 export { DAY_MS, manifestOf, type Proposed } from "./hold.ts";
 export { indexHealth, retryIndex, type FailedIndex, type IndexHealth } from "./index-health.ts";
-export { importInto, type Imported, type ImportNote, type ImportText } from "./imports.ts";
+export { type Imported, type ImportNote, type ImportText } from "./imports.ts";
 export {
   blobGone,
   blobsDue,
@@ -133,8 +129,6 @@ export {
 export {
   mutate,
   mutateAll,
-  organizeRun,
-  propose,
   undoRun,
   type BatchApplied,
   type BatchResult,
@@ -170,7 +164,6 @@ export {
   type ReadFile,
 } from "./laptop-files.ts";
 export {
-  EXCERPT,
   HEALTH_MS,
   installLink,
   linkWork,
@@ -195,11 +188,10 @@ export {
   profileWork,
   PROFILES_ACTOR,
   requestChecks,
-  SCHOLAR_PAPERS,
   type ProfileSeen,
   type ProfileWork,
 } from "./profiles.ts";
-export { MANIFEST, manifestVersion, selfTest, type SelfTest, type TypeChange } from "./organize.ts";
+export { MANIFEST, manifestVersion, type SelfTest, type TypeChange } from "./organize.ts";
 export {
   decide,
   pending,
@@ -271,7 +263,6 @@ export {
   listSecrets,
   pendingFills,
   releaseFill,
-  requestFill,
   saveSecret,
   type FillField,
   type FillView,
@@ -286,7 +277,6 @@ export {
   approvalsFor,
   changesSince,
   currentSeq,
-  hello,
   receive,
   serve,
   type Disclosed,
@@ -297,7 +287,6 @@ export {
   classifyFile,
   dataKey,
   FILE_TEXT_CHARS,
-  FILE_TOKEN_MS,
   fileId,
   fileTokenBase,
   getFile,
@@ -319,7 +308,6 @@ export {
   shareFile,
   shareHash,
   takeFileToken,
-  UNORGANIZED,
   unseal,
   vaultKeyId,
   viewFile,
