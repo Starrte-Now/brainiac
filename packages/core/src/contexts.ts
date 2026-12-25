@@ -157,8 +157,12 @@ const REFERENCE: Readonly<Record<string, string>> = {
   links: "Web pages an application relies on, as they were saved.",
 };
 
-/** Names come from the record, so nothing in one can break out of its place in a table or a heading. */
-const safe = (name: string) => name.replaceAll(/[^\p{L}\p{N} _./-]/gu, "").slice(0, 80);
+/**
+ * Only plain names reach a guide, since an agent takes its words as instructions: a type as Kipi names them, and folders
+ * of one short word each. Notes in any other folder are kept and found as ever, without a guide.
+ */
+const TYPE = /^[A-Z][A-Za-z0-9]{0,39}$/;
+const FOLDER = /^[\p{L}\p{N}][\p{L}\p{N}_-]{0,39}(?:\/[\p{L}\p{N}][\p{L}\p{N}_-]{0,39})*$/u;
 
 interface Area {
   readonly name: string;
@@ -169,9 +173,10 @@ interface Area {
 function areasOf(manifest: Manifest | null): Array<Area> {
   const areas = new Map<string, Array<readonly [string, string]>>([["unorganized", []]]);
   for (const [type, spec] of Object.entries({ ...BUILT_IN_TYPES, ...manifest?.types })) {
-    const folder = safe(spec.folder ?? "").replaceAll(/^\/+|\/+$/g, "");
-    const [name = ""] = folder.split("/");
-    if (name !== "") areas.set(name, [...(areas.get(name) ?? []), [safe(type), folder]]);
+    const folder = spec.folder?.replace(/\/+$/, "") ?? "";
+    if (!TYPE.test(type) || !FOLDER.test(folder)) continue;
+    const [name = folder] = folder.split("/");
+    areas.set(name, [...(areas.get(name) ?? []), [type, folder]]);
   }
   return [...areas].map(([name, types]) => ({ name, types }));
 }
@@ -189,13 +194,16 @@ const ownContract = ({ name, types }: Area): Contract => ({
   outputs: [["One note for each thing", "The folder of its type", "`create` or `update`"], GAPS],
 });
 
+const contractOf = (area: Area): Contract =>
+  Object.hasOwn(CONTRACTS, area.name) ? (CONTRACTS[area.name] ?? ownContract(area)) : ownContract(area);
+
 const table = (head: ReadonlyArray<string>, rows: ReadonlyArray<ReadonlyArray<string>>) =>
   [head, head.map(() => "---"), ...rows].map((cells) => `| ${cells.join(" | ")} |`).join("\n");
 
 const TYPES_SHOWN = 30;
 
 function contextOf(area: Area): string {
-  const { holds, inputs, process, outputs } = CONTRACTS[area.name] ?? ownContract(area);
+  const { holds, inputs, process, outputs } = contractOf(area);
   const kept = area.types.slice(0, TYPES_SHOWN).map(([type, folder]) => [type, `\`${folder}/\``]);
   return [
     `# ${area.name}/`,
@@ -228,7 +236,7 @@ export function contextsOf(manifest: Manifest | null): ReadonlyMap<string, strin
       ["The person wants to", "Read first"],
       working
         .toSorted((a, b) => rank(a) - rank(b))
-        .map((area) => [(CONTRACTS[area.name] ?? ownContract(area)).job, `\`${area.name}/${CONTEXT}\``]),
+        .map((area) => [contractOf(area).job, `\`${area.name}/${CONTEXT}\``]),
     ),
     "For a question, `ask` answers without any of these.",
     "## What every job can use",
