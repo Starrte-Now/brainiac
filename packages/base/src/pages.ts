@@ -852,5 +852,13 @@ export function inRows(
     const page = pages[i] ?? "";
     return !needsReading(page) && !needsReading(rows) && holds(rows, page);
   });
-  return whole ? laidOut.map((rows) => rows.replaceAll(/[ \t]+$/gm, "").trim()) : undefined;
+  return whole
+    ? laidOut.map((rows) =>
+        rows
+          .split("\n")
+          .map((row) => row.trimEnd())
+          .join("\n")
+          .trim(),
+      )
+    : undefined;
 }
