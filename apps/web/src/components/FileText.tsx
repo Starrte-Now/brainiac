@@ -1,6 +1,6 @@
 import { Markdown } from "@kipi/render";
 import { Copy } from "@phosphor-icons/react";
-import { toast } from "@yusufceng1z/ding-react";
+import { toast } from "../toast.tsx";
 import { useEffect, useState } from "react";
 
 import { asMarkdown } from "../as-markdown.ts";

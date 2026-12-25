@@ -1,5 +1,5 @@
 import { useNavigate, useRouter } from "@tanstack/react-router";
-import { toast } from "@yusufceng1z/ding-react";
+import { toast } from "../toast.tsx";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useEffectEvent, useState } from "react";
 
@@ -50,7 +50,7 @@ function useUpload() {
     adding.dismiss([first.id]);
     const { state } = first;
     if (state.kind === "failed")
-      return void toast.error(`${first.file.name} wasn't added. ${state.why}`, { duration: 8000 });
+      return toast.error(`${first.file.name} wasn't added. ${state.why}`, { duration: 8000 });
     if (state.kind !== "added") return;
     if (state.again) toast.success("This file was already in your record.");
     // Someone who has moved on meanwhile stays where they are.

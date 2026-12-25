@@ -9,11 +9,11 @@ import {
   verifyOps,
 } from "@kipi/core";
 import type { Check, Fields, Item, PatchOp } from "@kipi/core";
-import { Tooltip } from "@base-ui/react/tooltip";
+import { Hint } from "./Hint.tsx";
 import NumberFlow from "@number-flow/react";
 import { ArrowUUpLeft, Info } from "@phosphor-icons/react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { toast } from "@yusufceng1z/ding-react";
+import { toast } from "../toast.tsx";
 import { AnimatePresence, motion, useMotionValue, useTransform } from "motion/react";
 import { useEffect, useEffectEvent, useState } from "react";
 import type { ReactNode } from "react";
@@ -573,61 +573,42 @@ export function Review({
           </TopCard>
         </AnimatePresence>
       </div>
-      <Tooltip.Provider delay={450}>
-        <div className="keys" role="toolbar" aria-label="Review" data-repeats>
-          {KEYS.filter(([key]) => (key !== "f" || fix) && (key !== "u" || steps.length > 0)).map(
-            ([key, label, hint]) => (
-              <Tooltip.Root key={key}>
-                <Tooltip.Trigger
-                  render={
-                    // oxlint-disable-next-line jsx-a11y/control-has-associated-label -- Tooltip.Trigger renders the key's label inside it.
-                    <button
-                      type="button"
-                      data-usage={`review-${label.toLowerCase().replaceAll(" ", "-")}`}
-                      className={
-                        key === (fix ? "f" : "y")
-                          ? "primary"
-                          : key === "y" || key === "e"
-                            ? undefined
-                            : "ghost"
-                      }
-                      onClick={() => void act(key)}
-                      disabled={busy || (key === "y" && empty)}
-                    />
+      <div className="keys" role="toolbar" aria-label="Review" data-repeats>
+        {KEYS.filter(([key]) => (key !== "f" || fix) && (key !== "u" || steps.length > 0)).map(
+          ([key, label, hint]) => (
+            <Hint
+              key={key}
+              hint={hint}
+              render={
+                // oxlint-disable-next-line jsx-a11y/control-has-associated-label -- Hint renders the key's label inside it.
+                <button
+                  type="button"
+                  data-usage={`review-${label.toLowerCase().replaceAll(" ", "-")}`}
+                  className={
+                    key === (fix ? "f" : "y") ? "primary" : key === "y" || key === "e" ? undefined : "ghost"
                   }
-                >
-                  {label} <kbd>{key}</kbd>
-                </Tooltip.Trigger>
-                <Tooltip.Portal>
-                  <Tooltip.Positioner sideOffset={6}>
-                    <Tooltip.Popup className="tip">{hint}</Tooltip.Popup>
-                  </Tooltip.Positioner>
-                </Tooltip.Portal>
-              </Tooltip.Root>
-            ),
-          )}
-        </div>
-      </Tooltip.Provider>
+                  onClick={() => void act(key)}
+                  disabled={busy || (key === "y" && empty)}
+                />
+              }
+            >
+              {label} <kbd>{key}</kbd>
+            </Hint>
+          ),
+        )}
+      </div>
       <p className="after">
         <span>{after === 0 ? "Last one" : `${after} more after this`}</span>
         {said && steps.length === 0 && <span role="status">{said}</span>}
       </p>
       <p className="muted small rule">
         {!empty && `Correct checks ${checks}, at this version. `}Swipe right to correct, left to skip.
-        <Tooltip.Root>
-          <Tooltip.Trigger
-            render={<button type="button" className="ghost info" aria-label="About the passkey session" />}
-          >
-            <Info size={14} />
-          </Tooltip.Trigger>
-          <Tooltip.Portal>
-            <Tooltip.Positioner sideOffset={6}>
-              <Tooltip.Popup className="tip">
-                One passkey signature covers the next {SESSION_ITEMS} items for 10 minutes.
-              </Tooltip.Popup>
-            </Tooltip.Positioner>
-          </Tooltip.Portal>
-        </Tooltip.Root>
+        <Hint
+          hint={<>One passkey signature covers the next {SESSION_ITEMS} items for 10 minutes.</>}
+          render={<button type="button" className="ghost info" aria-label="About the passkey session" />}
+        >
+          <Info size={14} />
+        </Hint>
       </p>
       {busy && <p className="muted">Saving…</p>}
       {message && <p role="alert">{message}</p>}

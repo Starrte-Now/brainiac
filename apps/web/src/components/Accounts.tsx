@@ -1,6 +1,6 @@
-import { Menu } from "@base-ui/react/menu";
+import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@ui-sdk/react/menu";
 import { CaretDown, Check, GearSix, Plus, SignOut, UserCircle } from "@phosphor-icons/react";
-import { toast } from "@yusufceng1z/ding-react";
+import { toast } from "../toast.tsx";
 import { useEffect, useState } from "react";
 
 import type { SignedIn } from "../kipi-auth.d.ts";
@@ -42,7 +42,7 @@ async function leave({ user }: SignedIn) {
 }
 
 /** Whose record this is: an initial alone, and the name too once there is more than one to mix up. */
-export function Accounts({ phone }: { readonly phone: boolean }) {
+export function Accounts() {
   const [known, setKnown] = useState<Known>();
   useEffect(() => {
     let left = false;
@@ -67,8 +67,8 @@ export function Accounts({ phone }: { readonly phone: boolean }) {
     );
   const several = known.list.length > 1;
   return (
-    <Menu.Root modal={phone}>
-      <Menu.Trigger
+    <Menu presentation="auto">
+      <MenuTrigger
         className="account"
         data-several={several || undefined}
         aria-label={`${nameOf(here)}, account`}
@@ -80,44 +80,39 @@ export function Accounts({ phone }: { readonly phone: boolean }) {
             <CaretDown size={12} weight="bold" aria-hidden />
           </>
         )}
-      </Menu.Trigger>
-      <Menu.Portal>
-        <Menu.Backdrop className="accounts-behind" />
-        <Menu.Positioner className="accounts-at" align="end" sideOffset={8}>
-          <Menu.Popup className="accounts">
-            {known.list.map((account) => (
-              <Menu.Item
-                key={account.session}
-                className="account-row"
-                aria-current={account.current || undefined}
-                onClick={() => void open(account)}
-              >
-                <Initial account={account} />
-                <span className="who">
-                  <b>{nameOf(account)}</b>
-                  {account.name && <small>{account.email}</small>}
-                </span>
-                {account.current && <Check size={18} weight="bold" aria-label="Open now" />}
-              </Menu.Item>
-            ))}
-            {known.canAdd && (
-              <Menu.Item onClick={() => location.assign("/sign-in?add=1")}>
-                <Plus size={20} aria-hidden />
-                Add another account
-              </Menu.Item>
-            )}
-            <Menu.Separator className="accounts-line" />
-            <Menu.Item onClick={() => location.assign("/account")}>
-              <GearSix size={20} aria-hidden />
-              Account settings
-            </Menu.Item>
-            <Menu.Item onClick={() => void leave(here)}>
-              <SignOut size={20} aria-hidden />
-              {several ? `Sign out of ${nameOf(here)}` : "Sign out"}
-            </Menu.Item>
-          </Menu.Popup>
-        </Menu.Positioner>
-      </Menu.Portal>
-    </Menu.Root>
+      </MenuTrigger>
+      <MenuContent className="accounts" align="end" sideOffset={8}>
+        {known.list.map((account) => (
+          <MenuItem
+            key={account.session}
+            className="account-row"
+            aria-current={account.current || undefined}
+            onSelect={() => void open(account)}
+          >
+            <Initial account={account} />
+            <span className="who">
+              <b>{nameOf(account)}</b>
+              {account.name && <small>{account.email}</small>}
+            </span>
+            {account.current && <Check size={18} weight="bold" aria-label="Open now" />}
+          </MenuItem>
+        ))}
+        {known.canAdd && (
+          <MenuItem onSelect={() => location.assign("/sign-in?add=1")}>
+            <Plus size={20} aria-hidden />
+            Add another account
+          </MenuItem>
+        )}
+        <MenuSeparator className="accounts-line" />
+        <MenuItem onSelect={() => location.assign("/account")}>
+          <GearSix size={20} aria-hidden />
+          Account settings
+        </MenuItem>
+        <MenuItem onSelect={() => void leave(here)}>
+          <SignOut size={20} aria-hidden />
+          {several ? `Sign out of ${nameOf(here)}` : "Sign out"}
+        </MenuItem>
+      </MenuContent>
+    </Menu>
   );
 }

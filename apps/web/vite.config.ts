@@ -24,7 +24,19 @@ export default defineConfig({
       {
         extends: true,
         // Found only once a test is running, it would reload the page under every test.
-        optimizeDeps: { include: ["@ui-sdk/react/hover-card", "@base-ui/react/menu"] },
+        optimizeDeps: {
+          include: [
+            "@ui-sdk/react/alert-dialog",
+            "@ui-sdk/react/command",
+            "@ui-sdk/react/dialog",
+            "@ui-sdk/react/drawer",
+            "@ui-sdk/react/hover-card",
+            "@ui-sdk/react/menu",
+            "@ui-sdk/react/switch",
+            "@ui-sdk/react/toast",
+            "@ui-sdk/react/tooltip",
+          ],
+        },
         test: {
           name: "browser",
           include: ["src/**/*.browser.test.{ts,tsx}"],

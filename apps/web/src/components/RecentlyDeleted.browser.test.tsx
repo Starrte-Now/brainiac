@@ -1,5 +1,5 @@
 import type { DeletedNote } from "@kipi/core";
-import { Toaster } from "@yusufceng1z/ding-react";
+import { Toasts } from "../toast.tsx";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
@@ -108,7 +108,7 @@ it("a shared upload lets the person choose which linked note to delete", async (
 const deletedView = () => (
   <>
     <RecentlyDeleted />
-    <Toaster />
+    <Toasts />
   </>
 );
 

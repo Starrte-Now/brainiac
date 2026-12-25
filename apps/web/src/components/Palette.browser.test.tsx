@@ -141,6 +141,16 @@ it("lets the keyboard press a chip without opening the row under it", async () =
   expect(onOpenChange).not.toHaveBeenCalled();
 });
 
+it("closes on one Esc, whatever was typed", async () => {
+  mockRecord(IELTS_2025, IELTS_2026);
+  const onOpenChange = vi.fn();
+  await using _screen = await render(<Palette open onOpenChange={onOpenChange} onKeys={vi.fn()} />);
+  await userEvent.keyboard("ielts");
+  await expect.element(page.getByRole("option", { name: /March 2025/ })).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await vi.waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+});
+
 it("finds words inside a file and a note, and opens the file at them without putting them in its address", async () => {
   const PRIZE = {
     id: "01M6AF00000000000000000009",
@@ -181,7 +191,7 @@ it("finds words inside a file and a note, and opens the file at them without put
   const inFile = page.getByRole("option", { name: /Cumulative GPA.*transcript\.pdf.*Page 3/ });
   await expect.element(inFile).toBeVisible();
   await expect.element(page.getByRole("option", { name: /Search 1 private file too/ })).toBeVisible();
-  await userEvent.keyboard("{Home}");
+  await userEvent.keyboard("{ArrowUp}");
   await expect.element(inFile).toHaveAttribute("aria-selected", "true");
   await userEvent.keyboard("{Enter}");
   expect(fetched.mock.calls.filter(([url]) => url === "/api/files/find")).toHaveLength(1);

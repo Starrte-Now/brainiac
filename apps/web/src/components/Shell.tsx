@@ -10,11 +10,11 @@ import {
   X,
 } from "@phosphor-icons/react";
 import { Link, useLocation } from "@tanstack/react-router";
-import { Toaster } from "@yusufceng1z/ding-react";
+import { Toasts } from "../toast.tsx";
 import { MotionConfig } from "motion/react";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { Drawer } from "vaul";
+import { Drawer, DrawerBackdrop, DrawerClose, DrawerContent, DrawerTitle } from "@ui-sdk/react/drawer";
 
 import { forgetSentBack, sentBack } from "../auth.ts";
 import { useMedia } from "../media.ts";
@@ -22,7 +22,7 @@ import { BASE, PHONE } from "../motion.ts";
 import { tourOpen } from "../onboarding.ts";
 import { useHotkeys } from "../hotkeys.ts";
 import { notesOf, start, useRecord } from "../record.ts";
-import { followDevice, useTheme } from "../theme.ts";
+import { followDevice } from "../theme.ts";
 import { viewed } from "../usage.ts";
 import { AddingDock, DropAnywhere } from "./AddFile.tsx";
 import { CompanyPlaces, CompanySide } from "./CompanySide.tsx";
@@ -129,7 +129,6 @@ export function Shell({
   const address = useLocation({
     select: (location) => location.maskedLocation?.pathname ?? location.pathname,
   });
-  const theme = useTheme();
   const here = placeOf(pathname);
   useEffect(() => void start(), []);
   useEffect(followDevice, []);
@@ -243,24 +242,21 @@ export function Shell({
               <kbd>⌘K</kbd>
             </button>
             <Feedback />
-            <Accounts phone={phone} />
+            <Accounts />
           </div>
         </header>
-        {/* handleOnly: dragging from anywhere captures the pointer, and then a click never reaches the tree's own rows. */}
-        <Drawer.Root open={drawer} onOpenChange={setDrawer} direction="left" handleOnly>
-          <Drawer.Portal>
-            <Drawer.Overlay className="drawer-overlay" />
-            <Drawer.Content className="drawer" aria-describedby={undefined}>
-              <header className="drawer-head">
-                <Drawer.Title>Folders</Drawer.Title>
-                <Drawer.Close className="ghost" aria-label="Close folders">
-                  <X size={20} />
-                </Drawer.Close>
-              </header>
-              {side}
-            </Drawer.Content>
-          </Drawer.Portal>
-        </Drawer.Root>
+        <Drawer open={drawer} onOpenChange={setDrawer} side="left">
+          <DrawerBackdrop className="drawer-overlay" />
+          <DrawerContent className="drawer" initialFocus="content">
+            <header className="drawer-head">
+              <DrawerTitle>Folders</DrawerTitle>
+              <DrawerClose className="ghost" aria-label="Close folders">
+                <X size={20} />
+              </DrawerClose>
+            </header>
+            {side}
+          </DrawerContent>
+        </Drawer>
         <main className="main">
           {DECIDING.test(pathname) && <WaitsNav />}
           {children}
@@ -277,7 +273,7 @@ export function Shell({
         <Palette open={palette} onOpenChange={setPalette} onKeys={() => setHelp(true)} />
         <HotkeysHelp open={help} onOpenChange={setHelp} />
         <Tour phone={phone} />
-        <Toaster position="top-center" theme={theme === "white" ? "light" : "dark"} />
+        <Toasts />
       </div>
     </MotionConfig>
   );

@@ -304,7 +304,7 @@ select:focus {
   width: auto;
   padding-right: 12px;
 }
-.bar button.account:is(:hover, [data-popup-open]) {
+.bar button.account:is(:hover, [data-open]) {
   background: var(--bg-hover);
 }
 .bar button.account svg {
@@ -316,12 +316,6 @@ select:focus {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.accounts-at {
-  z-index: 40;
-}
-.accounts-behind {
-  display: none;
 }
 .accounts {
   width: min(304px, calc(100vw - 24px));
@@ -382,38 +376,20 @@ select:focus {
   background: var(--border);
 }
 @media (max-width: 760px) {
-  /* A sheet at the bottom, in reach of a thumb. */
-  .accounts-behind {
-    display: block;
-    position: fixed;
-    inset: 0;
-    z-index: 39;
-    background: var(--overlay);
-  }
-  .accounts-at {
-    position: fixed !important;
-    inset: auto 0 0 !important;
-    transform: none !important;
-  }
+  /* A sheet at the bottom, in reach of a thumb. It can be swiped away. */
   .accounts {
     width: 100%;
+    max-width: none;
     padding: 12px 10px calc(16px + env(safe-area-inset-bottom));
     border-radius: 20px 20px 0 0;
-  }
-  .accounts:is([data-starting-style], [data-ending-style]) {
-    transform: translateY(24px);
   }
 }
 .tabs {
   display: none;
 }
 .drawer {
-  z-index: 41;
   width: min(86vw, 380px);
   padding-top: 10px;
-}
-.drawer-overlay {
-  z-index: 40;
 }
 .tree {
   --trees-font-size-override: 15px;
@@ -1197,12 +1173,12 @@ button.line:not(.switch, .primary, .ghost, .image):hover {
   background: var(--bg);
   transition: none;
 }
-.palette [cmdk-root] {
+.palette [data-slot="command"] {
   max-width: 980px;
   margin: 0 auto;
   padding: clamp(60px, 9vh, 100px) 24px 0;
 }
-.palette [cmdk-input] {
+.palette [data-slot="command-input"] {
   min-height: 0;
   padding: 0 0 12px;
   border-bottom: 3px solid var(--fg);
@@ -1210,20 +1186,20 @@ button.line:not(.switch, .primary, .ghost, .image):hover {
   letter-spacing: -0.045em;
   caret-color: var(--amber);
 }
-.palette [cmdk-input]::placeholder {
+.palette [data-slot="command-input"]::placeholder {
   color: var(--fg-faint);
 }
-.palette [cmdk-list] {
+.palette [data-slot="command-list"] {
   max-height: none;
   margin: 0 -14px;
   padding: 14px;
 }
-.palette [cmdk-group-heading] {
+.palette [data-slot="command-group-label"] {
   padding: 14px 0 4px;
   font: 500 var(--small) var(--font);
   letter-spacing: 0;
 }
-.palette [cmdk-item] {
+.palette [data-slot="command-item"] {
   position: relative;
   display: flex;
   align-items: center;
@@ -1839,6 +1815,7 @@ button.line:not(.switch, .primary, .ghost, .image):hover {
   transform: scale(0.96);
 }
 .dialog {
+  color: var(--fg);
   width: min(460px, calc(100vw - 32px));
   padding: 28px;
   border-radius: 24px;
@@ -1850,6 +1827,7 @@ button.line:not(.switch, .primary, .ghost, .image):hover {
 .delete-dialog h2,
 .coach h2,
 .feedback h2 {
+  color: var(--fg);
   margin: 0 0 10px;
   font: 600 30px / 1.08 var(--display);
   letter-spacing: -0.035em;
@@ -1926,19 +1904,31 @@ dialog.evidence {
   background: var(--border-strong);
 }
 .switch[data-checked] {
-  justify-content: flex-end;
   background: var(--ok);
 }
 .switch-thumb {
   position: static;
   flex: none;
-  margin: 0;
-  translate: none;
+  width: 26px;
   height: 26px;
+  margin: 0;
+  transition:
+    translate 220ms var(--ease),
+    width var(--fast) var(--ease);
   border: 0;
   border-radius: 99px;
   background: #fff;
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+}
+.switch-thumb[data-checked] {
+  translate: 20px;
+}
+/* Held down, the thumb leans the way it is about to go. */
+.switch:active:not(:disabled) > .switch-thumb {
+  width: 31px;
+}
+.switch:active:not(:disabled) > .switch-thumb[data-checked] {
+  translate: 15px;
 }
 
 /* A note's head scrolls away with the note. */
@@ -2449,13 +2439,13 @@ dialog.evidence {
   background: currentColor;
 }
 /* Find, with the page behind the chosen result */
-.palette [cmdk-root][data-page] {
+.palette [data-slot="command"][data-page] {
   display: grid;
   grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
   column-gap: clamp(28px, 4vw, 64px);
   max-width: 1240px;
 }
-.palette [data-page] > :is([cmdk-input], .palette-chips, .palette-keys) {
+.palette [data-page] > :is([data-slot="command-input"], .palette-chips, .palette-keys) {
   grid-column: 1 / -1;
 }
 .palette-page {
@@ -2479,7 +2469,7 @@ dialog.evidence {
     0 24px 44px -20px rgb(66 50 20 / 0.34);
 }
 @media (max-width: 760px) {
-  .palette [cmdk-root][data-page] {
+  .palette [data-slot="command"][data-page] {
     display: block;
   }
   .palette-page {
@@ -4741,7 +4731,7 @@ button.reader-copy {
   color: inherit;
 }
 @media (max-width: 760px) {
-  .palette [cmdk-item]:has(.crop) {
+  .palette [data-slot="command-item"]:has(.crop) {
     flex-direction: column;
     align-items: stretch;
     gap: 6px;
@@ -4868,5 +4858,82 @@ button.reader-copy {
   }
   .beside .note > :is(.pane-head, .note-grid) {
     padding-inline: 20px;
+  }
+}
+
+/* A word about what just happened, at the top, where the hand isn't. */
+.toasts {
+  width: min(420px, calc(100vw - 24px));
+  height: var(--toast-front-height);
+  margin-top: 14px;
+}
+.toasts[data-expanded] {
+  height: calc(var(--toast-stack-height) + (var(--toast-count) - 1) * 10px);
+}
+.toast {
+  --y: calc(var(--toast-index) * 10px);
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: calc(100 - var(--toast-index));
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  height: var(--toast-height);
+  padding: 13px 14px 13px 16px;
+  overflow: hidden;
+  border-radius: 16px;
+  background: var(--fg);
+  color: var(--bg);
+  font-weight: 500;
+  box-shadow: 0 18px 44px -18px rgb(0 0 0 / 0.55);
+  user-select: none;
+  translate: var(--toast-swipe-x, 0) calc(var(--y) + var(--toast-swipe-y, 0px));
+  scale: calc(1 - var(--toast-index) * 0.05);
+  transition:
+    translate 400ms ease,
+    scale 400ms ease,
+    height 400ms ease,
+    opacity 200ms ease;
+}
+.toast:not([data-front], [data-expanded]) {
+  height: var(--toast-front-height);
+}
+.toast[data-expanded] {
+  --y: calc(var(--toast-offset) + var(--toast-index) * 10px);
+  scale: 1;
+}
+.toast[data-starting-style] {
+  --y: -100%;
+  opacity: 0;
+}
+.toast[data-ending-style] {
+  opacity: 0;
+}
+.toast[data-ending-style][data-front] {
+  --y: -60%;
+}
+.toast[data-swiping] {
+  transition: none;
+}
+.toast > svg {
+  flex: none;
+  opacity: 0.7;
+}
+.toast > span {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.35;
+}
+.toast button {
+  flex: none;
+  min-height: 34px;
+  padding: 0 13px;
+  border-radius: 99px;
+  background: var(--bg);
+  color: var(--fg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    transition-property: opacity;
   }
 }

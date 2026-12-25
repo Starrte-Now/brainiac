@@ -1,4 +1,4 @@
-import { Toaster } from "@yusufceng1z/ding-react";
+import { Toasts } from "../toast.tsx";
 import { beforeEach, expect, it, vi } from "vite-plus/test";
 
 import { render } from "../../test/render.tsx";
@@ -50,7 +50,7 @@ const showing = (proposals: ReadonlyArray<ProposalItem>, status: "live" | "offli
 const page = (
   <>
     <Proposals />
-    <Toaster />
+    <Toasts />
   </>
 );
 

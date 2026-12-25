@@ -1,4 +1,4 @@
-import { Dialog } from "@base-ui/react/dialog";
+import { Dialog, DialogBackdrop, DialogContent, DialogDescription, DialogTitle } from "@ui-sdk/react/dialog";
 import { ChatTeardropText, X } from "@phosphor-icons/react";
 import { useState } from "react";
 
@@ -14,8 +14,8 @@ function Message({ close }: { readonly close: () => void }) {
   if (sent)
     return (
       <>
-        <Dialog.Title>Sent. Thank you.</Dialog.Title>
-        <Dialog.Description>The Kipi team reads every one.</Dialog.Description>
+        <DialogTitle>Sent. Thank you.</DialogTitle>
+        <DialogDescription>The Kipi team reads every one.</DialogDescription>
         <div className="delete-dialog-actions">
           <button type="button" className="primary" onClick={close}>
             Done
@@ -35,10 +35,10 @@ function Message({ close }: { readonly close: () => void }) {
           .finally(() => setBusy(false));
       }}
     >
-      <Dialog.Title>Something off?</Dialog.Title>
-      <Dialog.Description>
+      <DialogTitle>Something off?</DialogTitle>
+      <DialogDescription>
         Say what you were trying to do and what got in the way. Leave out passwords and ID numbers.
-      </Dialog.Description>
+      </DialogDescription>
       <textarea
         aria-label="What got in the way"
         rows={5}
@@ -86,14 +86,12 @@ export function Feedback() {
       >
         <ChatTeardropText size={18} />
       </button>
-      <Dialog.Root open={open} onOpenChange={setOpen}>
-        <Dialog.Portal>
-          <Dialog.Backdrop className="palette-backdrop" />
-          <Dialog.Popup className="dialog delete-dialog">
-            <Message close={() => setOpen(false)} />
-          </Dialog.Popup>
-        </Dialog.Portal>
-      </Dialog.Root>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogBackdrop className="palette-backdrop" />
+        <DialogContent className="dialog delete-dialog">
+          <Message close={() => setOpen(false)} />
+        </DialogContent>
+      </Dialog>
       {asking && !open && !tourOpen() && (
         <div className="feedback-ask" role="status">
           <span>Did something get in your way?</span>

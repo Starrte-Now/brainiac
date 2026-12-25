@@ -1,12 +1,20 @@
 import type { SyncClient } from "@kipi/sync";
-import { Dialog } from "@base-ui/react/dialog";
+import { Dialog, DialogBackdrop, DialogClose, DialogContent } from "@ui-sdk/react/dialog";
 import { foldText, headline, placesIn, splitNote, str, ulidTime } from "@kipi/core";
 import type { Fields } from "@kipi/core";
 import { X } from "@phosphor-icons/react";
 import { useNavigate } from "@tanstack/react-router";
-import { toast } from "@yusufceng1z/ding-react";
-import { Command } from "cmdk";
+import { toast } from "../toast.tsx";
 import { motion } from "motion/react";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandGroupLabel,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@ui-sdk/react/command";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
@@ -129,23 +137,27 @@ function Row({
   readonly value: string;
   readonly selected: boolean;
   readonly index: number;
-  readonly onSelect: () => void;
+  readonly onSelect: (event: Event) => void;
   readonly children: ReactNode;
 }) {
   return (
-    <Command.Item
+    <CommandItem
       value={value}
-      forceMount={always ?? false}
+      label={always ? `${ALWAYS}${value}` : value}
       onSelect={onSelect}
       style={{ "--i": Math.min(index, 10) }}
     >
       {selected && <motion.span layoutId="palette-hl" className="palette-hl" transition={SPRING} />}
       {children}
-    </Command.Item>
+    </CommandItem>
   );
 }
 
+/** Begins the text of a row that is found by what is inside it, which its own name may not say. */
+const ALWAYS = "\u0000";
+
 const matches = (value: string, search: string) => {
+  if (value.startsWith(ALWAYS)) return 1;
   const row = value.toLowerCase();
   return search
     .toLowerCase()
@@ -154,6 +166,12 @@ const matches = (value: string, search: string) => {
     ? 1
     : 0;
 };
+
+const copy = (value: string) =>
+  void navigator.clipboard.writeText(value).then(
+    () => toast.success(`Copied ${value}`),
+    () => toast.error("This browser didn't let Kipi copy it."),
+  );
 
 /** What a note's row is found by, and what tells the rows apart. */
 const rowOf = ({ title, path, name }: { title: string; path: string; name?: string | null | undefined }) =>
@@ -314,41 +332,36 @@ function Results({ close: shut, onKeys }: { readonly close: () => void; readonly
   const page = picked ? pageOf(picked.file, picked.hit.page) : cited;
   return (
     <Command
-      label="Find anything"
+      aria-label="Find anything"
       data-page={page !== undefined || undefined}
       loop
       value={value}
-      onValueChange={setValue}
-      filter={matches}
-      onKeyDown={(event) => {
-        // Enter copies a value, ready to paste into a form. With ⌘ held, or on a row with no value, it opens.
-        if (event.key !== "Enter" || event.metaKey || event.ctrlKey) return;
-        const copied = notes.find((note) => rowOf(note) === value)?.value;
-        if (copied === undefined) return;
-        event.preventDefault();
-        void navigator.clipboard.writeText(copied).then(
-          () => toast.success(`Copied ${copied}`),
-          () => toast.error("This browser didn't let Kipi copy it."),
-        );
-        close();
+      onValueChange={(next) => setValue(next ?? "")}
+      query={typed}
+      onQueryChange={(search, details) => {
+        // Esc would clear what was typed first. It says it closes, so it does, on the first press.
+        if (details.reason === "escape-key") {
+          details.cancel();
+          return close();
+        }
+        setTyped(search);
+        const rows = [...notes.map(rowOf), ...companies.map(companyRow), ...PAGES.map((p) => p.label)];
+        const results = rows.filter((row) => matches(row, search)).length;
+        tried.current = { chars: search.length, results, opened: false };
       }}
+      autoHighlight
+      filter={({ label }, search) => matches(label, search)}
     >
-      <Command.Input
+      <CommandInput
+        aria-label="Find anything"
         placeholder="Find anything"
         // oxlint-disable-next-line jsx-a11y/no-autofocus -- the palette opens on a key press to be typed into.
         autoFocus
-        value={typed}
-        onValueChange={(search) => {
-          setTyped(search);
-          const rows = [...notes.map(rowOf), ...companies.map(companyRow), ...PAGES.map((p) => p.label)];
-          const results = rows.filter((row) => matches(row, search)).length;
-          tried.current = { chars: search.length, results, opened: false };
-        }}
       />
       {(notes.length > 0 || companies.length > 0) && <Chips chips={chips} chosen={only} onChoose={choose} />}
-      <Command.List>
+      <CommandList>
         {hits.length + inside.length === 0 && (
-          <Command.Empty>
+          <CommandEmpty>
             {arriving(status) ? (
               "Your record is still opening…"
             ) : only !== undefined && chips.some(({ count }) => count > 0) ? (
@@ -368,12 +381,13 @@ function Results({ close: shut, onKeys }: { readonly close: () => void; readonly
             ) : (
               "Nothing says that, by name or inside."
             )}
-          </Command.Empty>
+          </CommandEmpty>
         )}
         {listed.length > 0 && (
-          <Command.Group
-            heading={short ? "Recently added" : (chips.find(({ key }) => key === only)?.label ?? "Notes")}
-          >
+          <CommandGroup>
+            <CommandGroupLabel>
+              {short ? "Recently added" : (chips.find(({ key }) => key === only)?.label ?? "Notes")}
+            </CommandGroupLabel>
             {listed.map((note, index) => {
               const rowValue = rowOf(note);
               return (
@@ -382,9 +396,12 @@ function Results({ close: shut, onKeys }: { readonly close: () => void; readonly
                   value={rowValue}
                   index={index}
                   selected={value === rowValue}
-                  onSelect={() => {
+                  onSelect={(event) => {
                     close();
-                    void navigate({ to: "/n/$noteId", params: { noteId: note.id } });
+                    // Enter copies a value, ready to paste into a form. With ⌘ held, or on a row with no value, it opens.
+                    const copies = event instanceof KeyboardEvent && !event.metaKey && !event.ctrlKey;
+                    if (copies && note.value !== undefined) copy(note.value);
+                    else void navigate({ to: "/n/$noteId", params: { noteId: note.id } });
                   }}
                 >
                   <span className="n">
@@ -410,10 +427,11 @@ function Results({ close: shut, onKeys }: { readonly close: () => void; readonly
                 <span className="all">Show all {notes.length} notes</span>
               </Row>
             )}
-          </Command.Group>
+          </CommandGroup>
         )}
         {showCompanies && companies.length > 0 && (
-          <Command.Group heading="Companies">
+          <CommandGroup>
+            <CommandGroupLabel>Companies</CommandGroupLabel>
             {companies.map((company, index) => (
               <Row
                 key={company.id}
@@ -428,10 +446,11 @@ function Results({ close: shut, onKeys }: { readonly close: () => void; readonly
                 <span>{company.name}</span>
               </Row>
             ))}
-          </Command.Group>
+          </CommandGroup>
         )}
         {hits.length + inside.length > 0 && (
-          <Command.Group heading="Inside your files and notes" forceMount>
+          <CommandGroup>
+            <CommandGroupLabel>Inside your files and notes</CommandGroupLabel>
             {hits.map(({ hit, file, row }, index) => (
               <Row
                 key={row}
@@ -474,10 +493,10 @@ function Results({ close: shut, onKeys }: { readonly close: () => void; readonly
                 </span>
               </Row>
             ))}
-          </Command.Group>
+          </CommandGroup>
         )}
         {only === undefined && searched !== undefined && locked > 0 && (
-          <Command.Group forceMount>
+          <CommandGroup>
             <Row
               value="inside private"
               always
@@ -494,10 +513,11 @@ function Results({ close: shut, onKeys }: { readonly close: () => void; readonly
                 <small>With your passkey</small>
               </span>
             </Row>
-          </Command.Group>
+          </CommandGroup>
         )}
         {showPages && (
-          <Command.Group heading="Pages">
+          <CommandGroup>
+            <CommandGroupLabel>Pages</CommandGroupLabel>
             {PAGES.map((page, index) => (
               <Row
                 key={page.to}
@@ -567,9 +587,9 @@ function Results({ close: shut, onKeys }: { readonly close: () => void; readonly
             >
               <span>Account</span>
             </Row>
-          </Command.Group>
+          </CommandGroup>
         )}
-      </Command.List>
+      </CommandList>
       {page && (
         <div className="palette-page" aria-hidden>
           <Proof proof={page} value={picked?.hit.line.said ?? chosen?.value} />
@@ -608,17 +628,15 @@ export function Palette({
   readonly onOpenChange: (open: boolean) => void;
 }) {
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      <Dialog.Portal>
-        <Dialog.Backdrop className="palette-backdrop" />
-        <Dialog.Popup className="palette" aria-label="Find anything">
-          <Results close={() => onOpenChange(false)} onKeys={onKeys} />
-          {/* It fills the screen, and a phone has no Esc. */}
-          <Dialog.Close className="palette-close" aria-label="Close">
-            <X size={22} />
-          </Dialog.Close>
-        </Dialog.Popup>
-      </Dialog.Portal>
-    </Dialog.Root>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogBackdrop className="palette-backdrop" />
+      <DialogContent className="palette" aria-label="Find anything">
+        <Results close={() => onOpenChange(false)} onKeys={onKeys} />
+        {/* It fills the screen, and a phone has no Esc. */}
+        <DialogClose className="palette-close" aria-label="Close">
+          <X size={22} />
+        </DialogClose>
+      </DialogContent>
+    </Dialog>
   );
 }

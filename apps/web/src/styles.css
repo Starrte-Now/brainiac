@@ -388,16 +388,15 @@ kbd,
 }
 
 .drawer-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 20;
   background: var(--overlay);
 }
 .drawer {
-  position: fixed;
-  inset: 0 auto 0 0;
-  z-index: 21;
-  width: min(86vw, 320px);
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: var(--fg);
   display: flex;
   flex-direction: column;
   background: var(--bg);
@@ -440,7 +439,7 @@ kbd,
   opacity: 0;
   transform: scale(0.97);
 }
-.palette [cmdk-input] {
+.palette [data-slot="command-input"] {
   width: 100%;
   border: 0;
   border-bottom: 1px solid var(--border);
@@ -450,21 +449,21 @@ kbd,
   font-size: 14px;
   box-shadow: none;
 }
-.palette [cmdk-list] {
+.palette [data-slot="command-list"] {
   max-height: min(360px, 50vh);
   overflow: auto;
   padding: 6px;
 }
-.palette [cmdk-group-heading] {
+.palette [data-slot="command-group-label"] {
   font: 500 11px var(--mono);
   letter-spacing: 0.04em;
   color: var(--fg-faint);
   padding: 8px 8px 4px;
 }
-.palette [cmdk-item] svg {
+.palette [data-slot="command-item"] svg {
   flex: none;
 }
-.palette [cmdk-item] {
+.palette [data-slot="command-item"] {
   display: flex;
   gap: 10px;
   align-items: baseline;
@@ -473,7 +472,7 @@ kbd,
   cursor: pointer;
   color: var(--fg-muted);
 }
-.palette [cmdk-item] .path {
+.palette [data-slot="command-item"] .path {
   margin-left: auto;
   font: 11px var(--mono);
   color: var(--fg-faint);
@@ -482,11 +481,11 @@ kbd,
   text-overflow: ellipsis;
   max-width: 50%;
 }
-.palette [cmdk-item][data-selected="true"] {
+.palette [data-slot="command-item"][data-highlighted] {
   background: var(--bg-hover);
   color: var(--fg);
 }
-.palette [cmdk-empty] {
+.palette [data-slot="command-empty"] {
   padding: 16px 8px;
   color: var(--fg-muted);
 }
@@ -1961,16 +1960,16 @@ audio.media {
 .palette-backdrop {
   backdrop-filter: blur(2px);
 }
-.palette [cmdk-item] {
+.palette [data-slot="command-item"] {
   position: relative;
   align-items: center;
   animation: row-in 240ms var(--ease) backwards;
   animation-delay: calc(var(--i, 0) * 16ms);
 }
-.palette [cmdk-item][data-selected="true"] {
+.palette [data-slot="command-item"][data-highlighted] {
   background: transparent;
 }
-.palette [cmdk-item] > :not(.palette-hl) {
+.palette [data-slot="command-item"] > :not(.palette-hl) {
   position: relative;
 }
 .palette-hl {
@@ -2055,7 +2054,7 @@ html {
 button,
 a,
 label,
-[cmdk-item] {
+[data-slot="command-item"] {
   touch-action: manipulation;
 }
 h1,
@@ -2064,10 +2063,10 @@ h2 {
 }
 /* Overlays only: the main pane keeps scroll chaining, so pull-to-refresh still works on a phone. */
 .drawer,
-.palette [cmdk-list] {
+.palette [data-slot="command-list"] {
   overscroll-behavior: contain;
 }
-.palette [cmdk-input]:focus {
+.palette [data-slot="command-input"]:focus {
   border-bottom-color: var(--accent);
 }
 .fields label {
@@ -2092,17 +2091,17 @@ h2 {
   .palette-keys {
     display: none;
   }
-  .palette [cmdk-item] {
+  .palette [data-slot="command-item"] {
     display: grid;
     grid-template-columns: 15px minmax(0, 1fr);
     gap: 2px 10px;
     align-items: start;
     overflow-wrap: anywhere;
   }
-  .palette [cmdk-item] svg {
+  .palette [data-slot="command-item"] svg {
     margin-top: 2px;
   }
-  .palette [cmdk-item] .path {
+  .palette [data-slot="command-item"] .path {
     grid-column: 2;
     margin-left: 0;
     max-width: 100%;
@@ -2531,7 +2530,6 @@ h2 {
     filter var(--fast) var(--ease);
 }
 .switch[data-checked] {
-  justify-content: flex-end;
   background: var(--accent);
 }
 @media (hover: hover) {

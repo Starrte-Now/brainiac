@@ -1,6 +1,6 @@
 import type { PlanItem } from "@kipi/core";
 import { useAutoAnimate } from "@formkit/auto-animate/react";
-import { toast } from "@yusufceng1z/ding-react";
+import { toast } from "../toast.tsx";
 import { Link } from "@tanstack/react-router";
 import { CaretRight } from "@phosphor-icons/react";
 import { useState } from "react";

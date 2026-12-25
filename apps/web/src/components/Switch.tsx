@@ -1,10 +1,4 @@
-import { Switch as Base } from "@base-ui/react/switch";
-import { motion } from "motion/react";
-import { useState } from "react";
-
-import { SPRING } from "../motion.ts";
-
-// Adapted from Animate UI's Base UI switch (animate-ui.com, MIT with Commons Clause), on our Base UI and motion.
+import { Switch as Base, SwitchThumb } from "@ui-sdk/react/switch";
 
 export function Switch({
   id,
@@ -17,32 +11,15 @@ export function Switch({
   readonly disabled?: boolean;
   readonly onCheckedChange: (checked: boolean) => void;
 }) {
-  const [pressed, setPressed] = useState(false);
   return (
-    <Base.Root
+    <Base
       id={id}
       className="switch"
       checked={checked}
-      disabled={disabled}
+      disabled={disabled ?? false}
       onCheckedChange={(next) => onCheckedChange(next)}
-      render={
-        <motion.button
-          onTapStart={() => setPressed(true)}
-          onTap={() => setPressed(false)}
-          onTapCancel={() => setPressed(false)}
-        />
-      }
     >
-      <Base.Thumb
-        render={
-          <motion.span
-            className="switch-thumb"
-            layout
-            transition={SPRING}
-            style={{ width: pressed ? 31 : 26 }}
-          />
-        }
-      />
-    </Base.Root>
+      <SwitchThumb className="switch-thumb" />
+    </Base>
   );
 }

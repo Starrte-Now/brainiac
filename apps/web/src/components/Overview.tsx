@@ -1,5 +1,4 @@
 import type { Item, Mark, Question } from "@kipi/core";
-import { Tooltip } from "@base-ui/react/tooltip";
 import { useAutoAnimate } from "@formkit/auto-animate/react";
 import { ArrowsClockwise, ArrowsLeftRight, Check, Circle, WarningCircle } from "@phosphor-icons/react";
 import type { Icon } from "@phosphor-icons/react";
@@ -22,6 +21,7 @@ import { yearsOf } from "../years.ts";
 import { AddFile } from "./AddFile.tsx";
 import { Beside, NoteLink } from "./Beside.tsx";
 import { CheckProfiles } from "./Drift.tsx";
+import { Hint } from "./Hint.tsx";
 import { Checklist } from "./Onboarding.tsx";
 import { NeedsYou, useNeed } from "./NeedsYou.tsx";
 import { Peek } from "./Peek.tsx";
@@ -89,20 +89,13 @@ export function MarkIcon({ mark, settles = false }: { readonly mark: Mark; reado
   const { icon: Glyph, label } = MARKS[mark];
   const settling = settles && (mark === "unproven" || mark === "checked");
   return (
-    <Tooltip.Root>
-      <Tooltip.Trigger render={<span className="mark-icon" role="img" aria-label={label} />}>
-        {settling ? (
-          <Tick done={mark === "checked"} />
-        ) : (
-          <Glyph size={20} weight={mark === "checked" ? "bold" : "regular"} />
-        )}
-      </Tooltip.Trigger>
-      <Tooltip.Portal>
-        <Tooltip.Positioner sideOffset={6}>
-          <Tooltip.Popup className="tip">{label}</Tooltip.Popup>
-        </Tooltip.Positioner>
-      </Tooltip.Portal>
-    </Tooltip.Root>
+    <Hint hint={label} render={<span className="mark-icon" role="img" aria-label={label} />}>
+      {settling ? (
+        <Tick done={mark === "checked"} />
+      ) : (
+        <Glyph size={20} weight={mark === "checked" ? "bold" : "regular"} />
+      )}
+    </Hint>
   );
 }
 
@@ -418,25 +411,23 @@ export function Overview() {
         <Timeline years={years} now={now} beside={beside} open={openNote} onPoint={point} />
       )}
       <div className="record-list">
-        <Tooltip.Provider delay={450}>
-          {open.map(([type, group], index) => (
-            <Group
-              key={type}
-              type={type}
-              items={group}
-              first={index === 0}
-              whole={kind !== undefined}
-              asks={asks}
-              fileFor={fileFor}
-              cameFrom={cameFrom}
-              beside={beside}
-              open={openNote}
-              scoreFor={(noteId) => scoreOf(byId.get(noteId)?.data)}
-              aboutFor={(noteId) => aboutOf(byId.get(noteId)?.data)}
-              onPoint={point}
-            />
-          ))}
-        </Tooltip.Provider>
+        {open.map(([type, group], index) => (
+          <Group
+            key={type}
+            type={type}
+            items={group}
+            first={index === 0}
+            whole={kind !== undefined}
+            asks={asks}
+            fileFor={fileFor}
+            cameFrom={cameFrom}
+            beside={beside}
+            open={openNote}
+            scoreFor={(noteId) => scoreOf(byId.get(noteId)?.data)}
+            aboutFor={(noteId) => aboutOf(byId.get(noteId)?.data)}
+            onPoint={point}
+          />
+        ))}
       </div>
       {wide && shown && openNote === undefined && (
         <aside className="peek" aria-hidden inert>

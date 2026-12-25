@@ -1,7 +1,7 @@
 import { isRole, ROLES } from "@kipi/core";
 import type { Role } from "@kipi/core";
 import { useNavigate } from "@tanstack/react-router";
-import { toast } from "@yusufceng1z/ding-react";
+import { toast } from "../toast.tsx";
 import { useId, useState } from "react";
 import type { SubmitEvent } from "react";
 
