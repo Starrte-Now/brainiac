@@ -18,7 +18,7 @@ Answered questions stay in your record for your agents, but the tree and **Find 
 A note shows a form for the fields its type defines, with the page it came from beside them, and then its text. Press anything to change it: the title, a value, one section's score, or the text itself, which is markdown. **Edit the text** does the same from the keyboard. Edits save as you type and reach your other open tabs and devices right away.
 
 - **Fields**: Each field gets the input its type asks for. Invalid input is never sent. A date saves when you leave the field or press `Enter`, so a half-typed year never lands. A yes or no field is a switch and saves when you flip it. A tick shows beside a field once its change is saved.
-- **Body**: Kipi saves your text exactly as you typed it. It never rewrites the rest of the file.
+- **Body**: Kipi saves your text exactly as you typed it. It never rewrites the rest of the file. A link to another note, such as `[Profile](../facts/profile.md)`, opens it.
 - **Checked values**: Changing a value you marked correct in review asks for your passkey. The edit waits in the field until you approve it, and the new value is unchecked until you mark it correct. See [Privacy and approvals](./privacy.md).
 - **Missing from search**: If Kipi can't index a note, the note says so and offers **Retry**. **Data** lists the ones search can't find at all. The note is saved and still opens. Search finds it again once the retry finishes.
 - **Sensitive notes offline**: A sensitive note saves only online. Offline, you can read it but not edit it.
@@ -58,6 +58,7 @@ Uploaded files open in the browser. Nothing you open runs code on the site.
 | Images                  | As images. An iPhone's HEIC photo opens in every browser. A photo of you says which passport photo size it is. |
 | Audio and video         | In the browser's own player.                                                                                   |
 | HTML and SVG            | In a sandbox with scripts off.                                                                                 |
+| Markdown                | Formatted, with its links to your notes and files opening them. Pictures show only their descriptions.         |
 | Other text              | As plain text. Code, JSON and YAML have no highlighting yet.                                                   |
 | Anything else           | Not shown. You can download it.                                                                                |
 

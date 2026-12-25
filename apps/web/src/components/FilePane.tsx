@@ -1,10 +1,13 @@
 import { HeicViewer, ImageViewer, MediaPlayer, SandboxedFrame, TableViewer } from "@kipi/render";
+import { splitNote } from "@kipi/core";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Skeleton } from "skullet/react";
 
 import { pickedUrl } from "../adding.ts";
 import { sign } from "../approve.ts";
 import { ask, errorOf } from "../ask.ts";
+import { companyPath } from "../companies.ts";
+import type { CompanyRecord } from "../companies.ts";
 import { stringField } from "../decode.ts";
 import { updateFile } from "../files.ts";
 import { useLoad } from "../load.ts";
@@ -14,6 +17,7 @@ import { useRecord } from "../record.ts";
 import type { FileItem } from "../record.ts";
 import { ApproveButton } from "./Approval.tsx";
 import { fileLabel } from "./Files.tsx";
+import { NoteText } from "./NoteText.tsx";
 import { WhatIsThis } from "./WhatIsThis.tsx";
 
 const PdfViewer = lazy(() => import("@kipi/render/pdf").then((m) => ({ default: m.PdfViewer })));
@@ -98,7 +102,9 @@ function Viewer({
   url,
   page,
   mark,
+  company,
 }: {
+  readonly company: CompanyRecord | undefined;
   readonly page?: number | undefined;
   readonly mark?: string | undefined;
   readonly file: FileItem;
@@ -149,6 +155,20 @@ function Viewer({
     );
   if (mime.startsWith("image/"))
     return <ImageViewer src={url} alt={fileLabel(file)} photo={file.kind === "photo"} />;
+  if (mime === "text/markdown")
+    return (
+      <Bytes url={url} mime={mime}>
+        {(bytes) => {
+          const { yaml, body } = splitNote(new TextDecoder().decode(bytes));
+          return (
+            <div className="paper" data-theme="white">
+              {yaml && <pre className="value">{yaml}</pre>}
+              <NoteText text={body} from={file.path ?? undefined} company={company} images={false} />
+            </div>
+          );
+        }}
+      </Bytes>
+    );
   if (mime.startsWith("text/") || TEXT.test(mime))
     return (
       <Bytes url={url} mime={mime}>
@@ -250,12 +270,12 @@ export function FileView({
   file,
   page,
   mark,
-  base = "/api",
+  company,
 }: {
+  /** The company whose record the file is in, when it isn't the person's own. */
+  readonly company?: CompanyRecord | undefined;
   readonly page?: number | undefined;
   readonly file: FileItem;
-  /** The API of the record the file is in: the person's own, unless it is a company's. */
-  readonly base?: string;
   /** A value to highlight on the page, where the page prints it once. */
   readonly mark?: string | undefined;
 }) {
@@ -266,7 +286,7 @@ export function FileView({
   const key = `${file.sha256}:${file.class}`;
   const answered = useLoad(
     status === "live" && picked === undefined ? `${key}:${String(unlocked)}` : undefined,
-    (signal) => open(file.sha256, signal, base),
+    (signal) => open(file.sha256, signal, company ? companyPath(company.view.id, "/record") : "/api"),
     key,
   );
   const opened: Opened = picked ? { state: "open", url: picked } : (answered ?? { state: "loading" });
@@ -294,7 +314,7 @@ export function FileView({
         </div>
       )}
       {opened.state === "open" && (
-        <Viewer page={page} mark={mark} key={opened.url} file={file} url={opened.url} />
+        <Viewer company={company} page={page} mark={mark} key={opened.url} file={file} url={opened.url} />
       )}
     </div>
   );
