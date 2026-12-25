@@ -9,6 +9,7 @@ const WORKER = join(import.meta.dirname, "../apps/worker/src");
 const OPENERS = [
   "#withPhoto", // an agent, once the photo is theirs to see, checked again after the read
   "packet", // the files a person picked for an application
+  "backup", // the person's own backup, once their passkey signs for that one download
   "openFile", // the site, with a token made after any passkey check
   "openLaptopFile", // a laptop, checked again after the read
   "jobInput", // the background jobs that read a file's text
