@@ -458,7 +458,8 @@ export function Overview() {
       <p className="empty">No record yet.</p>
     );
   const { items, counts } = overviewOf(client, manifest, now, proposals);
-  if (items.length === 0 && status !== "live") return <PageLoading label="Loading your record" />;
+  // Not `items`: a record whose only note is being deleted has none, and is no less here.
+  if (client.state.remote.size === 0 && status !== "live") return <PageLoading label="Loading your record" />;
   const off = trouble(counts);
   const asks = Map.groupBy(questionsOf(client, manifest, now), (q) => q.about ?? q.noteId);
   const fileFor = (noteId: string) => fileOfNote(client, files, noteId);
