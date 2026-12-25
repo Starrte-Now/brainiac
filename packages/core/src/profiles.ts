@@ -2,7 +2,7 @@ import { isFields } from "./note.ts";
 import type { Fields } from "./note.ts";
 import type { Check, ReviewNote } from "./review.ts";
 
-export const SITES = { linkedin: "LinkedIn", x: "X", scholar: "Google Scholar" } as const;
+export const SITES = { linkedin: "LinkedIn", x: "X", scholar: "Google Scholar", github: "GitHub" } as const;
 export type Site = keyof typeof SITES;
 
 export const PROFILE_FIELDS = ["name", "headline", "about", "location"] as const;
@@ -11,6 +11,7 @@ export type ProfileField = (typeof PROFILE_FIELDS)[number];
 const SITE_FIELDS: Readonly<Record<Exclude<Site, "scholar">, ReadonlyArray<ProfileField>>> = {
   linkedin: PROFILE_FIELDS,
   x: ["name", "about"],
+  github: ["name", "about", "location"],
 };
 
 export const ownershipCode = (noteId: string) => `kipi-${noteId.slice(-8).toLowerCase()}`;
@@ -76,9 +77,19 @@ export function driftChecks(notes: ReadonlyArray<ReviewNote>): Array<Check> {
     const { data } = note;
     const site = data["site"];
     const synced = data["synced"];
-    if (data["type"] !== "Profile" || !isSite(site) || !isFields(synced) || synced["url"] !== data["url"])
-      continue;
+    if (data["type"] !== "Profile" || !isSite(site)) continue;
     const label = SITES[site];
+    if (!isFields(synced) || synced["url"] !== data["url"]) {
+      // The connected account reads this one, never a check the person asks for.
+      if (site === "github")
+        checks.push({
+          noteId: note.id,
+          detector: "unchecked",
+          evidence: "Not read yet: connect this GitHub account on your account page",
+          related: [],
+        });
+      continue;
+    }
     const unchecked = nonEmpty(synced["unchecked"]);
     if (unchecked !== undefined) {
       checks.push({

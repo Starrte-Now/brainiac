@@ -680,6 +680,25 @@ describe("drift", () => {
     expect(drift([...fixture, xRead]).map((c) => c.field)).toEqual(["about"]);
   });
 
+  it("GitHub is compared on what its profile shows, and says how to connect it while nobody reads it", () => {
+    const github = note("profiles/github.md", {
+      type: "Profile",
+      site: "github",
+      url: "https://github.com/nadia-karim",
+      name: "Nadia Karim",
+      headline: "MSc applicant",
+      about: "NLP for Swahili.",
+    });
+    expect(drift([...fixture, github]).map((c) => [c.detector, c.evidence])).toEqual([
+      ["unchecked", "Not read yet: connect this GitHub account on your account page"],
+    ]);
+    const says = { name: "Nadia Karim", about: "BSc student." };
+    const synced = { url: "https://github.com/nadia-karim", owned: true, followers: 39, says };
+    expect(
+      drift([...fixture, edited(github, { synced })]).map((c) => [c.field, c.evidence, c.paste]),
+    ).toEqual([["about", 'GitHub says "BSc student."', "NLP for Swahili."]]);
+  });
+
   it.each([undefined, "", "  "])(
     "compares nothing until the profile shows its code, with unchecked=%j",
     (unchecked) => {

@@ -46,6 +46,7 @@ import {
   profileWork,
   requestChecks,
   repoDeleted,
+  syncAccount,
   syncRepos,
   listDeleted,
   listFiles,
@@ -162,6 +163,7 @@ import type {
   Scope,
   BlockedApp,
   Work,
+  GithubAccount,
   Repo,
   Synced,
   VaultKeys,
@@ -867,6 +869,13 @@ export class Base extends DurableObject<Env> {
   githubRepos(repos: ReadonlyArray<Repo>): Synced {
     const before = currentSeq(this.sql);
     const result = syncRepos(this.sql, repos, Date.now());
+    this.changed(before);
+    return result;
+  }
+
+  githubAccount(account: GithubAccount): Synced {
+    const before = currentSeq(this.sql);
+    const result = syncAccount(this.sql, account, Date.now());
     this.changed(before);
     return result;
   }

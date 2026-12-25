@@ -93,7 +93,16 @@ export { handoff, type Handoff } from "./handoff.ts";
 export { notePrivacy, type NotePrivacy, type PrivacyNoteRef } from "./privacy.ts";
 export { writeDiary, type Written } from "./day-notes.ts";
 export { logText, logWork, repoKey, type DiaryWork, type Logged, type WorkMonth } from "./diary.ts";
-export { GITHUB_ACTOR, repoDeleted, syncRepos, type Repo, type Synced } from "./github.ts";
+export {
+  GITHUB_ACTOR,
+  repoDeleted,
+  syncAccount,
+  syncRepos,
+  type GithubAccount,
+  type MergedInto,
+  type Repo,
+  type Synced,
+} from "./github.ts";
 export { BACKGROUND_HEADER, TIMING_HEADER } from "./headers.ts";
 export { DAY_MS, manifestOf, type Proposed } from "./hold.ts";
 export { indexHealth, retryIndex, type FailedIndex, type IndexHealth } from "./index-health.ts";

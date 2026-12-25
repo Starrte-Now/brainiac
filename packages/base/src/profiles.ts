@@ -1,5 +1,5 @@
 import { isFields, isSite, ownershipCode, paperTitle, str, titleHash } from "@kipi/core";
-import type { Fields, PatchOp, ProfileField, ScholarSays, Site, YamlValue } from "@kipi/core";
+import type { Fields, PatchOp, ProfileField, ScholarSays, YamlValue } from "@kipi/core";
 
 import { DAY_MS } from "./hold.ts";
 import { enqueue, finishJob } from "./jobs.ts";
@@ -15,7 +15,7 @@ export const CHECK_CACHE_MS = DAY_MS;
 export const SCHOLAR_PAPERS = 20;
 
 export type ProfileWork =
-  | { readonly site: Exclude<Site, "scholar">; readonly url: string; readonly code: string }
+  | { readonly site: "linkedin" | "x"; readonly url: string; readonly code: string }
   | {
       readonly site: "scholar";
       readonly url: string;
@@ -96,7 +96,8 @@ export function requestChecks(sql: Sql, now: number): { readonly checking: numbe
 export function profileWork(sql: Sql, note: NoteRow): ProfileWork | undefined {
   const data = fieldsOf(note);
   const { site, url } = data;
-  if (!isSite(site) || typeof url !== "string") return undefined;
+  // The GitHub connector reads that one, from the account the person connected.
+  if (!isSite(site) || site === "github" || typeof url !== "string") return undefined;
   return site === "scholar"
     ? { site, url, papers: scholarPapers(sql) }
     : { site, url, code: ownershipCode(note.id) };

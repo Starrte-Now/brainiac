@@ -13,9 +13,10 @@ import {
   migrate,
   mutate,
   repoDeleted,
+  syncAccount,
   syncRepos,
 } from "../src/index.ts";
-import type { Repo, Sql } from "../src/index.ts";
+import type { GithubAccount, MergedInto, Repo, Sql } from "../src/index.ts";
 import { fromJson } from "../src/sql.ts";
 import type { Json } from "../src/sql.ts";
 import type { Case, Fixture } from "./cases.ts";
@@ -42,6 +43,32 @@ const THESIS: Repo = {
   stars: 0,
   language: null,
   pushed: "2026-10-02",
+};
+
+const TIMETABLES: MergedInto = {
+  id: "R_kgDOTimetables",
+  name: "transit-tools/timetables",
+  url: "https://github.com/transit-tools/timetables",
+  total: 2,
+  pulls: [
+    {
+      title: "Read stops from a zip",
+      url: "https://github.com/transit-tools/timetables/pull/31",
+      merged: "2026-10-04",
+    },
+    {
+      title: "Fix midnight trips",
+      url: "https://github.com/transit-tools/timetables/pull/12",
+      merged: "2026-08-19",
+    },
+  ],
+};
+const ACCOUNT: GithubAccount = {
+  id: "U_kgDONadia",
+  url: "https://github.com/nadia-karim",
+  followers: 39,
+  says: { name: "Nadia Karim", about: "Bus maps and small models" },
+  merged: [TIMETABLES],
 };
 
 function withManifest(sql: Sql, fixtures: ReadonlyArray<Fixture>) {
@@ -233,6 +260,86 @@ export const githubCases: Record<string, Case> = {
     );
     equal(result.status, "proposed");
     ok("autoApplyAt" in result && result.autoApplyAt === T0 + 1 + 3 * 24 * 60 * 60_000);
+  },
+
+  "her profile and what she got merged elsewhere are proposed once, then keep themselves": (
+    sql,
+    fixtures,
+  ) => {
+    withManifest(sql, fixtures);
+    same(syncAccount(sql, ACCOUNT, T0), { proposed: 2, refreshed: 0 });
+    same(syncAccount(sql, { ...ACCOUNT, followers: 40 }, T0 + 1), { proposed: 0, refreshed: 0 });
+    same(
+      openProposals(sql).map((p) => fromJson(p.patch)[0]?.path),
+      ["facts/projects/timetables-contributions.md", "profiles/github.md"],
+    );
+    const [work] = acceptAll(sql, T0 + 2);
+    const [profile] = listNotes(sql, { type: "Profile" });
+    ok(work && profile);
+    // Accepted after her followers changed: it catches up.
+    same(synced(sql, profile.id), {
+      account_id: ACCOUNT.id,
+      url: ACCOUNT.url,
+      owned: true,
+      followers: 40,
+      says: ACCOUNT.says,
+    });
+    equal(work.title, "Contributions to transit-tools/timetables");
+    same(synced(sql, work.id), {
+      merged_into: TIMETABLES.id,
+      repo: TIMETABLES.name,
+      url: TIMETABLES.url,
+      total: 2,
+      merged: TIMETABLES.pulls,
+    });
+
+    const seq = currentSeq(sql);
+    same(syncAccount(sql, { ...ACCOUNT, followers: 40 }, T0 + 3), { proposed: 0, refreshed: 0 });
+    equal(currentSeq(sql), seq);
+    const third = { title: "Docs", url: `${TIMETABLES.url}/pull/40`, merged: "2026-11-14" };
+    const more = { ...TIMETABLES, total: 3, pulls: [third, ...TIMETABLES.pulls] };
+    same(syncAccount(sql, { ...ACCOUNT, merged: [more] }, T0 + 4), { proposed: 0, refreshed: 2 });
+    same([synced(sql, work.id).total, synced(sql, profile.id).followers], [3, 39]);
+  },
+
+  "work she already wrote down gains its pull requests, and one of her own repos isn't said twice": (
+    sql,
+    fixtures,
+  ) => {
+    withManifest(sql, fixtures);
+    syncRepos(sql, [SEATS], T0);
+    const id = "01M6A6FT00TTWJ9B75727G2EWN";
+    const raw = `---\nid: ${id}\ntype: Project\ntitle: Timetables work\n---\nMerged: https://github.com/Transit-Tools/timetables/pull/12\n`;
+    const path = "facts/projects/timetables.md";
+    equal(mutate(sql, { op: "create", path, raw, class: "normal" }, person()).status, "applied");
+    const own = { ...TIMETABLES, id: SEATS.id, name: SEATS.name, url: SEATS.url };
+    same(syncAccount(sql, { ...ACCOUNT, merged: [own, TIMETABLES] }, T0 + 1), { proposed: 2, refreshed: 0 });
+    equal(getNote(sql, id)?.raw, raw);
+    acceptAll(sql, T0 + 2);
+    equal(listNotes(sql, { type: "Project" }).length, 2);
+    equal(synced(sql, id).total, 2);
+    ok(getNote(sql, id)?.raw.endsWith("pull/12\n"));
+  },
+
+  "a GitHub profile she wrote is read into as it is, and one she rejects never comes back": (
+    sql,
+    fixtures,
+  ) => {
+    withManifest(sql, fixtures);
+    const id = "01M6A6FT00TTWJ9B75727G2EWN";
+    const url = "https://github.com/Nadia-Karim/";
+    const raw = `---\nid: ${id}\ntype: Profile\ntitle: GitHub\nsite: github\nurl: ${url}\nabout: Bus maps\n---\n`;
+    equal(
+      mutate(sql, { op: "create", path: "profiles/gh.md", raw, class: "normal" }, person()).status,
+      "applied",
+    );
+    same(syncAccount(sql, ACCOUNT, T0 + 1), { proposed: 1, refreshed: 1 });
+    same([synced(sql, id).url, synced(sql, id).followers], [url, 39]);
+    const [work] = openProposals(sql);
+    ok(work);
+    equal(decide(sql, work.id, "reject", person()).status, "rejected");
+    same(syncAccount(sql, ACCOUNT, T0 + 2), { proposed: 0, refreshed: 0 });
+    same(openProposals(sql), []);
   },
 
   "two repos with the same name are proposed at different paths": (sql, fixtures) => {
