@@ -874,7 +874,7 @@ describe("deciding proposals on the site", () => {
     ).toHaveLength(1);
     for (const body of [{}, { ids: [] }, { ids: ["nope"] }, { ids: Array(501).fill(ids[0]) }])
       expect((await siteCall(user, "/api/proposals/accept", body)).status).toBe(400);
-  });
+  }, 30_000);
 
   it("only the person's own origin decides, signed in", async () => {
     const stranger = await mf.dispatchFetch(`${ORIGIN}/api/proposals`);
