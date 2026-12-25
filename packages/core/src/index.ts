@@ -109,11 +109,12 @@ export {
   ownershipCode,
   paperTitle,
   PROFILE_FIELDS,
+  showsText,
   SITES,
   titleHash,
   titleKey,
   type ProfileField,
-  type ScholarSays,
+  type PaperSays,
   type Site,
 } from "./profiles.ts";
 export {
