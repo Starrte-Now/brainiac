@@ -134,21 +134,19 @@ describe("kipi import, on vaults people really have", () => {
     return { source, first, again, sql };
   };
 
-  it("takes an hq-shaped vault's own types as they are, and says which of its notes don't fit a type Kipi has", async () => {
-    const { source, first, again } = await importing("hq-shaped");
-    expect(first.lines).toEqual([
-      "Proposed 26 notes: each waits for you to accept or reject it.",
-      "Not imported: 4 notes.",
-      "  facts/profile.md: site is required. Example: site: linkedin url is required. Example: url: https://www.linkedin.com/in/nadia-karim",
-      "  facts/roles/acme-intern-2025.md: org is required. Example: org: Acme Robotics",
-      "  facts/roles/fleetwise-engineer-2027.md: org is required. Example: org: Acme Robotics",
-      "  facts/roles/northvale-ta-2024.md: org is required. Example: org: Acme Robotics",
-    ]);
+  it("takes an hq-shaped vault whole: its own types as they are, and its jobs and profile in Kipi's terms", async () => {
+    const { source, first, again, sql } = await importing("hq-shaped");
+    expect(first.lines).toEqual(["Proposed 30 notes: each waits for you to accept or reject it."]);
+    const types = sql.all<{ path: string; type: string }>(
+      `SELECT patch ->> '$[0].path' AS path, patch ->> '$[0].patch.fields.type.after' AS type FROM proposals
+       WHERE path LIKE 'facts/roles/%' OR path = 'facts/profile.md' ORDER BY path`,
+    );
+    expect(types.map(({ type }) => type)).toEqual(["Me", "Role", "Role", "Role"]);
     expect(left(source)).toEqual([
       "1 other file: not notes, so left on disk: upload files on the site",
       "dashboard.md: it has no type",
     ]);
-    expect(again.lines[0]).toBe("Already in your record: 26 items.");
+    expect(again.lines[0]).toBe("Already in your record: 30 items.");
   });
 
   it("keeps ID and money notes on the laptop, each for its own reason, and takes a role with only a year", async () => {
