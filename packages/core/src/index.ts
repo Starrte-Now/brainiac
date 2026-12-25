@@ -171,6 +171,7 @@ export {
   show,
   verifiedFields,
   verifiedPaths,
+  outsideRecord,
   sourceReference,
   verifyOps,
   type Check,

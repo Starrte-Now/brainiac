@@ -200,3 +200,55 @@ claim: Built the map view
   await userEvent.selectOptions(source, "");
   expect(client.working(id)).not.toContain("source:");
 });
+
+const BUSKOI = {
+  id: "01M6AF00000000000000000201",
+  path: "facts/projects/buskoi.md",
+  raw: `---
+id: 01M6AF00000000000000000201
+type: Project
+title: BusKoi
+repo: https://github.com/nadiakarim/buskoi
+links: {live: "https://buskoi.example.org"}
+sources: [{resource: "https://github.com/nadiakarim/buskoi"}, {resource: "chat:nadia 2026-11-02"}]
+---
+`,
+};
+
+it("follows an address in a field, says where it goes, and changes it from its pencil", async () => {
+  const { client } = tab(BUSKOI, IELTS_2025);
+  const ui = () => (
+    <FieldForm
+      fields={fieldsOf(parseNote(client.working(BUSKOI.id) ?? "").data, null)}
+      client={client}
+      noteId={BUSKOI.id}
+      manifest={null}
+      schema
+      disabled={false}
+    />
+  );
+  await using screen = await render(ui());
+  const repo = screen.getByRole("link", { name: "nadiakarim/buskoi" }).first();
+  await expect.element(repo).toHaveAttribute("href", "https://github.com/nadiakarim/buskoi");
+  await expect.element(repo).toHaveAttribute("rel", "noopener noreferrer");
+  await expect.element(screen.getByRole("link", { name: /^buskoi\.example\.org/ })).toBeVisible();
+  await expect.element(screen.getByText("Chat: nadia 2026-11-02")).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "buskoi" })).not.toBeInTheDocument();
+
+  await userEvent.hover(repo);
+  await vi.waitFor(() =>
+    expect(document.querySelector(".link-peek")?.textContent).toContain("Code on GitHub"),
+  );
+
+  await screen.getByRole("button", { name: "Edit Repo" }).click();
+  const box = screen.getByRole("textbox", { name: "Repo" });
+  await expect.element(box).toHaveFocus();
+  await box.fill("https://github.com/nadiakarim/buskoi-app");
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() =>
+    expect(client.working(BUSKOI.id)).toContain("repo: https://github.com/nadiakarim/buskoi-app"),
+  );
+  box.element().blur();
+  await screen.rerender(ui());
+  await expect.element(screen.getByRole("link", { name: "nadiakarim/buskoi-app" })).toBeVisible();
+});

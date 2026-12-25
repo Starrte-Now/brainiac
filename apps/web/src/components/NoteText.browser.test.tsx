@@ -150,6 +150,8 @@ it("shows what a link in a sentence goes to while it's pointed at or focused", a
   await userEvent.hover(screen.getByRole("link", { name: "November" }));
   await vi.waitFor(() => expect(peek()?.textContent).toContain("8.0"));
   await userEvent.hover(screen.getByRole("link", { name: "a site" }));
+  await vi.waitFor(() => expect(peek()?.textContent).toBe("Web pageexample.orgexample.org"));
+  await userEvent.unhover(screen.getByRole("link", { name: "a site" }));
   await vi.waitFor(() => expect(peek()).toBeNull());
   await userEvent.keyboard("{Tab}");
   await vi.waitFor(() => expect(peek()?.textContent).toContain("8.0"));

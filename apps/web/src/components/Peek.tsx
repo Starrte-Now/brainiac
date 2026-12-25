@@ -3,8 +3,9 @@ import type { Item, Manifest, QuestionNote } from "@kipi/core";
 import type { SyncClient } from "@kipi/sync";
 import { CheckCircle, Circle } from "@phosphor-icons/react";
 
-import { fieldsOf, inputOf, typeLabel, typeSpec, wordsOf } from "../fields.ts";
+import { fieldsOf, inputOf, typeLabel, typeSpec } from "../fields.ts";
 import { glance, isYear, SCORES, scoreOf } from "../glance.ts";
+import { factWords } from "../linked.ts";
 import { fieldLabel, nameOf, plainLine } from "../names.ts";
 import { fileOfNote } from "../record.ts";
 import type { FileItem } from "../record.ts";
@@ -68,7 +69,7 @@ export function Peek({
             {facts.map((field) => (
               <div key={field.name}>
                 <dt>{fieldLabel(field.name)}</dt>
-                <dd>{wordsOf(field.name, field.value, spec?.fields[field.name])}</dd>
+                <dd>{factWords(field.name, field.value, spec?.fields[field.name])}</dd>
               </div>
             ))}
           </dl>
