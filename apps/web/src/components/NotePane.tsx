@@ -59,10 +59,19 @@ function NoteLoading() {
   );
 }
 
-export function NotePane({ noteId }: { readonly noteId: string }) {
+export function NotePane({
+  noteId,
+  onDeleted,
+}: {
+  readonly noteId: string;
+  /** Given where the note is open beside its list, so it needs no way back there: what puts it away once it's deleted. */
+  readonly onDeleted?: () => void;
+}) {
   const { client, manifest, status, files, proposals } = useRecord();
   const [on, setOn] = useState<{ noteId: string; field: string; value: string }>();
-  const returning = useLocation({ select: (location) => location.pathname === "/" });
+  const [deleted, setDeleted] = useState(false);
+  const left = useLocation({ select: (location) => location.pathname === "/" });
+  const returning = onDeleted ? deleted : left;
   const raw = client?.working(noteId);
   const remote = client?.state.remote.get(noteId);
   if (
@@ -106,7 +115,7 @@ export function NotePane({ noteId }: { readonly noteId: string }) {
     <article className="note" data-proof={(file ?? proof) !== undefined || undefined}>
       <SearchGap key={`${noteId}:${remote.rev}`} noteId={noteId} online={status === "live"} />
       <header className="pane-head" ref={stickyHead}>
-        {typeof data["type"] === "string" && (
+        {!onDeleted && typeof data["type"] === "string" && (
           <div>
             {/* A diary day is listed in the diary, not among the data. */}
             {data["type"] === "Diary" ? (
@@ -208,6 +217,12 @@ export function NotePane({ noteId }: { readonly noteId: string }) {
                 title={title}
                 details={file && { linkedFile: fileLabel(file) }}
                 online={status === "live"}
+                {...(onDeleted && {
+                  onDeleted: () => {
+                    setDeleted(true);
+                    onDeleted();
+                  },
+                })}
               />
             </section>
           </details>

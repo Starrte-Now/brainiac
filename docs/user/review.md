@@ -15,6 +15,8 @@ Approvals, proposals and questions come first, because someone is waiting on the
 
 Your years come first: a bar for each degree or role, a point for each test, paper or award, and a flag for each deadline ahead. Press one to open it. A role with no end date shows only as its first day, unless its note says it's current. The years appear once two items have dates.
 
+Press an item, in the years or in the list, and it opens beside the list, where you can read and change it. Press another to see that one, or use `j` and `k` to go through them. `Esc` or Back closes it, and **Open full page** gives it the whole window. On a phone it opens as its own page.
+
 On a wide screen, the page that proves an item shows beside the list as you point at it. An item with no page shows what its note says.
 
 **Data** opens with a few items of each kind, anything that looks wrong first. Press a kind at the top, or **Show all**, to see every item of it.

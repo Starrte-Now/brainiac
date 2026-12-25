@@ -17,6 +17,7 @@ import {
   tickRequirement,
   typeSpec,
   withBody,
+  wordsOf,
 } from "./fields.ts";
 import type { Field, SaveOnline } from "./fields.ts";
 
@@ -56,6 +57,10 @@ const field = (raw: string, name: string, schema: Manifest | null = manifest) =>
 };
 
 describe("field form", () => {
+  it("says yes or no for a box that is ticked or not", () => {
+    expect([wordsOf("current", true), wordsOf("current", false)]).toEqual(["Yes", "No"]);
+  });
+
   it("shows the type's schema fields, then the note's other keys", () => {
     const names = fieldsOf(parseNote(IELTS).data, manifest).map((f) => f.name);
     expect(names.slice(0, 4)).toEqual(["title", "test", "overall", "sections"]);

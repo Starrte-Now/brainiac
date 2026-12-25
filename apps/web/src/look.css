@@ -4703,3 +4703,126 @@ button.reader-copy {
     gap: 6px;
   }
 }
+
+/* A note beside the list, over the room the page behind a row has. The list never moves for it, and stays in use. */
+.beside {
+  position: fixed;
+  top: var(--bar);
+  right: 10px;
+  bottom: 10px;
+  z-index: 9;
+  display: flex;
+  flex-direction: column;
+  width: min(480px, 100vw - 24px);
+  overflow: hidden;
+  border-radius: 20px;
+  outline: 0;
+  background: var(--bg-raised);
+  box-shadow:
+    0 0 0 1px var(--border),
+    0 24px 60px -24px var(--shadow);
+}
+/* As wide as the column beside the list, and on to the edge of the window. */
+@media (min-width: 1180px) {
+  .beside {
+    width: min(800px, max(0px, 50vw - 680px) + 404px + clamp(48px, 6vw, 110px));
+  }
+}
+/* What stands out from the page by being raised has to stand out from this too. */
+.beside > * {
+  --bg-raised: var(--bg-input);
+}
+.beside-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 8px 0 14px;
+}
+.beside-bar button {
+  width: 44px;
+  padding: 0;
+}
+.beside-full {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 99px;
+  color: var(--fg-muted);
+  font-weight: 500;
+  text-decoration: none;
+}
+.beside-full:hover {
+  background: var(--bg-raised);
+  color: var(--fg);
+}
+.beside-note {
+  outline: 0;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  animation: beside-note 0.2s var(--ease);
+}
+@keyframes beside-note {
+  from {
+    opacity: 0;
+  }
+}
+.beside .note > .pane-head {
+  padding: 6px 28px 0;
+}
+.beside .pane-head h1 {
+  font-size: 34px;
+  line-height: 1.06;
+}
+.beside .note > .note-grid,
+.beside .note[data-proof] > .note-grid {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+  padding: 18px 28px 32px;
+}
+.beside .sort h2 {
+  font-size: 26px;
+}
+.beside .editor .cm-editor {
+  min-height: 30vh;
+}
+.beside .note-grid > :is(.proof, .file-view) {
+  position: relative;
+  top: 0;
+}
+/* Someone has to see a file to say what it is, so with one column it comes before the questions about it. */
+.beside .note-grid > .file-view {
+  order: -1;
+  max-height: 44dvh;
+  overflow: auto;
+}
+.beside .note-grid > .file-view[data-reader] {
+  overflow: visible;
+}
+.beside .note-grid > .file-view .picture img {
+  max-height: 44dvh;
+}
+/* The line whose note is open. */
+.item:has([data-line][aria-current]) {
+  background: var(--bg-raised);
+}
+.moment[aria-current] > span {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+/* No room beside anything on a phone. */
+@media (max-width: 760px) {
+  .beside {
+    inset: 0;
+    z-index: 40;
+    width: auto;
+    border-radius: 0;
+  }
+  .beside .note > :is(.pane-head, .note-grid) {
+    padding-inline: 20px;
+  }
+}

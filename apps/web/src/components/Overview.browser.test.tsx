@@ -1,4 +1,5 @@
 import { beforeEach, expect, it, vi } from "vite-plus/test";
+import { page } from "vite-plus/test/browser";
 
 import { render } from "../../test/render.tsx";
 import { tab } from "../../test/tab.ts";
@@ -158,4 +159,63 @@ it("names only the title that travels, whichever way it goes", async () => {
   await screen.rerender(<Overview />);
   await expect.element(screen.getByRole("link", { name: "Grade 7 piano" })).toBeVisible();
   expect(named(screen.container)).toEqual([`n${eight.id}`]);
+});
+
+const beside = async () => {
+  withNotes(...Array.from({ length: 3 }, (_, n) => piano(id(n), `facts/piano-${n}.md`, `Piece ${n}`)), {
+    id: "01M6AR0000000000000000000R",
+    path: "facts/role.md",
+    raw: "---\nid: 01M6AR0000000000000000000R\ntype: Role\ntitle: Pianist\n---\n",
+  });
+  await page.viewport(1280, 800);
+  const screen = await render(<Overview />);
+  const title = (name: string) =>
+    screen.getByRole("complementary", { name }).getByRole("heading", { level: 1, name });
+  const line = (name: string) => screen.getByRole("link", { name, exact: true });
+  const panels = () => screen.container.querySelectorAll("[data-beside]").length;
+  return { screen, title, line, panels };
+};
+
+it("opens a note beside the list, where another line changes it and closing leads to the list", async () => {
+  const { screen, title, line, panels } = await beside();
+  await using _ = screen;
+  await line("Piece 0").click();
+  await expect.element(title("Piece 0")).toBeVisible();
+  await expect.element(line("Piece 0")).toHaveAttribute("aria-current", "page");
+  // The address is the note's own, for a copied link and a new tab.
+  expect(screen.router.state.location.maskedLocation?.pathname).toBe(`/n/${id(0)}`);
+  await line("Pianist").click();
+  await expect.element(title("Pianist")).toBeVisible();
+  await expect.element(line("Piece 0")).not.toHaveAttribute("aria-current");
+  // It goes back in history, which would lead to the first note had the second been a step of its own.
+  await screen.getByRole("button", { name: "Close" }).click();
+  await expect.poll(panels).toBe(0);
+  await expect.element(line("Pianist")).toBeVisible();
+  expect(screen.router.state.location.href).toBe("/");
+});
+
+it("stays in the kind it was opened from, and gives the line back the focus as it closes", async () => {
+  const { screen, title, line, panels } = await beside();
+  await using _ = screen;
+  await screen.getByRole("link", { name: "Facts 3" }).click();
+  await expect.element(line("Pianist")).not.toBeInTheDocument();
+  await line("Piece 1").click();
+  await expect.element(title("Piece 1")).toBeVisible();
+  // The router would read this back as "act" (Beside.tsx).
+  expect(screen.router.state.location.hash).toBe("Fact");
+  await expect.element(line("Pianist")).not.toBeInTheDocument();
+  await expect.element(screen.getByRole("link", { name: "Facts 3" })).toHaveAttribute("aria-current", "page");
+  await screen.getByRole("button", { name: "Close" }).click();
+  await expect.poll(panels).toBe(0);
+  expect(screen.router.state.location.href).toBe("/#Fact");
+  await expect.element(line("Piece 1")).toHaveFocus();
+});
+
+it("opens a note as its own page on a phone", async () => {
+  const { screen, line, panels } = await beside();
+  await using _ = screen;
+  await page.viewport(390, 800);
+  await line("Piece 0").click();
+  await expect.poll(() => screen.router.state.location.pathname).toBe(`/n/${id(0)}`);
+  expect(panels()).toBe(0);
 });

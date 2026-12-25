@@ -125,6 +125,10 @@ export function Shell({
   });
   const phone = useMedia(PHONE);
   const pathname = useLocation({ select: (location) => location.pathname });
+  // A note opened beside the list is a note seen.
+  const address = useLocation({
+    select: (location) => location.maskedLocation?.pathname ?? location.pathname,
+  });
   const theme = useTheme();
   const here = placeOf(pathname);
   useEffect(() => void start(), []);
@@ -139,8 +143,8 @@ export function Shell({
   useEffect(() => {
     if (status === "loading" || status === "signed-out") return;
     forgetSentBack();
-    viewed(pathname);
-  }, [pathname, status]);
+    viewed(address);
+  }, [address, status]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key.toLowerCase() !== "k" || !(event.metaKey || event.ctrlKey) || tourOpen()) return;

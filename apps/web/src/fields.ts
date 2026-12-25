@@ -124,6 +124,7 @@ export function wordsOf(name: string, value: YamlValue | undefined, spec?: Field
       .map(([key, v]) => `${fieldLabel(key)} ${wordsOf(key, v)}`)
       .join(", ");
   if (isYamlList(value)) return value.map((v) => wordsOf(name, v, spec)).join(", ");
+  if (typeof value === "boolean") return value ? "Yes" : "No";
   if (typeof value !== "string") return shownOf(value);
   if (name === "file") return value.split("/").at(-1) ?? value;
   return spec?.values || name === "kind" ? choiceLabel(value) : plainly(value);
