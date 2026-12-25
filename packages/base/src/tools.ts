@@ -78,6 +78,7 @@ import {
   houseRules,
   listDeleted,
   listNotes,
+  toldOf,
 } from "./notes.ts";
 import type { NoteRow } from "./notes.ts";
 import { selfTest } from "./organize.ts";
@@ -3513,7 +3514,7 @@ function verifyDraft(
   const forbidden = broken(
     houseRules(sql).flatMap((note) => rulesIn(fieldsOf(note))),
     text,
-  ).map(ruleText);
+  ).map((rule) => ruleText(toldOf(sql, rule, principal(ctx))));
   const fine = checked.every((c) => c.status === "match") && loose.length === 0 && forbidden.length === 0;
   const again = [
     checked.some((c) => !("replaced" in c)) &&

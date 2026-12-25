@@ -57,6 +57,7 @@ import {
   otherSidecars,
   putNote,
   TOMBSTONE_MS,
+  toldOf,
   usedPaths,
 } from "./notes.ts";
 import type { NoteClass, NoteRow } from "./notes.ts";
@@ -248,13 +249,10 @@ function newBreaches(sql: Sql, { before, after }: Effect): Array<Breach> {
   );
 }
 
-/** What an agent is told. Why the rule is there may be private, so only one that can read the rules hears it. */
 function refusalOf(sql: Sql, { rule, field }: Breach, reader: Principal): string {
-  const seen = houseRules(sql).some(
-    (note) => project(note, reader) && rulesOf(note).some(({ say }) => say === rule.say),
-  );
-  const why = seen && rule.because !== undefined ? ` (${rule.because})` : "";
-  return `${field === "body" ? "The text" : field} says ${ruleText(rule)}, which the person's rules never allow${why}. Nothing was written. Say it another way or leave it out.`;
+  const told = toldOf(sql, rule, reader);
+  const why = told.because === undefined ? "" : ` (${told.because})`;
+  return `${field === "body" ? "The text" : field} says ${ruleText(told)}, which the person's rules never allow${why}. Nothing was written. Say it another way or leave it out.`;
 }
 
 /** Whether a change takes away or weakens a rule, which is the person's alone to do. */
@@ -354,8 +352,9 @@ function judged<T extends { readonly status: string }>(
             });
         }
         // The person may write what they like about themselves, and review tells them. No agent may write it for them. A
-        // connector only passes on what GitHub or ORCID calls something.
-        if (connection && connection.kind !== "connector" && !released) {
+        // connector only passes on what GitHub or ORCID calls something. A held change applying by itself is still the
+        // agent's: one that breaks a rule made since stays for the person.
+        if (connection && connection.kind !== "connector") {
           const breach = effects.flatMap((effect) => newBreaches(sql, effect))[0];
           if (breach) throw new Held(invalid(breach.field, refusalOf(sql, breach, reader)));
         }

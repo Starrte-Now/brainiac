@@ -51,7 +51,7 @@ const WORD = /[\p{L}\p{N}]/u;
 
 /** The words themselves, in any case and however they are spaced, and never part of a longer word. */
 function matcher(words: string): RegExp {
-  const said = words.trim();
+  const said = seen(words).trim();
   const escaped = said
     .split(/\s+/)
     .map((word) => word.replaceAll(/[\\^$.*+?()[\]{}|/]/g, String.raw`\$&`))
@@ -61,20 +61,34 @@ function matcher(words: string): RegExp {
   return new RegExp(`${starts}${escaped}${ends}`, "iu");
 }
 
+/** Letters as a reader sees them: full-width and styled ones are the plain ones, and invisible ones aren't there. */
+const seen = (text: string) => text.normalize("NFKC").replaceAll(/\p{Default_Ignorable_Code_Point}/gu, "");
+
+/** Markdown as it reads once shown: a link's words, and no marks around or inside a word. */
+const shownAs = (text: string) =>
+  text
+    .replaceAll(/<!--.*?-->|<\/?[a-z][^<>]*>/gis, "")
+    .replaceAll(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replaceAll(/\\(?=[^\p{L}\p{N}\s])|[*_~`]/gu, "");
+
 /** The rules this text breaks. Each paragraph answers for itself, so an `unless` at the top excuses nothing below. */
 export function broken(rules: ReadonlyArray<Rule>, text: string): Array<Rule> {
   if (rules.length === 0) return [];
-  const paragraphs = text.split(/\n\s*\n/);
+  const paragraphs = seen(text)
+    .split(/\n\s*\n/)
+    .map((paragraph) => [paragraph, shownAs(paragraph)]);
   return rules.filter(({ say, unless }) => {
     const said = matcher(say);
     const excused = unless === undefined ? undefined : matcher(unless);
-    return paragraphs.some((paragraph) => said.test(paragraph) && !excused?.test(paragraph));
+    return paragraphs.some(
+      (forms) => forms.some((form) => said.test(form)) && !forms.some((form) => excused?.test(form)),
+    );
   });
 }
 
 /** Whether running text with no paragraphs left, like a web page's, breaks a rule: its `unless` has to stand near. */
 export function brokenNear({ say, unless }: Rule, text: string, near = 200): boolean {
-  const flat = text.replaceAll(/\s+/g, " ");
+  const flat = seen(text).replaceAll(/\s+/g, " ");
   const excused = unless === undefined ? undefined : matcher(unless);
   return [...flat.matchAll(new RegExp(matcher(say), "giu"))].some(
     ({ 0: said, index }) => !excused?.test(flat.slice(Math.max(0, index - near), index + said.length + near)),

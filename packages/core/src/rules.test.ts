@@ -24,6 +24,20 @@ describe("words never to write", () => {
     expect(says("Team Matrix.\n\nCertified Ethical Hacker")).toEqual([HACKER.say]);
   });
 
+  it("reads through markup, full-width letters and characters nobody sees", () => {
+    const shown = [
+      "C**E**H",
+      "[CE](https://a.example)H",
+      "`CEH`",
+      "C<b>E</b>H",
+      "C<!-- x -->EH",
+      String.raw`\CEH`,
+    ];
+    for (const text of [...shown, "\uFF23\uFF25\uFF28", "C\u200BEH", "C\u00ADEH"])
+      expect(says(text), text).toEqual(["CEH"]);
+    expect(says("**Certified** _Ethical_ Hacker, **Team** Matrix")).toEqual([]);
+  });
+
   it("takes special characters as they are written", () => {
     expect(broken([{ say: "C++ (expert)" }], "c++ (expert) for years")).toHaveLength(1);
     expect(broken([{ say: "100%" }], "Kept 100% of clients")).toHaveLength(1);

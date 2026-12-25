@@ -2,7 +2,16 @@ import { deepStrictEqual as same, equal, match, ok } from "node:assert/strict";
 
 import { detect, parseNote, splitNote, ulid } from "@kipi/core";
 
-import { callTool, decide, getNote, listNotes, migrate, mutate, syncRepos } from "../src/index.ts";
+import {
+  callTool,
+  decide,
+  getNote,
+  listNotes,
+  migrate,
+  mutate,
+  syncRepos,
+  releaseDue,
+} from "../src/index.ts";
 import type { MutationResult, Sql, ToolContext } from "../src/index.ts";
 import type { Case } from "./cases.ts";
 import { as, connection } from "./tool-cases.ts";
@@ -157,7 +166,11 @@ export const ruleCases: Record<string, Case> = {
     const hidden = mutate(sql, { op: "classify", noteId: settings, baseRev: 1, class: "sensitive" }, human);
     equal(hidden.status, "applied");
     const told = why(set(sql, fact, "title", "Certified Ethical Hacker", writer(sql)));
-    ok(told.includes('"Certified Ethical Hacker"') && !told.includes("course)"), told);
+    ok(told.includes('"Certified Ethical Hacker"') && !/course\)|Team Matrix/.test(told), told);
+    const text = "I am a Certified Ethical Hacker.";
+    const answer = callTool(sql, "ask", { mode: "verify", text, claims: [] }, writer(sql));
+    ok(answer.ok && "forbidden" in answer.value, JSON.stringify(answer));
+    same(answer.value.forbidden, ['"Certified Ethical Hacker"']);
   },
 
   "verify calls a text with forbidden words unfinished, and a draft carries the list to the agent": (sql) => {
@@ -177,6 +190,18 @@ export const ruleCases: Record<string, Case> = {
       { say: "CEH" },
       { say: "Certified Ethical Hacker", unless: "Team Matrix", because: "it is a course" },
     ]);
+  },
+
+  "a held change that breaks a rule made since doesn't apply by itself: it stays for the person": (sql) => {
+    migrate(sql);
+    const fact = create(sql, "facts/course.md", "type: Fact\ntitle: Security course\n");
+    const held = set(sql, fact, "title", "CEH", writer(sql, { holdDays: 3 }));
+    ok(held.status === "proposed" && held.autoApplyAt !== null, JSON.stringify(held));
+    create(sql, "settings/agents.md", `type: Settings\nkind: agents\nnever: ${NEVER}\n`);
+    releaseDue(sql, T0 + 4 * 24 * 60 * 60_000);
+    equal(getNote(sql, fact)?.title, "Security course");
+    same(sql.all("SELECT status, autoApplyAt FROM proposals"), [{ status: "open", autoApplyAt: null }]);
+    equal(decide(sql, held.proposalId, "accept", human).status, "applied");
   },
 
   "a connector still brings a repo whatever it is called": (sql) => {
