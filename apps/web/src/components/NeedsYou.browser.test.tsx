@@ -12,6 +12,7 @@ const change = (id: string, by: string): ProposalItem => ({
   id,
   kind: "change",
   by,
+  from: `connection:${by}`,
   autoApplyAt: null,
   items: [{ noteId: id, path: `facts/${id}.md`, baseRev: 0, class: "normal", patch: { fields: {} } }],
 });
