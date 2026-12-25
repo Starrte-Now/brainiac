@@ -46,11 +46,14 @@ export function Accounts({ phone }: { readonly phone: boolean }) {
   const [known, setKnown] = useState<Known>();
   useEffect(() => {
     let left = false;
-    void globalThis.kipiAuth?.accounts().then(
-      (accounts) => left || setKnown(accounts),
-      // Without them the corner still leads to the account page.
-      () => undefined,
-    );
+    // The script is served apart from the page, so while a new version goes out it can be one that can't list them.
+    void Promise.resolve()
+      .then(() => globalThis.kipiAuth?.accounts())
+      .then(
+        (accounts) => left || setKnown(accounts),
+        // Without them the corner still leads to the account page.
+        () => undefined,
+      );
     return () => {
       left = true;
     };

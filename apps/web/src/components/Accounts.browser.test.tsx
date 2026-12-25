@@ -70,3 +70,10 @@ it("leads to the account page where nobody can be listed", async () => {
   await using screen = await render(<Accounts phone={false} />);
   await expect.element(screen.getByRole("link", { name: "Account" })).toHaveAttribute("href", "/account");
 });
+
+it("still leads to the account page beside a sign-in script that can't list accounts", async () => {
+  signedIn([NADIA]);
+  Reflect.deleteProperty(globalThis.kipiAuth ?? {}, "accounts");
+  await using screen = await render(<Accounts phone={false} />);
+  await expect.element(screen.getByRole("link", { name: "Account" })).toBeVisible();
+});
