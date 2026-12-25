@@ -1818,15 +1818,28 @@ audio.media {
 .item:hover {
   background: transparent;
 }
-.item > :not(.row-hover) {
+.item > * {
   position: relative;
 }
+.rows {
+  position: relative;
+}
+/* Behind the rows, so it passes under their words. */
 .row-hover {
   position: absolute;
-  inset: 0;
-  border-radius: 6px;
+  top: 0;
+  inset-inline: -14px;
+  border-radius: 14px;
   background: var(--bg-raised);
-  box-shadow: inset 0 0 0 1px var(--border);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform 180ms var(--ease),
+    height 180ms var(--ease),
+    opacity var(--fast) ease;
+}
+.row-hover[data-on] {
+  opacity: 1;
 }
 @keyframes row-in {
   from {

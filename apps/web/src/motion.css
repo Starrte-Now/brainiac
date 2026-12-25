@@ -87,34 +87,34 @@
 .main
   > :is(section, article)
   > :not(.record-list, .note-grid, .beside, .peek, .choosing, .group, .diary-day, .diary-work, .deck, .one) {
-  animation: arrive var(--arrive) var(--ease) calc(var(--at, 0ms) * var(--go)) backwards;
+  animation: arrive var(--arrive) var(--ease) calc(var(--beat, 0ms) * var(--go)) backwards;
 }
 .main:not([data-settled]) > :is(section, article) > * {
-  --at: 165ms;
+  --beat: 165ms;
 }
 .main:not([data-settled]) > :is(section, article) > :nth-child(1) {
-  --at: 0ms;
+  --beat: 0ms;
   --rise: 12px;
 }
 .main:not([data-settled]) > :is(section, article) > :nth-child(2) {
-  --at: 50ms;
+  --beat: 50ms;
 }
 .main:not([data-settled]) > :is(section, article) > :nth-child(3) {
-  --at: 90ms;
+  --beat: 90ms;
 }
 .main:not([data-settled]) > :is(section, article) > :nth-child(4) {
-  --at: 120ms;
+  --beat: 120ms;
 }
 .main:not([data-settled]) > :is(section, article) > :nth-child(5) {
-  --at: 145ms;
+  --beat: 145ms;
 }
 /* Rows come in with their heading, the first few one after another and the rest together. */
 .item {
   animation: row-in 240ms var(--ease)
-    calc((var(--at, 0ms) + pow(min(var(--i, 0), 5), 0.7) * 24ms) * var(--go)) backwards;
+    calc((var(--beat, 0ms) + pow(min(var(--i, 0), 5), 0.7) * 24ms) * var(--go)) backwards;
 }
 .record-list .group > h2 {
-  animation: arrive var(--arrive) var(--ease) calc(var(--at, 0ms) * var(--go)) backwards;
+  animation: arrive var(--arrive) var(--ease) calc(var(--beat, 0ms) * var(--go)) backwards;
 }
 :root[data-keys] .item {
   animation-duration: 0s;
@@ -124,14 +124,14 @@
   animation: none;
 }
 
-/* The line being pointed at lights up where it is. Sliding there from the last one, it hid the words it went over. */
-.row-hover {
-  animation: fade 110ms ease;
+/* The box behind the lines follows a hand. A key is there already. */
+:root[data-keys] .row-hover {
+  transition-duration: 0s;
 }
 
 /* A section further down comes up as it's scrolled to, and is all there once a hand's width of it is. */
 .main :is(.group, .diary-day, .diary-work) {
-  animation: arrive var(--arrive) var(--ease) calc(var(--at, 0ms) * var(--go)) backwards;
+  animation: arrive var(--arrive) var(--ease) calc(var(--beat, 0ms) * var(--go)) backwards;
 }
 .record-list > .group {
   animation: none;
@@ -145,7 +145,7 @@
   }
   .main :is(.group, .diary-day, .diary-work) {
     animation:
-      arrive var(--arrive) var(--ease) calc(var(--at, 0ms) * var(--go)) backwards,
+      arrive var(--arrive) var(--ease) calc(var(--beat, 0ms) * var(--go)) backwards,
       reach 1ms linear backwards;
     animation-timeline: auto, view();
     animation-range:
@@ -166,16 +166,16 @@
 /* Paper */
 .main > article > .note-grid > :not(.file-view, .proof),
 .main > section > form.note {
-  animation: arrive var(--arrive) var(--ease) calc(var(--at, 0ms) * var(--go)) backwards;
+  animation: arrive var(--arrive) var(--ease) calc(var(--beat, 0ms) * var(--go)) backwards;
 }
 .main > article > .note-grid > :is(.file-view, .proof),
 .main > section > :is(.deck, .one),
 .main > section > .peek {
-  --at: 80ms;
-  animation: lay var(--lay) var(--ease) calc(var(--at) * var(--go)) backwards;
+  --beat: 80ms;
+  animation: lay var(--lay) var(--ease) calc(var(--beat) * var(--go)) backwards;
 }
 .main[data-settled] > section > :is(.deck, .one) {
-  --at: 0ms;
+  --beat: 0ms;
 }
 /* Pointing along the list turns through these, so one only fades over the last. */
 .peek .proof {
@@ -183,8 +183,8 @@
 }
 /* A pile is put down squared up, then slips into place. */
 .piles > .pile {
-  animation: arrive var(--arrive) var(--ease) calc((var(--at, 0ms) + min(var(--i, 0), 6) * 32ms) * var(--go))
-    backwards;
+  animation: arrive var(--arrive) var(--ease)
+    calc((var(--beat, 0ms) + min(var(--i, 0), 6) * 32ms) * var(--go)) backwards;
 }
 @keyframes slip {
   from {
@@ -223,10 +223,10 @@
 /* The years are drawn once a visit, in the order they happened, up to today. After that they're simply there. */
 @keyframes stretch {
   from {
-    clip-path: inset(0 100% 0 0 round 9px);
+    clip-path: inset(0 100% 0 0);
   }
   to {
-    clip-path: inset(0 0 0 0 round 9px);
+    clip-path: inset(0);
   }
 }
 @keyframes land {
@@ -237,29 +237,22 @@
 }
 @keyframes come-down {
   from {
-    clip-path: inset(-4px -8px 100% -8px);
+    clip-path: inset(-4px -90px 100% -90px);
   }
   to {
-    clip-path: inset(-4px -8px -8px -8px);
+    clip-path: inset(-4px -90px -8px -90px);
   }
 }
-[data-drawing] .moment > i {
-  animation: land 260ms var(--ease) calc(120ms + var(--x, 0) * 380ms) backwards;
+[data-drawing] :is(.moment:is([data-as="dot"], [data-as="flag"]), .pile-of, .year-map b) {
+  animation: land calc(260ms * var(--go)) var(--ease) calc((120ms + var(--x, 0) * 380ms) * var(--go))
+    backwards;
 }
-[data-drawing] .moment[data-kind="span"] > i {
-  animation: stretch 560ms var(--ease) calc(80ms + var(--x, 0) * 380ms) backwards;
+[data-drawing] :is(.moment:is([data-as="bar"], [data-as="year"]), .year-map i) {
+  animation: stretch calc(560ms * var(--go)) var(--ease) calc((80ms + var(--x, 0) * 380ms) * var(--go))
+    backwards;
 }
-[data-drawing] .moment > span {
-  animation: fade 240ms ease calc(200ms + var(--x, 0) * 380ms) backwards;
-}
-[data-drawing] .now {
-  animation: come-down 380ms var(--ease) 440ms backwards;
-}
-
-/* It makes room for more of the years when asked to. As the page opens it only finds out how much it needs. */
-.main:not([data-settled]) .timeline-field,
-:root[data-keys] .timeline :is(.timeline-field, li) {
-  transition: none;
+[data-drawing] :is(.timeline-now > span, .year-now) {
+  animation: come-down calc(380ms * var(--go)) var(--ease) calc(440ms * var(--go)) backwards;
 }
 
 /* The pill under the tab someone is on. It's drawn apart from the tab, so it can come from the one they were on. */
@@ -347,21 +340,21 @@
 }
 .main:not([data-settled]) > .clear > :nth-child(2),
 .files-page > .clear > :nth-child(2) {
-  --at: 90ms;
+  --beat: 90ms;
 }
 .main:not([data-settled]) > .clear > :nth-child(3),
 .files-page > .clear > :nth-child(3) {
-  --at: 150ms;
+  --beat: 150ms;
 }
 .main:not([data-settled]) > .clear > :nth-child(n + 4),
 .files-page > .clear > :nth-child(n + 4) {
-  --at: 200ms;
+  --beat: 200ms;
 }
 .files-page > .clear {
   animation: none;
 }
 .files-page > .clear > :not(.art, .mark) {
-  animation: arrive var(--arrive) var(--ease) calc(var(--at, 0ms) * var(--go)) backwards;
+  animation: arrive var(--arrive) var(--ease) calc(var(--beat, 0ms) * var(--go)) backwards;
 }
 /* Opening something takes a moment, most often less than it takes to read that it is. */
 .main > .clear[data-late] > * {
@@ -369,7 +362,15 @@
 }
 
 /* What a press brings, from the side it was pressed on. */
-.main :is(.approval[role="status"], .kinds > form, .secret > form, .company-ask[role="status"], .member > p) {
+.main
+  :is(
+    .approval[role="status"],
+    .kinds > form,
+    .secret > form,
+    .company-ask[role="status"],
+    .member > p,
+    .note-manage > .chosen
+  ) {
   transition:
     opacity 200ms ease,
     translate 240ms var(--ease);

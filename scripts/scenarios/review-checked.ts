@@ -56,7 +56,6 @@ export default {
       run: async (page) => {
         await page.goto(new URL("/", page.url()).toString());
         await page.getByRole("link", { name: TITLE }).click();
-        await page.getByText("Move, privacy, delete").click();
         await page.getByRole("button", { name: "Delete", exact: true }).click();
         await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
         const flashed = await page.evaluateHandle<() => boolean>(`(() => {

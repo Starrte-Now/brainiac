@@ -7,17 +7,15 @@ import { Skeleton } from "skullet/react";
 
 import { fieldsOf, typeLabel, typeSpec } from "../fields.ts";
 import { groupLabel, nameOf } from "../names.ts";
-import { arriving, fileOf, notesOf, OFFLINE_SENSITIVE, useRecord } from "../record.ts";
+import { arriving, fileOf, OFFLINE_SENSITIVE, useRecord } from "../record.ts";
 import { AgentAccess } from "./AgentAccess.tsx";
 import { BodyEditor } from "./BodyEditor.tsx";
 import { Clear } from "./Clear.tsx";
-import { DeleteNote, DeletedLink } from "./DeleteNote.tsx";
+import { DeletedLink } from "./DeleteNote.tsx";
 import { CheckProfiles, NoteDrift } from "./Drift.tsx";
 import { DOCUMENT_DETAILS, FieldForm } from "./FieldForm.tsx";
 import { FileFacts, FileView, KindForm, ShareForm, showable } from "./FilePane.tsx";
-import { fileLabel } from "./Files.tsx";
-import { MoveForm } from "./MoveForm.tsx";
-import { NotePrivacy } from "./NotePrivacy.tsx";
+import { NoteActions } from "./NoteActions.tsx";
 import { Say } from "./Say.tsx";
 import { Proof, proofOf } from "./Proof.tsx";
 import { Requirements } from "./Requirements.tsx";
@@ -191,41 +189,21 @@ export function NotePane({
             <ShareForm file={file} />
           )}
           {file && <AgentAccess key={noteId} noteId={noteId} file={file} />}
-          <details className="more">
-            <summary>Move, privacy, delete</summary>
-            <p className="path">Kept at {remote.path}</p>
-            <NotePrivacy
-              key={`${noteId}:${remote.class}`}
-              noteId={noteId}
-              noteClass={remote.class}
-              rev={remote.rev}
-              hasFile={file !== undefined}
-              online={status === "live"}
-            />
-            <MoveForm
-              key={`${noteId} ${remote.path}`}
-              noteId={noteId}
-              path={remote.path}
-              rev={remote.rev}
-              paths={notesOf(client).map((note) => note.path)}
-              online={status === "live"}
-            />
-            <section className="fields note-actions" aria-label="Delete">
-              <DeleteNote
-                client={client}
-                noteId={noteId}
-                title={title}
-                details={file && { linkedFile: fileLabel(file) }}
-                online={status === "live"}
-                {...(onDeleted && {
-                  onDeleted: () => {
-                    setDeleted(true);
-                    onDeleted();
-                  },
-                })}
-              />
-            </section>
-          </details>
+          <NoteActions
+            key={`actions:${noteId}`}
+            client={client}
+            noteId={noteId}
+            title={title}
+            remote={remote}
+            file={file}
+            online={status === "live"}
+            {...(onDeleted && {
+              onDeleted: () => {
+                setDeleted(true);
+                onDeleted();
+              },
+            })}
+          />
         </div>
         {file ? (
           <FileView file={file} mark={pressed?.value} />

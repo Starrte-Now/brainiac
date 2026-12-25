@@ -96,6 +96,7 @@ it("hides stored Question notes from the palette and tree while keeping ordinary
   await expect.element(page.getByRole("option", { name: "Questions", exact: true })).toBeVisible();
 
   await screen.rerender(<NotePane noteId={IELTS_2025.id} />);
+  await screen.getByRole("button", { name: "Move", exact: true }).click();
   const folders = [...screen.container.querySelectorAll(`#folders-${IELTS_2025.id} option`)].map((option) =>
     option.getAttribute("value"),
   );
