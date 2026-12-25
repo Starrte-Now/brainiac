@@ -198,3 +198,16 @@ it("a page that is empty until its scripts run, or refuses, is unchecked and nev
     unchecked: "that isn't a web link",
   });
 });
+
+// Looking at each opening twice takes minutes at this size, long past the test's own limit.
+it.each(["<!--", "<script>", "<a ", "</script", "&#", "<style></style"])(
+  "reads a page once, though all of it but the start is %j",
+  async (piece) => {
+    const start = "<p>Nadia Karim, robotics intern at Acme since the summer of 2025</p>";
+    const { web } = answering(start + piece.repeat(Math.ceil((2 * 1024 * 1024) / piece.length)));
+    const texts = { name: "Nadia Karim" };
+    expect(await readProfile({ site: "page", url: "https://acme.example/", texts }, undefined, web)).toEqual({
+      shows: { name: { text: "Nadia Karim", there: true } },
+    });
+  },
+);

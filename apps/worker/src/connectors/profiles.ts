@@ -223,20 +223,37 @@ const ENTITIES: Readonly<Record<string, string>> = {
   nbsp: " ",
 };
 
-/** The words a page shows before any of its scripts run. Kept only to look the person's own values up in. */
+/** What a browser never draws: the first tag of one, looked for at a `<`. */
+const UNSEEN = /^<(script|style|template|noscript)\b/i;
+
+/**
+ * The words a page shows before any of its scripts run, kept only to look the person's own values up in. One pass from
+ * start to end: the page is someone else's, so an opening with no close takes the rest of it and nothing is read twice.
+ */
 function wordsOf(html: string): string {
-  return (
-    html
-      .replaceAll(/<!--[\s\S]*?-->/g, " ")
-      .replaceAll(/<(script|style|template|noscript)\b[\s\S]*?<\/\1\s*>/gi, " ")
-      // React puts empty comments and spans inside a word's line, so a tag leaves a space and the compare ignores it.
-      .replaceAll(/<[^>]*>/g, " ")
-      .replaceAll(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|([a-z]+));/gi, (whole, decimal, hex, name) => {
-        if (typeof name === "string") return ENTITIES[name.toLowerCase()] ?? whole;
-        const code = typeof decimal === "string" ? Number(decimal) : Number.parseInt(String(hex), 16);
-        return code <= 0x10ffff ? String.fromCodePoint(code) : whole;
-      })
-  );
+  const words: Array<string> = [];
+  let at = 0;
+  for (;;) {
+    const open = html.indexOf("<", at);
+    words.push(open === -1 ? html.slice(at) : html.slice(at, open));
+    if (open === -1) break;
+    const unseen = UNSEEN.exec(html.slice(open, open + 10))?.[1];
+    const closing = html.startsWith("<!--", open)
+      ? /-->/g
+      : unseen === undefined
+        ? />/g
+        : new RegExp(String.raw`</${unseen}\s*>`, "gi");
+    closing.lastIndex = open;
+    if (!closing.test(html)) break;
+    at = closing.lastIndex;
+  }
+  return words
+    .join(" ")
+    .replaceAll(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|([a-z]{2,8}));/gi, (whole, decimal, hex, name) => {
+      if (typeof name === "string") return ENTITIES[name.toLowerCase()] ?? whole;
+      const code = typeof decimal === "string" ? Number(decimal) : Number.parseInt(String(hex), 16);
+      return code <= 0x10ffff ? String.fromCodePoint(code) : whole;
+    });
 }
 
 async function page(web: Web, { url, texts }: Work<"page">): Promise<ProfileSeen> {
