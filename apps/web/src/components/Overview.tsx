@@ -4,7 +4,7 @@ import { Tooltip } from "@base-ui/react/tooltip";
 import { useAutoAnimate } from "@formkit/auto-animate/react";
 import { ArrowsClockwise, ArrowsLeftRight, Check, Circle, WarningCircle } from "@phosphor-icons/react";
 import type { Icon } from "@phosphor-icons/react";
-import { Link } from "@tanstack/react-router";
+import { Link, useLocation } from "@tanstack/react-router";
 import { motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { Skeleton } from "skullet/react";
@@ -69,6 +69,9 @@ function OverviewLoading() {
 /** A note's title morphs between pages under this name (styles.css, view transitions). Ids start with a digit. */
 export const titleTransition = (noteId: string) => ({ viewTransitionName: `n${noteId}` });
 
+/** The note whose title heads the page being left, which is still on screen while the next one first renders. */
+const titleLeft = () => document.querySelector("h1")?.style.viewTransitionName;
+
 export function MarkIcon({ mark }: { readonly mark: Mark }) {
   const { icon: Glyph, label } = MARKS[mark];
   return (
@@ -92,6 +95,7 @@ function Row({
   asks,
   index,
   hovered,
+  cameFrom,
   onHover,
 }: {
   readonly item: Item;
@@ -101,8 +105,11 @@ function Row({
   readonly asks: ReadonlyArray<Question>;
   readonly index: number;
   readonly hovered: boolean;
+  readonly cameFrom: string | undefined;
   readonly onHover: (noteId: string | undefined) => void;
 }) {
+  const title = titleTransition(item.noteId);
+  const goingTo = useLocation({ select: ({ pathname }) => pathname === `/n/${item.noteId}` });
   const flagged = item.mark === "wrong" || item.mark === "conflict";
   const glanced = glance(item.headline);
   const name = nameOf(glanced.name, file);
@@ -129,7 +136,8 @@ function Row({
         className="headline"
         onFocus={() => onHover(item.noteId)}
         aria-label={name === glanced.name ? item.headline : name}
-        style={titleTransition(item.noteId)}
+        // Only the title that travels: Chrome takes five seconds to snapshot a thousand named rows.
+        style={goingTo || cameFrom === title.viewTransitionName ? title : undefined}
       >
         {plainLine(name)}
         {detail && <small>{plainLine(detail)}</small>}
@@ -158,8 +166,10 @@ function Group({
   asks,
   fileFor,
   scoreFor,
+  cameFrom,
   onPoint,
 }: {
+  readonly cameFrom: string | undefined;
   readonly scoreFor: (noteId: string) => string | undefined;
   readonly onPoint: (noteId: string) => void;
   readonly fileFor: (noteId: string) => FileItem | undefined;
@@ -189,6 +199,7 @@ function Group({
             asks={asks.get(item.noteId) ?? []}
             index={index}
             hovered={hovered === item.noteId}
+            cameFrom={cameFrom}
             onHover={(noteId) => {
               setHovered(noteId);
               if (noteId) onPoint(noteId);
@@ -226,6 +237,7 @@ function standing({ wrong, conflict, unproven, stale }: ReturnType<typeof overvi
 export function Overview() {
   const { client, manifest, status, schemaLoaded, proposals, files } = useRecord();
   const [now] = useState(Date.now);
+  const [cameFrom] = useState(titleLeft);
   const wide = useMedia(WIDE);
   const [pointed, point] = usePointed();
   if (!client) return status === "loading" ? <OverviewLoading /> : <p className="empty">No record yet.</p>;
@@ -274,6 +286,7 @@ export function Overview() {
               items={group}
               asks={asks}
               fileFor={fileFor}
+              cameFrom={cameFrom}
               scoreFor={(noteId) => scoreOf(byId.get(noteId)?.data)}
               onPoint={point}
             />
