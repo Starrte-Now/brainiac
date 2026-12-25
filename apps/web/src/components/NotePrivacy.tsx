@@ -163,6 +163,7 @@ export function NotePrivacy({
   if (noteClass === "normal") {
     return (
       <section className="fields" aria-label="Privacy">
+        <p className="small muted">Once it's sensitive, only agents you gave sensitive access can read it.</p>
         <button type="button" disabled={!online || busy} onClick={() => void classify("sensitive")}>
           Make sensitive
         </button>
