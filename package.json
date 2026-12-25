@@ -49,6 +49,7 @@
   "devDependencies": {
     "@alchemy.run/cloudflare": "2.0.0-beta.87",
     "@alchemy.run/neon": "2.0.0-beta.87",
+    "@anomaly/tear": "^0.4.0",
     "@cloudflare/oxlint-config": "0.3.0",
     "@effect/language-service": "0.87.5",
     "@effect/platform-node": "4.1.4",

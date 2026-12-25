@@ -2,13 +2,17 @@ import type { PlanItem } from "@kipi/core";
 import { useAutoAnimate } from "@formkit/auto-animate/react";
 import { toast } from "@yusufceng1z/ding-react";
 import { Link } from "@tanstack/react-router";
+import { CaretRight } from "@phosphor-icons/react";
 import { useState } from "react";
 
 import { approvePlan } from "../approve.ts";
 import { LIST } from "../motion.ts";
 import { ask, errorOf, jsonPost } from "../ask.ts";
+import { acceptedOf } from "../decode.ts";
+import { wordsOf } from "../fields.ts";
 import { loadProposals, useRecord } from "../record.ts";
 import type { ProposalItem } from "../record.ts";
+import { fieldLabel } from "../names.ts";
 import { ApproveButton, Plan } from "./Approval.tsx";
 import { Clear } from "./Clear.tsx";
 import { noteTitle } from "./Palette.tsx";
@@ -67,13 +71,17 @@ const when = (ms: number) =>
 export function ProposalCard({
   proposal,
   online,
+  why,
 }: {
   readonly proposal: ProposalItem;
   readonly online: boolean;
+  /** Why it stayed when the rest were accepted together. */
+  readonly why?: string | undefined;
 }) {
   const { client } = useRecord();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
+  const [failed, setError] = useState<string>();
+  const error = failed ?? why;
   const [plan, setPlan] = useState<{ readonly planHash: string; readonly items: ReadonlyArray<PlanItem> }>();
   const sensitive = proposal.items.some((item) => item.class === "sensitive");
   const conflict = proposal.kind === "conflict";
@@ -104,7 +112,7 @@ export function ProposalCard({
   };
 
   return (
-    <li className="proposal" data-kind={proposal.kind}>
+    <div className="proposal" data-kind={proposal.kind}>
       <p className="who">
         <span className="by">{proposal.by}</span>
         {conflict ? <span className="badge conflict">conflict</span> : null}
@@ -166,9 +174,154 @@ export function ProposalCard({
           <ApproveButton approve={approve} />
         </div>
       )}
+    </div>
+  );
+}
+
+/** The one value that tells a change from the next in a long list. */
+const TELLING = ["overall", "cgpa", "date", "issued", "start", "published", "status", "kind", "site"];
+
+/** A line for a change. One that touches several notes is called by the most it does to any of them. */
+function lineOf({ items }: ProposalItem, client: ReturnType<typeof useRecord>["client"]) {
+  const lead =
+    items.find((item) => item.patch.live?.after === false) ??
+    items.find((item) => item.baseRev > 0) ??
+    items[0];
+  if (!lead) return { type: "", title: "A change", value: "" };
+  const { fields, live, body, path, class: privacy } = lead.patch;
+  const after = (field: string) => wordsOf(field, fields[field]?.after);
+  const more = items.length > 1 ? ` and ${items.length - 1} more` : "";
+  if (lead.baseRev > 0)
+    return {
+      type: live?.after === false ? "Delete" : "Change",
+      title: noteTitle(client, lead.noteId, lead.path) + more,
+      value: [
+        ...(privacy ? ["Privacy"] : []),
+        ...(path ? ["Moves"] : []),
+        ...Object.keys(fields).map((field) => fieldLabel(field)),
+        ...(body ? ["Text"] : []),
+      ].join(", "),
+    };
+  const telling = TELLING.find((field) => fields[field]?.after !== undefined);
+  return {
+    type: after("type"),
+    title: (after("title") || (lead.path.split("/").at(-1) ?? lead.path)) + more,
+    value: telling === undefined ? "" : after(telling),
+  };
+}
+
+function Row({
+  proposal,
+  online,
+  why,
+}: {
+  readonly proposal: ProposalItem;
+  readonly online: boolean;
+  readonly why: string | undefined;
+}) {
+  const { client } = useRecord();
+  const [pressed, setPressed] = useState<boolean>();
+  const open = pressed ?? why !== undefined;
+  const { type, title, value } = lineOf(proposal, client);
+  return (
+    <li data-open={open || undefined}>
+      <button type="button" className="line" aria-expanded={open} onClick={() => setPressed(!open)}>
+        <span className="type">{type}</span>{" "}
+        <span className="title">
+          {title}
+          {proposal.items.some((item) => item.class === "sensitive") && (
+            <span className="badge sensitive"> sensitive</span>
+          )}
+        </span>{" "}
+        <span className="value">{value}</span>
+        <CaretRight size={15} aria-hidden />
+      </button>
+      {open && <ProposalCard proposal={proposal} online={online} why={why} />}
     </li>
   );
 }
+
+/** What one agent, laptop or connector suggests. Accepting it all together never takes in what another one did. */
+function Group({
+  by,
+  proposals,
+  online,
+}: {
+  readonly by: string;
+  readonly proposals: ReadonlyArray<ProposalItem>;
+  readonly online: boolean;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const [left, setLeft] = useState<ReadonlyMap<string, string>>(new Map());
+  const [only] = proposals;
+  if (only && proposals.length === 1)
+    return (
+      <li>
+        <ProposalCard proposal={only} online={online} why={left.get(only.id)} />
+      </li>
+    );
+  const acceptAll = async () => {
+    setBusy(true);
+    setError(undefined);
+    // One press is one request: the record's limit on what one press may change holds for all of it.
+    const ids = proposals.slice(0, TOGETHER).map(({ id }) => id);
+    const answer = await ask("/api/proposals/accept", jsonPost({ ids }), acceptedOf);
+    if (answer.kind !== "ok") {
+      setBusy(false);
+      return setError(
+        answer.kind === "offline"
+          ? "You're offline, so these still wait."
+          : errorOf(answer, "That didn't go through, so these still wait."),
+      );
+    }
+    const { accepted } = answer.value;
+    const kept = new Map(answer.value.left.map(({ id, why }) => [id, why]));
+    setLeft(kept);
+    await loadProposals();
+    setBusy(false);
+    if (accepted > 0 || kept.size > 0)
+      toast.success(
+        kept.size === 0 ? `${accepted} accepted` : `${accepted} accepted, ${kept.size} still need you`,
+      );
+  };
+  return (
+    <li className="group-by">
+      <header>
+        <div>
+          <h2>{by}</h2>
+          <p className="muted small">{proposals.length} changes</p>
+        </div>
+        <button
+          type="button"
+          className="primary"
+          data-usage="proposal-accept-all"
+          disabled={busy || !online}
+          onClick={() => void acceptAll()}
+        >
+          {busy
+            ? "Accepting…"
+            : proposals.length > TOGETHER
+              ? `Accept the first ${TOGETHER}`
+              : `Accept all ${proposals.length}`}
+        </button>
+      </header>
+      {error && (
+        <p className="error small" role="alert">
+          {error}
+        </p>
+      )}
+      <ul className="lines">
+        {proposals.map((proposal) => (
+          <Row key={proposal.id} proposal={proposal} online={online} why={left.get(proposal.id)} />
+        ))}
+      </ul>
+    </li>
+  );
+}
+
+/** As many as one request takes (`ACCEPT_ITEMS`, apps/worker/src/site.ts). */
+const TOGETHER = 500;
 
 export function Proposals() {
   const { status, proposals } = useRecord();
@@ -196,6 +349,15 @@ export function Proposals() {
         </header>
       </section>
     );
+  // Two versions of a note are the person's to pick between, one at a time, so they come first and in no group.
+  const changes = proposals.filter(({ kind }) => kind === "change");
+  // By who sent them, never by name: an agent chooses its own, and could take the laptop's.
+  const groups = [...Map.groupBy(changes, ({ from }) => from)];
+  const nameOf = (theirs: ReadonlyArray<ProposalItem>) => {
+    const [first] = theirs;
+    const shared = groups.filter(([, other]) => other[0]?.by === first?.by).length > 1;
+    return first ? `${first.by}${shared ? ` (${first.from.slice(-4)})` : ""}` : "";
+  };
   if (proposals.length === 0)
     return (
       <Clear title="Nothing waits for you." art="checked">
@@ -217,8 +379,15 @@ export function Proposals() {
         {!online && <p className="warn small">You're offline: deciding needs the record.</p>}
       </header>
       <ul ref={list}>
-        {proposals.map((proposal) => (
-          <ProposalCard key={`${proposal.id} ${proposal.kind}`} proposal={proposal} online={online} />
+        {proposals
+          .filter(({ kind }) => kind === "conflict")
+          .map((proposal) => (
+            <li key={proposal.id}>
+              <ProposalCard proposal={proposal} online={online} />
+            </li>
+          ))}
+        {groups.map(([from, theirs]) => (
+          <Group key={from} by={nameOf(theirs)} proposals={theirs} online={online} />
         ))}
       </ul>
     </section>

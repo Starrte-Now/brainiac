@@ -1,5 +1,5 @@
 import { type } from "arktype";
-import type { Repo, Synced } from "@kipi/base";
+import type { GithubAccount, MergedInto, Repo, Synced } from "@kipi/base";
 import { importPKCS8, SignJWT } from "jose";
 
 import type { Env } from "../env.ts";
@@ -31,6 +31,7 @@ export function githubApp(env: Env): GithubApp | undefined {
 export interface GithubRecord {
   githubRepos(repos: ReadonlyArray<Repo>): Promise<Synced | void>;
   githubRepoDeleted(repoId: string): Promise<void>;
+  githubAccount(account: GithubAccount): Promise<Synced | void>;
 }
 
 export interface Deps {
@@ -339,6 +340,96 @@ async function sweepMember(deps: Deps, link: Link): Promise<number> {
   return changed.length;
 }
 
+const Installation = type({ account: { login: "string" } });
+const Line = type("string | null");
+const PublicAccount = type({
+  data: {
+    user: {
+      id: "string",
+      url: "string",
+      name: Line,
+      bio: Line,
+      location: Line,
+      followers: { totalCount: "number" },
+    },
+    search: {
+      pageInfo: { hasNextPage: "boolean", endCursor: Line },
+      nodes: type({
+        title: "string",
+        url: "string",
+        mergedAt: "string",
+        repository: { id: "string", nameWithOwner: "string", url: "string" },
+      }).array(),
+    },
+  },
+});
+
+const ACCOUNT = `query($login: String!, $merged: String!, $after: String) {
+  user(login: $login) { id url name bio location followers { totalCount } }
+  search(type: ISSUE, query: $merged, first: 100, after: $after) {
+    pageInfo { hasNextPage endCursor }
+    nodes { ... on PullRequest { title url mergedAt repository { id nameWithOwner url } } }
+  }
+}`;
+/** GitHub's search gives no more than its first 1,000 results. */
+const SEARCH_PAGES = 10;
+/** Someone who fixes typos in a hundred repos gets the twenty they did most in, not a hundred proposals. */
+const MERGED_REPOS = 20;
+const NEWEST_PULLS = 30;
+
+const line = (value: string | null, most: number) => value?.trim().slice(0, most) || undefined;
+
+/** The person's public profile, and their pull requests merged in public repos that aren't their own. */
+async function readAccount(deps: Deps, installationId: number, token: string): Promise<GithubAccount> {
+  // GitHub names the account now: the login kept from when it was connected may have changed since.
+  const installation = await github(
+    deps,
+    `/app/installations/${installationId}`,
+    await appJwt(deps.app, deps.now()),
+  );
+  const { login } = Installation.assert(await installation.json()).account;
+  const into = new Map<string, MergedInto>();
+  let after: string | null = null;
+  for (let page = 1; ; page++) {
+    const response = await github(deps, "/graphql", token, {
+      method: "POST",
+      body: JSON.stringify({
+        query: ACCOUNT,
+        variables: {
+          login,
+          merged: `is:pr is:merged is:public author:${login} -user:${login} sort:created-desc`,
+          after,
+        },
+      }),
+    });
+    const { user, search }: (typeof PublicAccount.infer)["data"] = PublicAccount.assert(
+      await response.json(),
+    ).data;
+    for (const { title, url, mergedAt, repository } of search.nodes) {
+      const { id, nameWithOwner: name, url: repo } = repository;
+      const seen = into.get(id) ?? { id, name, url: repo, total: 0, pulls: [] };
+      const pull = { title: title.slice(0, 200), url, merged: mergedAt.slice(0, 10) };
+      into.set(id, {
+        ...seen,
+        total: seen.total + 1,
+        pulls: seen.total < NEWEST_PULLS ? [...seen.pulls, pull] : seen.pulls,
+      });
+    }
+    after = search.pageInfo.endCursor;
+    if (search.pageInfo.hasNextPage && page < SEARCH_PAGES) continue;
+    const name = line(user.name, 200);
+    const about = line(user.bio, 500);
+    const location = line(user.location, 200);
+    return {
+      id: user.id,
+      url: user.url,
+      followers: user.followers.totalCount,
+      says: { ...(name && { name }), ...(about && { about }), ...(location && { location }) },
+      merged: [...into.values()].toSorted((a, b) => b.total - a.total).slice(0, MERGED_REPOS),
+    };
+  }
+}
+
 async function sweepInstallation(deps: Deps, installationId: number, only?: string): Promise<number> {
   const bases =
     only === undefined
@@ -355,6 +446,13 @@ async function sweepInstallation(deps: Deps, installationId: number, only?: stri
   const token = await installationToken(deps, installationId);
   const { repos, etags } = await listRepos(deps, "/installation/repositories", token, stored);
   if (repos.length > 0) await Promise.all(bases.map((base) => deps.record(base).githubRepos(repos)));
+  try {
+    const account = await readAccount(deps, installationId, token);
+    await Promise.all(bases.map((base) => deps.record(base).githubAccount(account)));
+  } catch (error) {
+    // The repos are in. Tomorrow's sweep reads the account again.
+    console.error("github account read failed", installationId, error);
+  }
   if (only === undefined)
     await deps.db.query(`update "github_installations" set "etags" = $2, "checkedAt" = $3 where "id" = $1`, [
       installationId,

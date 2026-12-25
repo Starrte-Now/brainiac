@@ -166,6 +166,10 @@ export const BUILT_IN_TYPES: Manifest["types"] = {
     fields: {
       kind: { values: ["agents", "glossary", "views", "review", "outputs", "diary"], required: true },
       terms: { kind: "mapping", example: "{CGPA: GPA, NTU: Northvale Technical University}" },
+      never: {
+        kind: "list",
+        example: "[CEH, {say: Certified Ethical Hacker, unless: Team Matrix, because: it is a course}]",
+      },
     },
   },
   Document: {
@@ -271,7 +275,7 @@ export const BUILT_IN_TYPES: Manifest["types"] = {
     version: 1,
     folder: "profiles",
     fields: {
-      site: { values: ["linkedin", "x", "scholar"], required: true },
+      site: { values: ["linkedin", "x", "scholar", "github", "orcid", "page", "other"], required: true },
       url: { kind: "text", required: true, example: "https://www.linkedin.com/in/nadia-karim" },
       name: { kind: "text" },
       headline: { kind: "text" },

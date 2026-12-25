@@ -542,9 +542,14 @@ export function resolveNote(sync: SyncClient, noteId: string, target: string) {
   if (isUlid(target)) return target;
   const from = notes.get(noteId);
   if (!from) return;
+  return noteAt(sync, from.path, target);
+}
+
+/** The note at a path written in the text or the fields of the one at `from`. */
+export function noteAt(sync: SyncClient, from: string, target: string) {
   try {
-    const key = pathKey(resolveRelation(from.path, target));
-    for (const [id, note] of notes) if (pathKey(note.path) === key) return id;
+    const key = pathKey(resolveRelation(from, target));
+    for (const [id, note] of sync.state.remote) if (pathKey(note.path) === key) return id;
   } catch {
     return;
   }

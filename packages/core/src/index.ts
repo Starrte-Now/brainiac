@@ -101,13 +101,26 @@ export {
   resolveRelation,
 } from "./paths.ts";
 export {
+  breachesOf,
+  broken,
+  brokenNear,
+  ruleIssues,
+  rulesIn,
+  ruleText,
+  unescaped,
+  type Breach,
+  type Rule,
+} from "./rules.ts";
+export {
   isSite,
   ownershipCode,
   paperTitle,
+  PROFILE_FIELDS,
+  showsText,
   titleHash,
   titleKey,
   type ProfileField,
-  type ScholarSays,
+  type PaperSays,
   type Site,
 } from "./profiles.ts";
 export {

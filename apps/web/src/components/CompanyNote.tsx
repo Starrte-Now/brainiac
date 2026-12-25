@@ -1,10 +1,9 @@
-import { Markdown } from "@kipi/render";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "@yusufceng1z/ding-react";
 import { useEffect, useId, useState } from "react";
 import type { SubmitEvent } from "react";
 
-import { companyPath, confirmKind, deleteNote, saveNote } from "../companies.ts";
+import { confirmKind, deleteNote, saveNote } from "../companies.ts";
 import type { CompanyNote, CompanyRecord } from "../companies.ts";
 import { bodyOf, fieldsOf, shownOf, typeLabel, withBody } from "../fields.ts";
 import { fileOf } from "../record.ts";
@@ -13,6 +12,7 @@ import { CompanyFrame, CompanyHead, saidOf } from "./Company.tsx";
 import { CompanyField, labelOf, typedFields, withFields } from "./CompanyFields.tsx";
 import { FileFacts, FileView } from "./FilePane.tsx";
 import { KeepProject } from "./KeepProject.tsx";
+import { NoteText } from "./NoteText.tsx";
 import { Say } from "./Say.tsx";
 
 function Kind({
@@ -176,10 +176,10 @@ function Editor({
           ))}
         </section>
         <div className="note-main">
-          {file && <FileView file={file} base={companyPath(view.id, "/record")} />}
+          {file && <FileView file={file} company={company} />}
           {reads ? (
             <div className="preview">
-              <Markdown text={body} />
+              <NoteText text={body} from={note.path} company={company} />
             </div>
           ) : (
             <div className="company-body">

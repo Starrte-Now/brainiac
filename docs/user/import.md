@@ -27,6 +27,17 @@ kipi import --vault ~/notes                # import an OKF vault folder
 
 `kipi import` needs `kipi login` first ([Install Kipi](./install.md#command-line)), on a connection with record-wide access. A laptop limited to selected notes can't import.
 
+## Accept an import
+
+**Proposals** lists what waits by where it came from, one line each. Press a line to see all of it and accept or reject it alone. **Accept all** takes in everything from that one place, and nothing another agent suggested.
+
+Some changes stay on the page with the reason, for you to decide alone:
+
+- A change to a value you verified, which needs your passkey.
+- A change that deletes a note.
+- A change to a note that has moved on since. It becomes a conflict for you to pick.
+- Changes to notes you already have, past the first **20**. Look at what changed, then accept the rest.
+
 ## Import a LinkedIn export
 
 Pass the export's zip or its unzipped folder.
@@ -41,10 +52,11 @@ Pass the export's zip or its unzipped folder.
 
 Pass the folder with `--vault`. Your files stay untouched.
 
-- Each note with a `type` arrives as it is, at its own path with its own ID, minus any `verified` mark. Only you verify a value in Kipi. A note whose ID or path is taken or invalid gets a new one.
+- Each note with a `type` arrives at its own path with its own ID, minus any `verified` mark. Only you verify a value in Kipi. A note whose ID or path is taken or invalid gets a new one.
 - Notes in the vault's sensitive areas, and notes holding grades (every Education note, or anything with a CGPA or a grade), arrive sensitive. Without sensitive access they are left out with that reason.
 - Notes without a type, files that aren't notes, and anything in `identity/` or `finance/` stay on disk. Upload those on the site.
-- Each note is checked against your record's types. Every record starts with Education, Role, and TestScore. A role that says `company` where a Role says `org` comes back with that reason.
+- Each note is checked against your record's types. Every record starts with Education, Role, and TestScore. A note that doesn't fit comes back with that reason.
+- **Other names for the same thing** are read as Kipi's own: a role's `company` is also kept as its `org`, `end: present` becomes `current: true`, a CGPA of `"3.90/4.00"` becomes `3.9` on a scale of `4`, and a Profile that names no site is taken as a note about you.
 - While your record has no types of its own, a note of a type it doesn't have (your vault's Decision or Signal) is taken as it is. The site shows it has no schema until your agent gives it one ([Customization](./customization.md)).
 
 ## Import a CV

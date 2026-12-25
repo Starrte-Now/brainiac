@@ -46,6 +46,7 @@ import {
   profileWork,
   requestChecks,
   repoDeleted,
+  syncAccount,
   syncRepos,
   listDeleted,
   listFiles,
@@ -79,6 +80,7 @@ import {
   packetOf,
   connect,
   connectionOf,
+  acceptAll,
   decide,
   digest,
   emailOn,
@@ -161,6 +163,7 @@ import type {
   Scope,
   BlockedApp,
   Work,
+  GithubAccount,
   Repo,
   Synced,
   VaultKeys,
@@ -184,6 +187,7 @@ import type {
   Email,
   Answer,
   Observed,
+  AcceptedAll,
   Approved,
   WaitingPlan,
   ChunkInput,
@@ -869,6 +873,13 @@ export class Base extends DurableObject<Env> {
     return result;
   }
 
+  githubAccount(account: GithubAccount): Synced {
+    const before = currentSeq(this.sql);
+    const result = syncAccount(this.sql, account, Date.now());
+    this.changed(before);
+    return result;
+  }
+
   githubRepoDeleted(repoId: string): void {
     const before = currentSeq(this.sql);
     repoDeleted(this.sql, repoId, Date.now());
@@ -983,6 +994,15 @@ export class Base extends DurableObject<Env> {
     if ("status" in ctx) return ctx;
     const before = currentSeq(this.sql);
     const result = decide(this.sql, proposalId, decision, ctx);
+    this.changed(before);
+    return result;
+  }
+
+  acceptProposals(ids: ReadonlyArray<string>, caller: Caller): AcceptedAll | Forbidden {
+    const ctx = this.context(caller);
+    if ("status" in ctx) return ctx;
+    const before = currentSeq(this.sql);
+    const result = acceptAll(this.sql, ids, ctx);
     this.changed(before);
     return result;
   }

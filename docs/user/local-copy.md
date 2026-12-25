@@ -54,11 +54,21 @@ This is off unless you turn it on. Sensitive notes hold grades, test scores, hea
 
 The notes and the files beside them come at the next sync. Passports, IDs, visas and bank statements never do. `kipi sensitive off` takes the copies off this laptop again and leaves your record as it is. A file you saved in the folder yourself stays.
 
+## Let your own scripts read it
+
+The folder is plain markdown with YAML front matter, so a script can read your record with no key and no network: a website generator, a CV builder, a job tracker. Point it at the folder.
+
+- **What a note looks like**: Its path and every field you or an agent gave it, `public: true` and your own fields included, plus Kipi's `id`. Kipi adds `synced` for what a connector saw and `verified` for what you checked.
+- **Publishing from it**: Take only notes you marked yourself, such as `public: true`, and only the fields you name. A whole-folder copy would publish everything on this laptop.
+- **Grades**: Education notes and scores are in the folder only if this laptop [keeps sensitive notes](#keep-sensitive-notes-on-this-laptop).
+- **Writing back**: A markdown file with a `type` that a script saves in the folder becomes a note, like one you save yourself.
+- **One answer instead of files**: `kipi mcp serve` answers questions and queries from the same folder.
+
 ## Cloud and local copy
 
 | Feature                      | Cloud (nothing on disk)                                     | Local copy                                                                           |
 | ---------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| Capture text, files, links   | Site upload, your agent's `add`, `kipi import`              | Same                                                                                 |
+| Capture text, files, links   | Site upload, your agent's `add`, `kipi tell`, `kipi import` | Same                                                                                 |
 | Filing your inbox            | Your agent ("file my inbox")                                | Same, or [background filing](#background-filing) on your subscription                |
 | Files                        | Upload and open on the site                                 | Also sync with the folder, except [vault documents](#files)                          |
 | Editing                      | Site editor, live                                           | Any editor or Obsidian, live                                                         |

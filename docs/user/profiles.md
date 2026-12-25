@@ -1,22 +1,33 @@
 # Profiles and drift checks
 
-Kipi checks your LinkedIn, X and Google Scholar profiles against your record and tells you where they disagree, with your record's text ready to paste.
+Kipi checks your profiles, and any web page about you, against your record. It tells you where they disagree, with your record's text ready to paste.
 
 ## Add a profile
 
-A profile is a note in `profiles/` that names the site (`linkedin`, `x` or `scholar`), the profile's link, and what it should say: `name`, `headline`, `about` and `location`. Ask your Claude to add one, or add the note in your [local copy](./local-copy.md).
+A profile is a note in `profiles/` that names the site, the profile's link, and what it should say: `name`, `headline`, `about` and `location`.
 
-Kipi reads a new profile once. After that, it reads again only when you change the link or click **Check now**, in the overview's Profile group or on the profile's page. A check costs money, so a profile read in the last day keeps that answer. A profile that couldn't be read, or isn't shown to be yours yet, is read again at once.
+| `site`                                                                             | What it is                                                    | What Kipi compares                                    |
+| ---------------------------------------------------------------------------------- | ------------------------------------------------------------- | ----------------------------------------------------- |
+| `linkedin`                                                                         | LinkedIn                                                      | Name, headline, about, location                       |
+| `x`                                                                                | X                                                             | Name and bio                                          |
+| `github`                                                                           | GitHub                                                        | Name, bio, location                                   |
+| `orcid`                                                                            | ORCID                                                         | Name, biography, and your papers                      |
+| `scholar`                                                                          | Google Scholar                                                | Your papers                                           |
+| `page`                                                                             | Any public page: your website, a team page, a hosted CV       | Whether the page shows each value                     |
+| `other`                                                                            | A site that blocks programs, like ResearchGate or IEEE Xplore | Nothing: you compare it, and Kipi reminds you when to |
+| Ask your Claude to add one, or add the note in your [local copy](./local-copy.md). |
+
+Kipi reads a new profile once. After that, it reads again only when you change the link or click **Check now**, in the overview's Profile group or on the profile's page. LinkedIn, X and Google Scholar checks cost money, so a profile read in the last day keeps that answer. A profile that couldn't be read, or isn't shown to be yours yet, is read again at once.
 
 ## Prove a profile is yours
 
-For LinkedIn and X, Kipi compares nothing until the profile shows it's yours. Until then, the profile's page says "Not shown to be yours yet" with a code such as `kipi-3f8a2c1d`.
+For LinkedIn, X and ORCID, Kipi compares nothing until the profile shows it's yours. Until then, the profile's page says "Not shown to be yours yet" with a code such as `kipi-3f8a2c1d`.
 
 1. Copy the code. It's tied to that profile note.
-2. Paste it anywhere in your LinkedIn about section or your X bio.
+2. Paste it anywhere in your LinkedIn about section, your X bio or your ORCID biography.
 3. Click **Check now**.
 
-Once the code has shown at that link, the profile stays yours there and you can remove the code. Google Scholar needs no code, since Kipi searches it for your papers, not for a person.
+Once the code has shown at that link, the profile stays yours there and you can remove the code. An ORCID iD you linked on your account page needs no code. Google Scholar needs none either, since Kipi searches it for your papers, not for a person.
 
 ## Read the results
 
@@ -28,9 +39,29 @@ headline: LinkedIn says "BSc student at Northvale"   Paste: MSc Informatics appl
 
 A profile Kipi couldn't read (blocked, not found, or checks not set up) says why. Nothing from that read is compared, so a failed read never shows as drift.
 
+## GitHub
+
+Kipi reads your GitHub profile from the account you [connect](./projects.md#connect-github), so it needs no code. It's free and read once a day, so **Check now** leaves it out. Your follower count is kept with the profile.
+
 ## Google Scholar
 
 A Google Scholar profile checks up to **20** of your papers by title. Sensitive papers are never searched. A paper listed with a different year ("Google Scholar says 2025; the record says 2026"), or not listed at all, is flagged, with the year or the citation to paste.
+
+## ORCID
+
+An ORCID profile is also checked for every paper in your record except sensitive ones. A paper it doesn't list is flagged with its DOI to paste, which ORCID uses to bring it in.
+
+## Any page about you
+
+Use `page` for your own website, your page on a company's site, or a CV hosted somewhere public. Kipi looks for each value in the page's text, whatever its spacing or punctuation, and flags the ones the page doesn't show. Give it only values that should be there word for word.
+
+Kipi also flags a page that says something your [`never` list](./customization.md#words-never-to-write-about-you) rules out, such as an old certification claim.
+
+A page that is empty until its scripts run can't be read, and says so. Nothing is flagged as wrong from it.
+
+## Sites Kipi can't read
+
+ResearchGate, IEEE Xplore and some others refuse to be read by a program. Add those with `site: other` and a title. The note asks you to open the site, compare it, and mark the note **Correct**. It asks again after **90 days**.
 
 ## Surfaces
 
