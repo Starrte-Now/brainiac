@@ -65,7 +65,7 @@ export function profilesDue(sql: Sql): Array<{ readonly id: string; readonly rev
 export const nextProfileCheck = (sql: Sql, now: number): number | null =>
   profilesDue(sql).length > 0 ? now : null;
 
-function papersToFind(sql: Sql, most?: number): Array<PaperToFind> {
+function papersToFind(sql: Sql): Array<PaperToFind> {
   return sql
     .all<{ id: string; fm: string }>(
       "SELECT id, fm FROM notes WHERE type = 'Paper' AND deletedAt IS NULL AND class = 'normal' ORDER BY path",
@@ -75,13 +75,16 @@ function papersToFind(sql: Sql, most?: number): Array<PaperToFind> {
       const title = paperTitle(data);
       const doi = bareDoi(str(data["doi"]) ?? "");
       return title === undefined ? [] : [{ id: paper.id, title, ...(doi && { doi }) }];
-    })
-    .slice(0, most);
+    });
 }
 
 /** Each paper Google Scholar is asked about is a search that costs money. ORCID lists every work in one free answer. */
-const papersOn = (sql: Sql, site: "scholar" | "orcid") =>
-  papersToFind(sql, site === "scholar" ? SCHOLAR_PAPERS : undefined);
+const papersOn = (sql: Sql, site: "scholar" | "orcid"): Array<PaperToFind> =>
+  site === "orcid"
+    ? papersToFind(sql)
+    : papersToFind(sql)
+        .slice(0, SCHOLAR_PAPERS)
+        .map(({ id, title }) => ({ id, title }));
 
 const textsOf = (data: Fields): Partial<Record<ProfileField, string>> =>
   Object.fromEntries(
