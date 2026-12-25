@@ -1856,7 +1856,14 @@ button.danger:hover {
 }
 
 /* The source behind a value */
-dialog.evidence {
+.evidence {
+  position: fixed;
+  inset: 0;
+  height: fit-content;
+  margin: auto;
+  transition:
+    opacity var(--base) var(--ease),
+    scale var(--base) var(--ease);
   width: min(760px, calc(100vw - 32px));
   max-height: 88dvh;
   padding: 28px;
@@ -1865,8 +1872,9 @@ dialog.evidence {
   background: var(--bg-raised);
   color: var(--fg);
 }
-.evidence::backdrop {
-  background: var(--overlay);
+.evidence:is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+  scale: 0.97;
 }
 .evidence .close {
   float: right;
@@ -5019,4 +5027,114 @@ button.reader-copy {
 .dialog[data-ending-style],
 .accounts[data-ending-style] {
   transition-duration: 110ms;
+}
+
+/* One of a few answers */
+button.answers:not(.switch, .image) {
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  max-width: 100%;
+  border-radius: 10px;
+  padding: 0 12px;
+  text-align: left;
+}
+.answers > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.answers > svg {
+  flex: none;
+  color: var(--fg-muted);
+  transition: rotate 180ms var(--ease);
+}
+.answers[data-open] > svg {
+  rotate: 180deg;
+}
+.answers[data-placeholder] {
+  color: var(--fg-faint);
+}
+.fields button.answers:not(.switch, .image) {
+  width: 100%;
+  min-height: 48px;
+  background: none;
+  color: var(--fg);
+  font-size: 20px;
+  font-weight: 500;
+}
+.fields button.answers:is(:hover, [data-open]):not(.switch, .image) {
+  background: var(--bg-raised);
+}
+.answers-list {
+  min-width: max(var(--anchor-width, 0px), 200px);
+  max-height: min(var(--available-height, 340px), 340px);
+  padding: 6px;
+  overflow-y: auto;
+  border-radius: 16px;
+  background: var(--bg-raised);
+  color: var(--fg);
+  font: 500 17px / 1.3 var(--font);
+  box-shadow:
+    0 0 0 1px var(--border),
+    0 22px 44px -20px #000;
+  transform-origin: var(--transform-origin);
+  transition:
+    opacity 150ms ease,
+    scale 150ms var(--ease);
+}
+.answers-list:is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+  scale: 0.97;
+}
+.answers-list[data-ending-style] {
+  transition-duration: 100ms;
+}
+.answers-list [role="option"] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: 11px;
+  cursor: pointer;
+}
+.answers-list [data-highlighted] {
+  background: var(--bg-hover);
+}
+@media (max-width: 760px) {
+  .answers-list {
+    width: 100%;
+    max-width: none;
+    max-height: 70dvh;
+    padding: 12px 10px calc(16px + env(safe-area-inset-bottom));
+    border-radius: 20px 20px 0 0;
+  }
+}
+button.tickbox:not(.switch, .image) {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  min-height: 0;
+  padding: 0;
+  border: 2px solid var(--fg-faint);
+  border-radius: 7px;
+  background: none;
+  transition:
+    background-color var(--fast) ease,
+    border-color var(--fast) ease,
+    transform var(--base) var(--ease);
+}
+button.tickbox[data-checked]:not(.switch, .image) {
+  border-color: var(--ok);
+  background: var(--ok);
+}
+.tickbox .drawn-check {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+.tickbox .drawn-check path {
+  stroke: var(--bg);
 }

@@ -97,7 +97,8 @@ it("a shared upload lets the person choose which linked note to delete", async (
   vi.mocked(useRecord).mockReturnValue(record);
   await screen.rerender(<FilePage fileId={sha256} />);
   await expect.element(unlock).toBeEnabled();
-  await userEvent.selectOptions(screen.getByRole("combobox", { name: "Linked note" }), second.id);
+  await screen.getByRole("combobox", { name: "Linked note" }).click();
+  await screen.getByRole("option").nth(1).click();
   await userEvent.click(screen.getByRole("button", { name: "Delete note" }));
   const dialog = page.getByRole("alertdialog", { name: "Delete documents/b.md?" });
   await expect

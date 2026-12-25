@@ -5,6 +5,7 @@ import { forgetSecret, listSecrets, POLICIES, saveSecret } from "../secrets.ts";
 import type { Policy, Secret, SecretInput } from "../secrets.ts";
 import { ApproveButton } from "./Approval.tsx";
 import { Art } from "./Art.tsx";
+import { Pick } from "./Pick.tsx";
 
 function useSave(onSaved: () => void) {
   const [asked, setAsked] = useState<{ readonly input: SecretInput; readonly challenge: string }>();
@@ -42,20 +43,15 @@ function PolicySelect({
   readonly onChange: (policy: Policy) => void;
 }) {
   return (
-    <select
+    <Pick
       id={id}
       value={value}
-      onChange={(event) => {
-        const picked = POLICIES.find(({ policy }) => policy === event.currentTarget.value);
+      options={POLICIES.map(({ policy, label }) => ({ value: policy, label }))}
+      onPick={(next) => {
+        const picked = POLICIES.find(({ policy }) => policy === next);
         if (picked) onChange(picked.policy);
       }}
-    >
-      {POLICIES.map(({ policy, label }) => (
-        <option key={policy} value={policy}>
-          {label}
-        </option>
-      ))}
-    </select>
+    />
   );
 }
 

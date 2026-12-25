@@ -8,6 +8,7 @@ import type { SubmitEvent } from "react";
 import { leaveCompany, removeMember, ROLE_NAMES, sendInvite, setRole, withdrawInvite } from "../companies.ts";
 import type { CompanyMember, CompanyRecord, Done } from "../companies.ts";
 import { CompanyFrame, CompanyHead } from "./Company.tsx";
+import { Pick } from "./Pick.tsx";
 
 const day = (at: number) => new Date(at).toLocaleDateString(undefined, { dateStyle: "medium" });
 
@@ -25,23 +26,15 @@ function RoleSelect({
   readonly onChange: (role: Role) => void;
 }) {
   return (
-    <select
+    <Pick
       id={id}
       name={name}
       value={value}
       disabled={disabled}
-      aria-label={id ? undefined : "Role"}
-      onChange={(event) => {
-        const role = event.currentTarget.value;
-        if (isRole(role)) onChange(role);
-      }}
-    >
-      {ROLES.map((role) => (
-        <option key={role} value={role}>
-          {ROLE_NAMES[role].label}
-        </option>
-      ))}
-    </select>
+      label={id ? undefined : "Role"}
+      options={ROLES.map((role) => ({ value: role, label: ROLE_NAMES[role].label }))}
+      onPick={(role) => isRole(role) && onChange(role)}
+    />
   );
 }
 

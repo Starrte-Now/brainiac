@@ -19,6 +19,7 @@ import { choiceLabel, fieldLabel, plainly } from "../names.ts";
 import { SiteLink, usePeeks } from "./Peeks.tsx";
 import { Sources } from "./Sources.tsx";
 import { Switch } from "./Switch.tsx";
+import { Pick } from "./Pick.tsx";
 
 const TYPING_MS = 400;
 
@@ -197,39 +198,37 @@ function FieldInput({
       (note) => note.id !== noteId,
     );
     control = (
-      <select
+      <Pick
         id={id}
         value={text}
         disabled={disabled}
-        onChange={(event) => commit(event.currentTarget.value)}
-      >
-        <option value="" disabled={spec.required}>
-          {spec.required ? "Choose a project" : "No source"}
-        </option>
-        {text && !choices.some((note) => note.id === text) && <option value={text}>Unavailable</option>}
-        {choices.map((note) => (
-          <option key={note.id} value={note.id}>
-            {titleOf(note)}
-          </option>
-        ))}
-      </select>
+        empty="Choose a project"
+        options={[
+          ...(spec.required ? [] : [{ value: "", label: "No source" }]),
+          ...(text && !choices.some((note) => note.id === text)
+            ? [{ value: text, label: "Unavailable" }]
+            : []),
+          ...choices.map((note) => ({ value: note.id, label: titleOf(note) })),
+        ]}
+        onPick={commit}
+      />
     );
   } else if (spec.values)
     control = (
-      <select
+      <Pick
         id={id}
         value={text}
         disabled={disabled}
-        onChange={(event) => commit(event.currentTarget.value)}
-      >
-        {!spec.required && <option value="">None</option>}
-        {!spec.values.includes(text) && text !== "" && <option value={text}>{choiceLabel(text)}</option>}
-        {spec.values.map((value) => (
-          <option key={value} value={value}>
-            {choiceLabel(value)}
-          </option>
-        ))}
-      </select>
+        options={[
+          ...(spec.required ? [] : [{ value: "", label: "None" }]),
+          ...(text !== "" && !spec.values.includes(text) ? [text] : []).map((kept) => ({
+            value: kept,
+            label: choiceLabel(kept),
+          })),
+          ...spec.values.map((value) => ({ value, label: choiceLabel(value) })),
+        ]}
+        onPick={commit}
+      />
     );
   else if (spec.kind === "boolean")
     control = <Switch id={id} disabled={disabled} checked={field.value === true} onCheckedChange={commit} />;

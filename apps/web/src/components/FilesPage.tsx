@@ -42,6 +42,7 @@ import { Checklist } from "./Onboarding.tsx";
 import { Piles } from "./Piles.tsx";
 import { Say } from "./Say.tsx";
 import { PickedThumb } from "./Thumb.tsx";
+import { Pick } from "./Pick.tsx";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -535,19 +536,14 @@ export function FilesPage() {
             >
               {chosen.size === shelf.all.length ? "None" : "All"}
             </button>
-            <select
-              aria-label="Say what the chosen files are"
+            <Pick
+              label="Say what the chosen files are"
               disabled={chosen.size === 0 || !online}
               value=""
-              onChange={(event) => void sayChosen(event.currentTarget.value)}
-            >
-              <option value="">They are…</option>
-              {KIND_CHOICES.map(([kind, label]) => (
-                <option key={kind} value={kind}>
-                  {label}
-                </option>
-              ))}
-            </select>
+              empty="They are…"
+              options={KIND_CHOICES.map(([value, label]) => ({ value, label }))}
+              onPick={(kind) => void sayChosen(kind)}
+            />
             {online && chosen.size > 0 && (
               <DeleteChosen
                 files={shelf.all.filter(({ file }) => chosen.has(file.sha256))}

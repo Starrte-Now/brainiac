@@ -27,11 +27,13 @@ export default defineConfig({
         optimizeDeps: {
           include: [
             "@ui-sdk/react/alert-dialog",
+            "@ui-sdk/react/checkbox",
             "@ui-sdk/react/command",
             "@ui-sdk/react/dialog",
             "@ui-sdk/react/drawer",
             "@ui-sdk/react/hover-card",
             "@ui-sdk/react/menu",
+            "@ui-sdk/react/select",
             "@ui-sdk/react/switch",
             "@ui-sdk/react/toast",
             "@ui-sdk/react/tooltip",
