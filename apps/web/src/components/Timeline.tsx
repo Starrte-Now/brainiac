@@ -1,8 +1,8 @@
-import { Link } from "@tanstack/react-router";
 import { useCallback, useState } from "react";
 
 import { lanesOf, yearOf } from "../years.ts";
 import type { Years } from "../years.ts";
+import { NoteLink } from "./Beside.tsx";
 
 const LANE = 38;
 const SHOWN = 5;
@@ -20,10 +20,15 @@ function textWidth(text: string) {
 export function Timeline({
   years,
   now,
+  beside,
+  open,
   onPoint,
 }: {
   readonly years: Years;
   readonly now: number;
+  /** Whether a note opens beside the record, and the one that is open there. */
+  readonly beside: boolean;
+  readonly open: string | undefined;
   readonly onPoint: (noteId: string) => void;
 }) {
   const [width, setWidth] = useState(0);
@@ -62,9 +67,10 @@ export function Timeline({
             .filter(({ lane }) => lane < shown)
             .map(({ moment, name, lane, left, width: size, label, room }) => (
               <li key={moment.noteId} style={{ left, top: lane * LANE, width: size }}>
-                <Link
-                  to="/n/$noteId"
-                  params={{ noteId: moment.noteId }}
+                <NoteLink
+                  noteId={moment.noteId}
+                  beside={beside}
+                  open={open}
                   className="moment"
                   data-kind={moment.kind}
                   data-type={moment.kind === "span" ? moment.type : undefined}
@@ -74,7 +80,7 @@ export function Timeline({
                 >
                   <i aria-hidden />
                   <span style={{ maxWidth: Math.ceil(room) }}>{name}</span>
-                </Link>
+                </NoteLink>
               </li>
             ))}
         </ul>

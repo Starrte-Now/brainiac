@@ -30,7 +30,9 @@ function trigger(control: HTMLElement | undefined): boolean {
 /** The next line of a list, or the one before. From nowhere it starts at the first one in sight. */
 function step(by: 1 | -1): boolean {
   const rows = inMain("[data-line]").filter(seen);
-  const from = document.activeElement;
+  // With a note open beside the list, the list goes on from that note's line and opens each one it comes to.
+  const beside = inMain("[data-beside]").length > 0;
+  const from = beside ? rows.find((row) => row.hasAttribute("aria-current")) : document.activeElement;
   const at = from?.closest(".main") ? from : null;
   const top = document.querySelector(".bar")?.getBoundingClientRect().bottom ?? 0;
   const next = at
@@ -44,6 +46,7 @@ function step(by: 1 | -1): boolean {
   if (!next) return rows.length > 0;
   next.focus({ preventScroll: true });
   next.scrollIntoView({ block: "nearest" });
+  if (beside) next.click();
   return true;
 }
 

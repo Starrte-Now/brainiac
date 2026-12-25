@@ -45,6 +45,9 @@ export default {
         await page.keyboard.press("Enter");
         await page.waitForURL(/\/n\/\w{26}$/);
         await page.locator("[data-back]").waitFor();
+        const opened = page.url();
+        await page.keyboard.press("j");
+        await page.waitForURL((url) => /\/n\/\w{26}$/.test(url.pathname) && url.href !== opened);
         await page.keyboard.press("Escape");
         await page.waitForURL((url) => url.pathname === "/");
       },

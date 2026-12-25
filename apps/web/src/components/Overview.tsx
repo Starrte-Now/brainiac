@@ -3,14 +3,14 @@ import { Tooltip } from "@base-ui/react/tooltip";
 import { useAutoAnimate } from "@formkit/auto-animate/react";
 import { ArrowsClockwise, ArrowsLeftRight, Check, Circle, WarningCircle } from "@phosphor-icons/react";
 import type { Icon } from "@phosphor-icons/react";
-import { Link, useLocation } from "@tanstack/react-router";
+import { Link, useLocation, useSearch } from "@tanstack/react-router";
 import { motion } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Skeleton } from "skullet/react";
 
 import { glance, isYear, scoreOf, shortDetail } from "../glance.ts";
 import { useMedia, WIDE } from "../media.ts";
-import { LIST, SPRING } from "../motion.ts";
+import { LIST, PHONE, SPRING } from "../motion.ts";
 import { questionsOf } from "../questions.ts";
 import { groupLabel, groupRank, nameOf, plainLine } from "../names.ts";
 import { fileOfNote, useRecord } from "../record.ts";
@@ -19,6 +19,7 @@ import { overviewOf, parsedNotes } from "../review.ts";
 import { useCurrentInView } from "../tabrow.ts";
 import { yearsOf } from "../years.ts";
 import { AddFile } from "./AddFile.tsx";
+import { Beside, NoteLink } from "./Beside.tsx";
 import { CheckProfiles } from "./Drift.tsx";
 import { Checklist } from "./Onboarding.tsx";
 import { NeedsYou, useNeed } from "./NeedsYou.tsx";
@@ -132,6 +133,8 @@ function Row({
   hovered,
   marks,
   cameFrom,
+  beside,
+  open,
   onHover,
 }: {
   readonly item: Item;
@@ -146,6 +149,8 @@ function Row({
   /** Some row of its list shows a mark, so the rest keep room for one. */
   readonly marks: boolean;
   readonly cameFrom: string | undefined;
+  readonly open: string | undefined;
+  readonly beside: boolean;
   readonly onHover: (noteId: string | undefined) => void;
 }) {
   const row = useOpened(hovered);
@@ -174,20 +179,22 @@ function Row({
       onPointerEnter={({ pointerType }) => pointerType !== "touch" && onHover(item.noteId)}
     >
       {hovered && <motion.span layoutId="row-hover" className="row-hover" transition={SPRING} />}
-      <Link
-        to="/n/$noteId"
-        params={{ noteId: item.noteId }}
+      <NoteLink
+        noteId={item.noteId}
+        beside={beside}
+        open={open}
         className="headline"
         data-line
         onFocus={() => onHover(item.noteId)}
         aria-label={name === glanced.name ? item.headline : name}
         // Only the title that travels: Chrome takes five seconds to snapshot a thousand named rows.
-        style={goingTo || cameFrom === title.viewTransitionName ? title : undefined}
+        // While the note is open beside the list, its title there is the one that does.
+        style={open !== item.noteId && (goingTo || cameFrom === title.viewTransitionName) ? title : undefined}
       >
         <span className="name">{plainLine(name)}</span>
         {detail && <small>{plainLine(shortDetail(detail))}</small>}
         {long && <small className={flagged ? "warn" : undefined}>{said}</small>}
-      </Link>
+      </NoteLink>
       {(asks.length > 0 || aside) && (
         <span className={flagged ? "aside warn" : "aside"}>
           {asks.length > 0 ? (
@@ -224,7 +231,7 @@ function previewOf(items: ReadonlyArray<Item>): ReadonlyArray<Item> {
 }
 
 /** Every kind has the same path, so the hash decides which is the one shown. */
-const ONE = { exact: true, includeHash: true };
+const ONE = { exact: true, includeHash: true, includeSearch: false };
 
 /** One kind at a time, or a little of each. Its place is in the address, so Back and a reload keep it. */
 function Kinds({ groups }: { readonly groups: ReadonlyArray<readonly [string, ReadonlyArray<Item>]> }) {
@@ -253,8 +260,12 @@ function Group({
   fileFor,
   scoreFor,
   cameFrom,
+  beside,
+  open,
   onPoint,
 }: {
+  readonly open: string | undefined;
+  readonly beside: boolean;
   readonly cameFrom: string | undefined;
   readonly scoreFor: (noteId: string) => string | undefined;
   readonly onPoint: (noteId: string) => void;
@@ -296,6 +307,8 @@ function Group({
             hovered={hovered === item.noteId}
             marks={!listed.every(quiet)}
             cameFrom={cameFrom}
+            beside={beside}
+            open={open}
             onHover={(noteId) => {
               setHovered(noteId);
               if (noteId) onPoint(noteId);
@@ -344,6 +357,8 @@ export function Overview() {
   const [cameFrom] = useState(titleLeft);
   const wide = useMedia(WIDE);
   const [pointed, point] = usePointed();
+  const { note: openNote } = useSearch({ strict: false });
+  const beside = !useMedia(PHONE);
   // Values to check are marked on their own rows here.
   const need = useNeed(true);
   const hash = useLocation({ select: (location) => location.hash });
@@ -391,7 +406,9 @@ export function Overview() {
       {kind === undefined && <NeedsYou need={need} here="review" />}
       {groups.length > 1 && <Kinds groups={groups} />}
       {kind === undefined && <Checklist items={items} files={files.length} />}
-      {kind === undefined && years && <Timeline years={years} now={now} onPoint={point} />}
+      {kind === undefined && years && (
+        <Timeline years={years} now={now} beside={beside} open={openNote} onPoint={point} />
+      )}
       <div className="record-list">
         <Tooltip.Provider delay={450}>
           {open.map(([type, group], index) => (
@@ -404,17 +421,20 @@ export function Overview() {
               asks={asks}
               fileFor={fileFor}
               cameFrom={cameFrom}
+              beside={beside}
+              open={openNote}
               scoreFor={(noteId) => scoreOf(byId.get(noteId)?.data)}
               onPoint={point}
             />
           ))}
         </Tooltip.Provider>
       </div>
-      {wide && shown && (
+      {wide && shown && openNote === undefined && (
         <aside className="peek" aria-hidden inert>
           <Peek client={client} manifest={manifest} files={files} notes={notes} item={shown} now={now} />
         </aside>
       )}
+      <Beside noteId={openNote} label={items.find(({ noteId }) => noteId === openNote)?.headline} />
     </section>
   );
 }
