@@ -171,7 +171,11 @@ const FileText = type({
   pages: type({ page: "number", text: "string" }).readonly().array().readonly(),
   reach: Reach,
 });
-const FileHit = type({ sha256: "string", page: "number", before: "string", said: "string", after: "string" });
+const FileHit = type({
+  sha256: "string",
+  page: "number",
+  "line?": type({ before: "string", said: "string", after: "string" }).readonly(),
+});
 const Found = type({ found: FileHit.readonly().array().readonly() });
 
 const Handoff = type({

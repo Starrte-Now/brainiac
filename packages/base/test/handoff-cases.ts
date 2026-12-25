@@ -145,10 +145,10 @@ export const handoffCases: Record<string, Case> = {
       const unsorted = add("unsorted", ["Cumulative credits: 240"]);
       add("card", ["Cumulative visits to the consulate"], "passport");
 
-      const find = (text: string) => findInFiles(sql, text, human);
+      const find = (text: string, passkey = false) => findInFiles(sql, text, human, passkey);
       same(find("cumulative gpa"), [
-        { sha256: letter, page: 1, before: "", said: "Cumulative GPA", after: "  3.91" },
-        { sha256: transcript, page: 2, before: "", said: "Cumulative GPA", after: "  3.91 / 4.00" },
+        { sha256: letter, page: 1, line: { before: "", said: "Cumulative GPA", after: "  3.91" } },
+        { sha256: transcript, page: 2, line: { before: "", said: "Cumulative GPA", after: "  3.91 / 4.00" } },
       ]);
       same(
         ["CUMUL", "montreal", "field   methods"].map((text) => {
@@ -166,10 +166,21 @@ export const handoffCases: Record<string, Case> = {
       );
       for (const nothing of ["", "  ", "gpa cumulative", '"*\0', "240"]) same(find(nothing), [], nothing);
       const agent = via(connection);
-      same(findInFiles(sql, "cumulative", agent), {
+      same(findInFiles(sql, "cumulative", agent, true), {
         status: "forbidden",
         reason: "Agents search with their own tools.",
       });
+
+      // One with a picture stays closed. Its text is searched, but what it says takes a passkey.
+      const cv = upload(sql, key, Buffer.from("%PDF-1.7\ncv"), "application/pdf").sha256;
+      const read = { text: "Volunteering since 2023", pages: ["Volunteering since 2023"], more: true };
+      equal(installFile(sql, key, fileJob(sql, cv), read, [], T0), "installed");
+      ok("file" in classifyFile(sql, cv, "cv", human));
+      equal(installFile(sql, key, fileJob(sql, cv), read, [], T0), "installed");
+      same(find("volunteering"), [{ sha256: cv, page: 1 }]);
+      same(find("volunteering", true), [
+        { sha256: cv, page: 1, line: { before: "", said: "Volunteering", after: " since 2023" } },
+      ]);
 
       const words = fileWords(sql, transcript, human, false);
       ok("pages" in words);

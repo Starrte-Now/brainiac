@@ -368,7 +368,8 @@ export async function serveApi(
     return serveSecrets(request, body, record, caller, signedFor);
   if (pathname === "/api/files/find" && post) {
     if (typeof body.text !== "string") return failed(400, "Say what to look for.");
-    const found = await record.findInFiles(body.text, caller);
+    const { passkey } = await person.checked();
+    const found = await record.findInFiles(body.text, passkey, caller);
     return "status" in found ? refusal(found) : json({ found });
   }
   if (pathname === "/api/files") {

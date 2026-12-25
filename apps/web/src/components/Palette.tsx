@@ -118,7 +118,7 @@ const Crop = ({ line }: { readonly line: Line }) => (
   </span>
 );
 
-type Line = Pick<FileHit, "before" | "said" | "after">;
+type Line = NonNullable<FileHit["line"]>;
 
 /** The line of a note's text that says something, or undefined where none does. */
 function lineIn(body: string, asked: string): Line | undefined {
@@ -285,7 +285,11 @@ function Results({ close: shut }: { readonly close: () => void }) {
                   });
                 }}
               >
-                <Crop line={hit} />
+                {hit.line ? (
+                  <Crop line={hit.line} />
+                ) : (
+                  <span className="crop">Your passkey shows the line.</span>
+                )}
                 <span className="n">
                   {fileLabel(file)}
                   <small>Page {hit.page}</small>
@@ -376,7 +380,7 @@ function Results({ close: shut }: { readonly close: () => void }) {
       </Command.List>
       {page && (
         <div className="palette-page" aria-hidden>
-          <Proof proof={page} value={picked?.hit.said ?? chosen?.value} />
+          <Proof proof={page} value={picked?.hit.line?.said ?? chosen?.value} />
         </div>
       )}
       <footer className="palette-keys">

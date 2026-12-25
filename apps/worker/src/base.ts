@@ -1481,9 +1481,9 @@ export class Base extends DurableObject<Env> {
     return "status" in ctx ? ctx : fileWords(this.sql, sha256, ctx, passkey);
   }
 
-  findInFiles(text: string, caller: Caller): ReturnType<typeof findInFiles> {
+  findInFiles(text: string, passkey: boolean, caller: Caller): ReturnType<typeof findInFiles> {
     const ctx = this.context(caller);
-    return "status" in ctx ? ctx : findInFiles(this.sql, text, ctx);
+    return "status" in ctx ? ctx : findInFiles(this.sql, text, ctx, passkey);
   }
 
   retryFile(sha256: string, caller: Caller): ReturnType<typeof retryFile> {
