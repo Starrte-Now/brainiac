@@ -29,6 +29,7 @@ import { diaryCases } from "./diary-cases.ts";
 import { fillCases } from "./fill-cases.ts";
 import { githubCases } from "./github-cases.ts";
 import { handoffCases } from "./handoff-cases.ts";
+import { backupCases } from "./backup-cases.ts";
 import { importCases } from "./import-cases.ts";
 import { ingestCases } from "./ingest-cases.ts";
 import { keptCases } from "./kept-cases.ts";
@@ -178,6 +179,7 @@ export const cases: Record<string, Case> = {
   ...toolCases,
   ...githubCases,
   ...orcidCases,
+  ...backupCases,
   ...importCases,
   ...organizeCases,
   "a new record migrates to the latest version": (sql) => {
