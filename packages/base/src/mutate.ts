@@ -56,6 +56,7 @@ import {
   notePaths,
   otherSidecars,
   putNote,
+  toldOf,
   TOMBSTONE_MS,
   toldOf,
   usedPaths,

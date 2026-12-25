@@ -118,7 +118,7 @@ const isPeriod = (value: unknown): value is string =>
 const today = (now: number) => new Date(now).toISOString().slice(0, 10);
 const DAY_MS = 24 * 60 * 60_000;
 
-export const REMIND_DAYS = [60, 30, 7, 0] as const;
+const REMIND_DAYS = [60, 30, 7, 0] as const;
 export type Stage = (typeof REMIND_DAYS)[number];
 
 const daysLeft = (expires: string, now: number) =>

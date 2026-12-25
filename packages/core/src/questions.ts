@@ -42,7 +42,7 @@ export interface Edit {
   readonly ops: ReadonlyArray<PatchOp>;
 }
 
-export const QUESTION_CAP = 5;
+const QUESTION_CAP = 5;
 const SOON_DAYS = 7;
 const DAY_MS = 24 * 60 * 60_000;
 const NOT_APPLICABLE = "not_applicable";

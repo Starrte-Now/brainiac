@@ -18,7 +18,7 @@ export const LEVELS: ReadonlyArray<Level> = ["read", "propose", "write"];
 export const isLevel = (value: unknown): value is Level => LEVELS.some((level) => level === value);
 
 /** The default hold window (the owner's call in #47). */
-export const HOLD_DAYS = 3;
+const HOLD_DAYS = 3;
 const MAX_HOLD_DAYS = 365;
 
 export interface Connection {

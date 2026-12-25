@@ -25,7 +25,7 @@ const orcidOf = (url: string) => bareOrcid(url.trim().replace(/\/+$/, ""));
 
 export const CHECK_CACHE_MS = DAY_MS;
 
-export const SCHOLAR_PAPERS = 20;
+const SCHOLAR_PAPERS = 20;
 
 interface PaperToFind {
   readonly id: string;

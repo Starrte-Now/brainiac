@@ -195,7 +195,7 @@ const taken = (clientId: string): ServerMessage => ({
   reason: "This client id belongs to another connection.",
 });
 
-export function hello(
+function hello(
   sql: Sql,
   message: Hello,
   ctx: Pick<Context, "actor" | "now">,

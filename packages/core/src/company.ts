@@ -8,18 +8,6 @@ export const ROLES = ["owner", "editor", "viewer"] as const;
 export type Role = (typeof ROLES)[number];
 export const isRole = (value: unknown): value is Role => ROLES.some((role) => role === value);
 
-/** What an address is for. A form names its purpose in its own words, so these stay few and plain. */
-export const CONTACT_USES = [
-  "general",
-  "applications",
-  "billing",
-  "legal",
-  "support",
-  "press",
-  "hiring",
-  "security",
-] as const;
-
 const sources = { kind: "list" } as const;
 const links = { kind: "mapping", example: "{site: https://acme.example}" } as const;
 

@@ -13,7 +13,7 @@ export const HEALTH_MS = 7 * DAY_MS;
 
 export const LINKS_ACTOR = "connector:links";
 
-export const EXCERPT = 500;
+const EXCERPT = 500;
 
 export interface LinkWork {
   readonly url: string;

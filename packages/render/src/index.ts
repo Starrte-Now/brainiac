@@ -1,4 +1,4 @@
-export { HeicViewer, ImageViewer, photoSize, SandboxedFrame } from "./image.tsx";
+export { HeicViewer, ImageViewer, SandboxedFrame } from "./image.tsx";
 export { Markdown } from "./markdown.tsx";
 export type { Spot } from "./formatted.tsx";
 export type { PageOf } from "./words.ts";

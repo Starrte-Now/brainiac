@@ -4,7 +4,7 @@ import type { Check, ReviewNote } from "./review.ts";
 import { broken, ruleText } from "./rules.ts";
 import type { Rule } from "./rules.ts";
 
-export const SITES = {
+const SITES = {
   linkedin: "LinkedIn",
   x: "X",
   scholar: "Google Scholar",
