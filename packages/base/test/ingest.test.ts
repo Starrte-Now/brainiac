@@ -63,6 +63,7 @@ describe("inRows", () => {
     ["lacks a number", read, ["Reading\nListening    27\nTotal score  104 / 120"]],
     ["has another in its place", read, ["Reading      23\nListening    27\nTotal score  104 / 120"]],
     ["lacks a grade", ["Field Methods ACumulative GPA 3.91"], ["Field Methods\nCumulative GPA  3.91"]],
+    ["is far more than a document says", read, [`${rows[0]}${" x".repeat(2 * 1024 * 1024)}`]],
     ["has other pages", read, [...rows, "One more"]],
     ["came to nothing", read, [""]],
     ["didn't happen", read, undefined],
