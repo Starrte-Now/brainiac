@@ -3616,6 +3616,42 @@ button.shelved-open:hover:not(.primary) {
   min-height: 48px;
   padding-block: 8px;
 }
+.record-list .item[data-open] {
+  z-index: 1;
+}
+/* What an opened row half covers fades out from under it. */
+.record-list .item[data-open] .row-hover {
+  box-shadow: 0 12px 12px -2px var(--bg);
+}
+.record-list .name {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  /* Nothing can be pointed at with a finger, so there a long name always has its second line. */
+  -webkit-line-clamp: 2;
+}
+@media (hover: hover) {
+  .record-list .name {
+    -webkit-line-clamp: 1;
+    word-break: break-all;
+  }
+  /* A fourth line would hide the whole of the row below. The page beside the list has the full name. */
+  .record-list [data-open] .name {
+    -webkit-line-clamp: 3;
+    word-break: normal;
+  }
+  .record-list .item small:not(.warn) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+.item .when {
+  flex: none;
+  color: var(--fg-muted);
+  font-size: var(--small);
+  font-variant-numeric: tabular-nums;
+}
 .values > .group {
   padding-inline: 16px;
 }

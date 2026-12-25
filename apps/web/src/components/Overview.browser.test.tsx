@@ -7,6 +7,7 @@ import { useRecord } from "../record.ts";
 import { Tour } from "./Onboarding.tsx";
 import { Overview, titleTransition } from "./Overview.tsx";
 import "../styles.css";
+import "../look.css";
 
 vi.mock(import("../record.ts"), async (original) => ({
   ...(await original()),
@@ -100,6 +101,41 @@ it("shows a few of each kind, with all of one a press away", async () => {
   await screen.getByRole("link", { name: "Overview" }).click();
   await expect.element(screen.getByRole("link", { name: "Pianist" })).toBeVisible();
   await expect.element(screen.getByRole("link", { name: "Piece 8" })).not.toBeInTheDocument();
+});
+
+it("cuts a long name to one line, and opens it over the rows below without moving them", async () => {
+  const long = "A lightweight attention-guided network for early detection of leaf disease ".repeat(3).trim();
+  withNotes(piano(id(1), "facts/long.md", long), piano(id(2), "facts/short.md", "Zither"));
+  await using screen = await render(<Overview />);
+  const row = screen.getByRole("listitem").filter({ hasText: "A lightweight" });
+  const next = screen.getByRole("listitem").filter({ hasText: "Zither" });
+  await expect.element(next).toBeVisible();
+  const height = () => row.element().getBoundingClientRect().height;
+  const topOf = (item: typeof row) => item.element().getBoundingClientRect().top;
+  const gap = () => topOf(next) - topOf(row);
+  const [closed, before] = [height(), gap()];
+  await row.hover();
+  await expect.poll(height).toBeGreaterThan(closed);
+  expect(gap()).toBeCloseTo(before);
+  const bottom = (item: typeof row) => item.element().getBoundingClientRect().bottom;
+  expect(bottom(next)).toBeGreaterThan(bottom(row));
+  await screen.getByRole("heading", { level: 2 }).hover();
+  await expect.poll(height).toBe(closed);
+});
+
+it("marks only what isn't checked, and says when a whole kind is", async () => {
+  const checked = `verified: {by: human, at: ${isoDay()}, rev: 3, fields: [], body: true}\n`;
+  const first = piano(id(1), "facts/one.md", "Piece one", checked);
+  withNotes(first, piano(id(2), "facts/two.md", "Piece two"));
+  await using screen = await render(<Overview />);
+  await expect.element(screen.getByRole("listitem").first()).toBeVisible();
+  expect(screen.container.querySelectorAll(".item .mark-icon svg")).toHaveLength(1);
+  await expect.element(screen.getByText("all checked")).not.toBeInTheDocument();
+  withNotes(first);
+  await screen.rerender(<Overview />);
+  await expect.element(screen.getByText("1 · all checked")).toBeVisible();
+  await expect.element(screen.getByRole("img", { name: "Checked", exact: true })).toBeInTheDocument();
+  await expect.poll(() => screen.container.querySelectorAll(".item .mark-icon")).toHaveLength(0);
 });
 
 const named = (container: HTMLElement) =>

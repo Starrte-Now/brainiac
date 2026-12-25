@@ -5,10 +5,10 @@ import { ArrowsClockwise, ArrowsLeftRight, Check, Circle, WarningCircle } from "
 import type { Icon } from "@phosphor-icons/react";
 import { Link, useLocation } from "@tanstack/react-router";
 import { motion } from "motion/react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Skeleton } from "skullet/react";
 
-import { glance, scoreOf } from "../glance.ts";
+import { glance, isYear, scoreOf, shortDetail } from "../glance.ts";
 import { useMedia, WIDE } from "../media.ts";
 import { LIST, SPRING } from "../motion.ts";
 import { questionsOf } from "../questions.ts";
@@ -104,6 +104,24 @@ export function MarkIcon({ mark, settles = false }: { readonly mark: Mark; reado
   );
 }
 
+/** Opens a row's cut-off words over the row below. The list keeps its height, so no row moves from under the pointer. */
+function useOpened(open: boolean) {
+  const row = useRef<HTMLLIElement>(null);
+  useLayoutEffect(() => {
+    const element = row.current;
+    if (!open || !element) return;
+    const height = () => element.getBoundingClientRect().height;
+    const closed = height();
+    element.dataset["open"] = "";
+    element.style.marginBottom = `${closed - height()}px`;
+    return () => {
+      delete element.dataset["open"];
+      element.style.marginBottom = "";
+    };
+  }, [open]);
+  return row;
+}
+
 function Row({
   item,
   file,
@@ -112,6 +130,7 @@ function Row({
   index,
   first,
   hovered,
+  marks,
   cameFrom,
   onHover,
 }: {
@@ -124,9 +143,12 @@ function Row({
   /** The first kind on the page: the tour shows what a mark is on its first row. */
   readonly first: boolean;
   readonly hovered: boolean;
+  /** Some row of its list shows a mark, so the rest keep room for one. */
+  readonly marks: boolean;
   readonly cameFrom: string | undefined;
   readonly onHover: (noteId: string | undefined) => void;
 }) {
+  const row = useOpened(hovered);
   const title = titleTransition(item.noteId);
   const goingTo = useLocation({ select: ({ pathname }) => pathname === `/n/${item.noteId}` });
   const flagged = item.mark === "wrong" || item.mark === "conflict";
@@ -142,12 +164,14 @@ function Row({
   const aside = long ? "" : said;
   return (
     <li
+      ref={row}
       className="item"
       data-tour={first && index === 0 ? "marks" : undefined}
       data-mark={item.mark}
       data-superseded={item.superseded || undefined}
       style={{ "--i": Math.min(index, 12) }}
-      onPointerEnter={() => onHover(item.noteId)}
+      // A finger that lands on a row is most often scrolling past it.
+      onPointerEnter={({ pointerType }) => pointerType !== "touch" && onHover(item.noteId)}
     >
       {hovered && <motion.span layoutId="row-hover" className="row-hover" transition={SPRING} />}
       <Link
@@ -160,8 +184,8 @@ function Row({
         // Only the title that travels: Chrome takes five seconds to snapshot a thousand named rows.
         style={goingTo || cameFrom === title.viewTransitionName ? title : undefined}
       >
-        {plainLine(name)}
-        {detail && <small>{plainLine(detail)}</small>}
+        <span className="name">{plainLine(name)}</span>
+        {detail && <small>{plainLine(shortDetail(detail))}</small>}
         {long && <small className={flagged ? "warn" : undefined}>{said}</small>}
       </Link>
       {(asks.length > 0 || aside) && (
@@ -175,11 +199,19 @@ function Row({
           {aside}
         </span>
       )}
-      {value !== undefined && <span className="value">{value}</span>}
-      {item.superseded ? <span className="mark-icon" /> : <MarkIcon mark={item.mark} />}
+      {value !== undefined && (
+        <span className={isYear(value) && score === undefined ? "when" : "value"}>{value}</span>
+      )}
+      {quiet(item) ? marks && <span className="mark-icon" /> : <MarkIcon mark={item.mark} />}
+      {item.mark === "checked" && !item.superseded && (
+        <span className="sr-only" role="img" aria-label="Checked" />
+      )}
     </li>
   );
 }
+
+/** Checked is how things should be, so only what isn't gets a mark. */
+const quiet = ({ mark, superseded }: Item) => superseded || mark === "checked";
 
 const PREVIEW = 4;
 
@@ -240,7 +272,11 @@ function Group({
   return (
     <section className="group">
       <h2>
-        {groupLabel(type)} <span className="count">{items.length}</span>
+        {groupLabel(type)}{" "}
+        <span className="count">
+          {items.length}
+          {items.every(quiet) && " · all checked"}
+        </span>
         {type === "Profile" && (
           <span className="group-action">
             <CheckProfiles />
@@ -258,6 +294,7 @@ function Group({
             index={index}
             first={first}
             hovered={hovered === item.noteId}
+            marks={!listed.every(quiet)}
             cameFrom={cameFrom}
             onHover={(noteId) => {
               setHovered(noteId);
