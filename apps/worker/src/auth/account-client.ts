@@ -14,6 +14,9 @@ export const LABELS = `{
 
 export const ACCOUNT_SCRIPT = `// This page opened, so sign-in did its work (pages.ts, "kipi:sent-back").
 try { sessionStorage.removeItem("kipi:sent-back"); } catch {}
+// Every change says whose page this is, so one left open while another tab switched changes nobody else's account.
+const send = window.fetch.bind(window);
+window.fetch = (url, init = {}) => send(url, ME && String(url).startsWith("/") ? { ...init, headers: { ...init.headers, "x-kipi-user": ME } } : init);
 // The site says so when a change needs the person's passkey: the record names the exact change, and they sign that.
 const signed = async (url, body) => {
   const send = (challenge) => fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(challenge === undefined ? body : { ...body, challenge }) });
@@ -222,7 +225,7 @@ if (orcidUnlink) orcidUnlink.onclick = run(async () => {
 });
 document.getElementById("sign-out").onclick = run(async () => {
   await kipiAuth.ready;
-  location.href = await kipiAuth.leave();
+  location.href = await kipiAuth.leave(ME);
 });`;
 
 export const ACCOUNT_STYLES = `main{max-width:844px}h1{margin-bottom:20px}

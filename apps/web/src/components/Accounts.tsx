@@ -34,9 +34,9 @@ async function open(account: SignedIn) {
   else failed();
 }
 
-async function leave() {
+async function leave({ user }: SignedIn) {
   await letGo();
-  const next = await globalThis.kipiAuth?.leave().catch(() => undefined);
+  const next = await globalThis.kipiAuth?.leave(user).catch(() => undefined);
   if (next === undefined) failed();
   else location.assign(next);
 }
@@ -108,7 +108,7 @@ export function Accounts({ phone }: { readonly phone: boolean }) {
               <GearSix size={20} aria-hidden />
               Account settings
             </Menu.Item>
-            <Menu.Item onClick={() => void leave()}>
+            <Menu.Item onClick={() => void leave(here)}>
               <SignOut size={20} aria-hidden />
               {several ? `Sign out of ${nameOf(here)}` : "Sign out"}
             </Menu.Item>

@@ -357,15 +357,29 @@ async function stop() {
   changed();
 }
 
+/** Goes where the other tabs went. Its copy closes first, so nothing here is saved to either record on the way. */
+async function follow() {
+  await letGo();
+  location.replace("/");
+}
+
 export async function start() {
   if (started) return;
   started = true;
   try {
     const channel = new BroadcastChannel(SIGN_OUT_CHANNEL);
     channel.addEventListener("message", (event) => {
-      if (event.data === "signed-out" && !closing) void stop();
+      if (closing) return;
+      if (event.data === "signed-out") void stop();
+      // Signed out of this one alone: another account is open now, and this tab goes to it.
+      else if (event.data === `signed-out ${person}`) void follow();
     });
   } catch {}
+  // Someone else's record was opened from another tab: this one still shows, and would still save to, the one before.
+  window.addEventListener("storage", ({ key, newValue }) => {
+    if (key === LAST_USER && newValue !== null && person !== undefined && newValue !== person && !closing)
+      void follow();
+  });
   const last = remembered();
   if (last) {
     person = last;
@@ -389,12 +403,6 @@ export async function start() {
   watch();
   person = user;
   belongsTo(user);
-  // Someone else signed in from another tab: this one still shows, and would still save to, the person before them.
-  window.addEventListener("storage", ({ key, newValue }) => {
-    if (key !== LAST_USER || newValue === null || newValue === user) return;
-    // Its copy closes first, so nothing on this page is saved to either record on the way.
-    void stop().then(() => location.replace("/"));
-  });
   if (user !== last) {
     try {
       localStorage.setItem(LAST_USER, user);

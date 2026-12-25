@@ -81,6 +81,8 @@ const run = (fn) => async (event) => {
   document.getElementById("error").textContent = "";
   try { await fn(event); } catch (error) { document.getElementById("error").textContent = error.message; }
 };
+// Another tab opened someone else's record: this page is about the one before.
+addEventListener("storage", ({ key, oldValue, newValue }) => { if (key === "kipi:user" && oldValue && newValue && newValue !== oldValue) location.reload(); });
 ${script}
 </script></body></html>`,
     {
@@ -247,18 +249,19 @@ const showAccount = ({ list, canAdd }) => {
 }
 
 export interface CliLoginOptions {
+  user: string;
   email: string | undefined;
   device: string;
   port: number;
   state: string;
 }
 
-export function cliLoginPage({ email, device, port, state }: CliLoginOptions): Response {
+export function cliLoginPage({ user, email, device, port, state }: CliLoginOptions): Response {
   return page({
     title: "Connect a laptop",
     body: `<p>The <strong>kipi</strong> command on <strong>${escape(device)}</strong> wants to sync your Kipi record.</p>
 <p class="note">Continue only if you just ran <code>kipi login</code>. It won't see your sensitive notes unless you allow it.${email ? ` You're signed in as ${escape(email)}.` : ""}</p>
-<form method="post"><input type="hidden" name="port" value="${port}"><input type="hidden" name="state" value="${escape(state)}"><input type="hidden" name="device" value="${escape(device)}">
+<form method="post"><input type="hidden" name="user" value="${escape(user)}"><input type="hidden" name="port" value="${port}"><input type="hidden" name="state" value="${escape(state)}"><input type="hidden" name="device" value="${escape(device)}">
 <input type="hidden" name="selection">${picker}<button disabled>Connect</button></form>`,
     script: `${choose}
 run(async()=>{
@@ -274,7 +277,7 @@ export function cliLoginDone({
   port,
   state,
   token,
-}: Omit<CliLoginOptions, "email" | "device"> & { token: string }) {
+}: Omit<CliLoginOptions, "user" | "email" | "device"> & { token: string }) {
   return page({
     title: "Connect a laptop",
     body: `<p>Handing the connection to your terminal…</p>
@@ -300,10 +303,11 @@ const CLERK_UI = "1.46.0";
  * first; one that doesn't answer in a few seconds (an old build) keeps it until it closes, when the deletion still
  * queued here goes through.
  */
-const LOCAL = `const remember = (user) => { try { localStorage.setItem("kipi:user", user); } catch {} };
+const LOCAL = `const tell = (said) => { try { new BroadcastChannel("kipi:session").postMessage(said); } catch {} };
+const remember = (user) => { try { localStorage.setItem("kipi:user", user); } catch {} };
 const forget = async (user) => {
   if (user === undefined) {
-    try { new BroadcastChannel("kipi:session").postMessage("signed-out"); } catch {}
+    tell("signed-out");
     try { localStorage.removeItem("kipi:user"); } catch {}
   }
   const all = ((await indexedDB.databases?.()) ?? []).map((db) => db.name).filter((name) => name?.startsWith("kipi:"));
@@ -486,9 +490,11 @@ export function authScript(mode: {
         return true;
       },
       // Leaves this account only. Another one signed in here takes its place, with its own copy on this device.
-      leave: async () => {
+      leave: async (user) => {
         await ready;
         const here = roster().find((one) => one.current);
+        // Asked by a page about someone who isn't the one open now: it shows who is, and signs nobody out.
+        if (user && here && here.user !== user) return "/account";
         const next = roster().find((one) => !one.current);
         if (!here || !next) {
           await window.Clerk.signOut();
@@ -498,6 +504,7 @@ export function authScript(mode: {
         await window.Clerk.setActive({ session: next.session });
         await window.Clerk.signOut({ sessionId: here.session });
         remember(next.user);
+        tell("signed-out " + here.user);
         await forget(here.user);
         return "/";
       },

@@ -43,7 +43,7 @@ interface KipiAuth {
     canAdd: boolean;
   }>;
   use: (session: string) => Promise<boolean>;
-  leave: () => Promise<string>;
+  leave: (user?: string) => Promise<string>;
   signIn: (element: object, landsOn: string) => boolean;
   passkeySignIn: () => Promise<boolean>;
 }
@@ -191,9 +191,16 @@ describe("several accounts on one browser", () => {
       "open s-grace",
       "sign out s-ada",
       "remember grace",
+      "tell tabs signed-out ada",
       "delete kipi:ada:0",
       "delete kipi:ada:1",
     ]);
+  });
+
+  it("signs nobody out for a page about an account that isn't the open one", async () => {
+    const { auth, did } = await withSessions(["ada", "grace"]);
+    expect(await auth.leave("grace")).toBe("/account");
+    expect(did).toEqual([]);
   });
 
   it("signs out of the last account and leaves no copy of anyone's record", async () => {

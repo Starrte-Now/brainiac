@@ -14,7 +14,7 @@ export interface Auth {
   /** Opens another one's record. Every tab follows. */
   use(session: string): Promise<boolean>;
   /** Signs out of the open account alone, and answers where to go next. */
-  leave(): Promise<string>;
+  leave(user?: string): Promise<string>;
 }
 
 declare global {
