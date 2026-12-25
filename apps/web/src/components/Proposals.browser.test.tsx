@@ -61,7 +61,7 @@ const CLAUDE = suggested("c", "Claude", "Grade 8 piano");
 
 it("accepts everything from one place in one go, and nothing another suggested", async () => {
   showing([...LAPTOP, CLAUDE]);
-  vi.mocked(api).mockResolvedValue(Response.json({ accepted: 2, left: [] }));
+  vi.mocked(api).mockResolvedValue(Response.json({ accepted: 2, left: [], runs: [] }));
   await using screen = await render(page);
   await expect.element(screen.getByRole("heading", { name: "MacBook" })).toBeVisible();
   await expect.element(screen.getByRole("heading", { name: "Claude" })).not.toBeInTheDocument();
@@ -73,10 +73,42 @@ it("accepts everything from one place in one go, and nothing another suggested",
   expect(vi.mocked(loadProposals)).toHaveBeenCalled();
 });
 
+const filed = (id: string, title: string, after: string) =>
+  suggested(id, "Claude", title, {
+    items: [
+      {
+        noteId: id,
+        path: `unorganized/${id}.md`,
+        baseRev: 1,
+        class: "normal",
+        patch: { fields: {}, path: { before: `unorganized/${id}.md`, after } },
+      },
+    ],
+  });
+
+it("says where each file goes, and takes them all back with one press", async () => {
+  showing([
+    filed("a", "Transcript", "facts/education/transcript.md"),
+    filed("b", "Statement", "applications/tum-msc/statement.md"),
+  ]);
+  vi.mocked(api)
+    .mockResolvedValueOnce(Response.json({ accepted: 2, left: [], runs: ["r1", "r2"] }))
+    .mockResolvedValueOnce(Response.json({ undone: 2, left: 0 }));
+  await using screen = await render(page);
+  await expect.element(screen.getByText("Wants to file 2 things")).toBeVisible();
+  await expect.element(screen.getByText("Just arrived \u2192 Education")).toBeVisible();
+  await expect.element(screen.getByText("Just arrived \u2192 Tum msc")).toBeVisible();
+  await screen.getByRole("button", { name: "Accept all 2" }).click();
+  await screen.getByRole("button", { name: "Undo" }).click();
+  await expect.element(screen.getByText("Undone. Everything is as it was.").first()).toBeVisible();
+  const [path, init] = vi.mocked(api).mock.calls[1] ?? [];
+  expect([path, init?.body]).toEqual(["/api/proposals/undo", JSON.stringify({ runs: ["r1", "r2"] })]);
+});
+
 it("opens what stayed and says why, and shows each change on a line of its own until it's pressed", async () => {
   showing(LAPTOP);
   const why = "This changes a value you verified, so accept it on its own with your passkey.";
-  vi.mocked(api).mockResolvedValue(Response.json({ accepted: 0, left: [{ id: "b", why }] }));
+  vi.mocked(api).mockResolvedValue(Response.json({ accepted: 0, left: [{ id: "b", why }], runs: [] }));
   await using screen = await render(page);
   await expect.element(screen.getByRole("button", { name: "Accept", exact: true })).not.toBeInTheDocument();
   await screen.getByRole("button", { name: /Dean's List/ }).click();

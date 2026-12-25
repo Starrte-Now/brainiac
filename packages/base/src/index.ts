@@ -222,6 +222,8 @@ export {
 export { MANIFEST, manifestVersion, type SelfTest, type TypeChange } from "./organize.ts";
 export {
   acceptAll,
+  undoAccepted,
+  type UndoneAll,
   decide,
   pending,
   proposalsRev,

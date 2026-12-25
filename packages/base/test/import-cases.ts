@@ -5,6 +5,8 @@ import fc from "fast-check";
 
 import {
   acceptAll,
+  getNote,
+  undoAccepted,
   callTool,
   connect,
   decide,
@@ -359,6 +361,66 @@ export const importCases: Record<string, Case> = {
     same([second.accepted, second.left.map(({ id }) => id)], [2, asked.slice(0, 1)]);
     equal(getNoteByPath(sql, "facts/0.md")?.deletedAt, null);
   },
+
+  "one press takes back what one press accepted: files go back where they were, and nothing accepted before moves":
+    (sql) => {
+      migrate(sql);
+      const { connection: made } = as(connection(sql, "propose"));
+      const agent = { actor: `connection:${made?.id}`, now: T0, connection: made! };
+      const human = { actor: "human", now: T0 };
+      const doc = (n: number) => {
+        const id = ulid(T0 + n);
+        const raw = `---\nid: ${id}\ntype: Document\ntitle: File ${n}\n---\n`;
+        equal(
+          mutate(sql, { op: "create", path: `unorganized/${n}.md`, raw, class: "normal" }, human).status,
+          "applied",
+        );
+        return id;
+      };
+      const [one, two, three] = [doc(1), doc(2), doc(3)];
+      const moving = (noteId: string, to: string, runId?: string) => {
+        const asked = { ...agent, ...(runId !== undefined && { runId }) };
+        const result = mutate(sql, { op: "move", noteId, baseRev: 1, path: to }, asked);
+        ok(result.status === "proposed", JSON.stringify(result));
+        return result.proposalId;
+      };
+      const shared = ulid(T0 + 50);
+      const before = moving(one, "documents/one.md", shared);
+      ok("accepted" in acceptAll(sql, [before], human));
+      const press = acceptAll(
+        sql,
+        [moving(two, "documents/two.md"), moving(three, "documents/three.md", shared)],
+        human,
+      );
+      ok("accepted" in press);
+      same(
+        [press.accepted, press.runs.length],
+        [2, 1],
+        "a run begun before this press isn't its to take back",
+      );
+      ok("status" in undoAccepted(sql, press.runs, agent));
+      same(undoAccepted(sql, press.runs, human), { undone: 1, left: 0 });
+      same(
+        [one, two, three].map((id) => getNote(sql, id)?.path),
+        ["documents/one.md", "unorganized/2.md", "documents/three.md"],
+      );
+      same(undoAccepted(sql, [ulid(T0 + 99)], human), { undone: 0, left: 1 });
+
+      const facts = importing(
+        sql,
+        { ...agent, ...as(made!) },
+        {
+          notes: Array.from({ length: 7 }, (_, n) => ({ raw: `---\ntype: Fact\ntitle: New ${n}\n---\n` })),
+        },
+      ).map(({ proposal = "" }) => proposal);
+      const added = acceptAll(sql, facts, human);
+      ok("accepted" in added);
+      const gone = undoAccepted(sql, added.runs, human);
+      ok(
+        "undone" in gone && gone.left > 0,
+        "making many notes isn't undone in one press, as that deletes them",
+      );
+    },
 
   "a vault note without an id gets one, at the end of its front-matter, and every other byte stays": (
     sql,

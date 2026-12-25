@@ -59,6 +59,7 @@ interface RequestFields {
   readonly digest?: unknown;
   readonly seal?: unknown;
   readonly review?: unknown;
+  readonly runs?: unknown;
   readonly selection?: unknown;
   readonly url?: unknown;
   readonly text?: unknown;
@@ -202,6 +203,13 @@ export async function serveApi(
     if (!Ulids.allows(ids) || ids.length === 0 || ids.length > ACCEPT_ITEMS)
       return failed(400, `Send the ids of the proposals to accept, up to ${ACCEPT_ITEMS}.`);
     const result = await record.acceptProposals(ids, caller);
+    return "status" in result ? refusal(result) : json(result);
+  }
+  if (pathname === "/api/proposals/undo" && post) {
+    const runs = body.runs;
+    if (!Ulids.allows(runs) || runs.length === 0 || runs.length > ACCEPT_ITEMS)
+      return failed(400, `Send the runs to undo, up to ${ACCEPT_ITEMS}.`);
+    const result = await record.undoAccepted(runs, caller);
     return "status" in result ? refusal(result) : json(result);
   }
   const proposal = /^\/api\/proposals\/([0-9A-HJKMNP-TV-Z]{26})$/.exec(pathname)?.[1];
