@@ -3,8 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { markdownHtml } from "./words.ts";
 
 const PAGES: Readonly<Record<string, string>> = { "../facts/profile.md": "/n/PROFILE" };
-const html = (text: string, images = true) =>
-  markdownHtml(text, { id: "n", images, pageOf: (link) => PAGES[link] });
+const html = (text: string) => markdownHtml(text, { id: "n", pageOf: (link) => PAGES[link] });
 
 const link = (text: string) => /<a[^>]*>/.exec(html(text))?.[0];
 
@@ -79,14 +78,14 @@ describe("markdown", () => {
     ["in a table", "| a |\n|---|\n| ![A <chart>](https://example.org/a.png) |"],
     ["in a list in a quote", "> - ![A <chart>](https://example.org/a.png)"],
     ["in a footnote", "Said[^1]\n\n[^1]: ![A <chart>](https://example.org/a.png)"],
-  ])("shows what a picture %s is of, and loads nothing, when pictures are off", (_, text) => {
-    const out = html(text, false);
+  ])("shows what a picture %s is of, and loads nothing", (_, text) => {
+    const out = html(text);
     expect(out).not.toMatch(/<img|src=|example\.org/);
     expect(out).toContain("A &lt;chart&gt;");
   });
 
-  it("shows pictures when they are on", () =>
-    expect(html("![A chart](https://example.org/a.png)")).toContain('src="https://example.org/a.png"'));
+  it("says there is a picture where nothing says what it is of", () =>
+    expect(html("![](https://example.org/a.png)")).toMatch(/^<p[^>]*>Picture<\/p>/));
 
   it("opens a site in a new tab, a note in this one, and links nothing where no note is", () => {
     expect(link("[site](https://example.org)")).toContain(

@@ -15,8 +15,6 @@ export type Spot =
 export interface MarkdownProps {
   readonly text: string;
   readonly pageOf: PageOf;
-  /** Whether pictures load from the sites they are on. Without them, their descriptions show. */
-  readonly images: boolean;
   /** Goes to one of the app's own pages without loading the site again. */
   readonly open: (page: string) => void;
   readonly draw: (spot: Spot) => ReactNode;
@@ -81,7 +79,7 @@ function Html({ html, onSlots }: { readonly html: string; readonly onSlots: (slo
   return <div className="markdown" ref={root} />;
 }
 
-export default function Formatted({ text, pageOf, images, open, draw }: MarkdownProps) {
+export default function Formatted({ text, pageOf, open, draw }: MarkdownProps) {
   const id = useId();
   const [slots, setSlots] = useState<ReadonlyArray<Slot>>([]);
   const follow = (event: MouseEvent) => {
@@ -94,7 +92,7 @@ export default function Formatted({ text, pageOf, images, open, draw }: Markdown
   return (
     // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- Enter on a link inside clicks it.
     <div onClick={follow}>
-      <Html html={markdownHtml(text, { pageOf, images, id })} onSlots={setSlots} />
+      <Html html={markdownHtml(text, { pageOf, id })} onSlots={setSlots} />
       {slots.map(({ host, spot }, i) => createPortal(draw(spot), host, String(i)))}
     </div>
   );

@@ -17,22 +17,21 @@ const COMPONENTS = {
       const quote = `<blockquote data-alert="${kind.toLowerCase()}"${open}<p class="alert-name">${name}</p>`;
       return marker.endsWith("</p>") ? quote : `${quote}<p${paragraph}>`;
     }),
+  // Loading a picture tells the site it is on that someone opened the text, so its description shows in its place.
+  // Words has escaped it already.
+  img: (html: string) => / alt="([^"]+)"/.exec(html)?.[1] ?? "Picture",
 };
-
-/** A picture's description in its place. Words has escaped it already. */
-const described = (html: string) => / alt="([^"]*)"/.exec(html)?.[1] ?? "";
 
 interface MarkdownOptions {
   readonly pageOf: PageOf;
-  readonly images: boolean;
   /** Sets this text's footnotes apart from any other's on the page. */
   readonly id: string;
 }
 
 /** Safe to put on a page: Words drops raw HTML and any URL that could run a script. */
-export function markdownHtml(text: string, { pageOf, images, id }: MarkdownOptions): string {
+export function markdownHtml(text: string, { pageOf, id }: MarkdownOptions): string {
   const renderer = createHtmlRenderer({
-    components: images ? COMPONENTS : { ...COMPONENTS, img: described },
+    components: COMPONENTS,
     controls: false,
     idPrefix: `${id}-`,
     lineNumbers: false,

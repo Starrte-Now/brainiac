@@ -797,9 +797,6 @@ kbd,
 .markdown blockquote[data-alert="caution"] {
   border-left-color: var(--warn);
 }
-.markdown img {
-  max-width: 100%;
-}
 .markdown.unformatted {
   white-space: pre-wrap;
 }
