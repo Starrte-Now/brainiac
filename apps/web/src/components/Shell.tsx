@@ -9,10 +9,10 @@ import {
   Trash,
   X,
 } from "@phosphor-icons/react";
-import { Link, useLocation } from "@tanstack/react-router";
+import { Link, useLocation, useMatch } from "@tanstack/react-router";
 import { Toasts } from "../toast.tsx";
 import { MotionConfig } from "motion/react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Drawer, DrawerBackdrop, DrawerClose, DrawerContent, DrawerTitle } from "@ui-sdk/react/drawer";
 
@@ -22,6 +22,7 @@ import { BASE, PHONE } from "../motion.ts";
 import { tourOpen } from "../onboarding.ts";
 import { useHotkeys } from "../hotkeys.ts";
 import { notesOf, start, useRecord } from "../record.ts";
+import { useGlide } from "../tabrow.ts";
 import { followDevice } from "../theme.ts";
 import { viewed } from "../usage.ts";
 import { AddingDock, DropAnywhere } from "./AddFile.tsx";
@@ -43,6 +44,9 @@ const PLACES = [
   { to: "/files", label: "Files" },
   { to: "/diary", label: "Diary" },
 ] as const;
+
+/** By now the last part of a page has come in. */
+const WAVE_MS = 700;
 
 /** Where what waits is decided. Each of these pages leads to the others. */
 const DECIDING = /^\/(?:today|review|values|questions|proposals|approvals)/;
@@ -125,11 +129,29 @@ export function Shell({
   });
   const phone = useMedia(PHONE);
   const pathname = useLocation({ select: (location) => location.pathname });
+  // Its own address: the one being gone to is known while this page is still on the screen, and must not move it.
+  const own = useMatch({ strict: false, select: (match) => match.pathname });
   // A note opened beside the list is a note seen.
   const address = useLocation({
     select: (location) => location.maskedLocation?.pathname ?? location.pathname,
   });
   const here = placeOf(pathname);
+  const bar = useRef<HTMLElement>(null);
+  useGlide(bar, "bar", pathname);
+  const main = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const element = main.current;
+    if (!element) return;
+    // The page's first wave has steps. What comes later comes when it's asked for (motion.css).
+    element.dataset["wave"] = `${pathname} ${status}`;
+    const timer = setTimeout(() => {
+      element.dataset["settled"] = "";
+    }, WAVE_MS);
+    return () => {
+      clearTimeout(timer);
+      delete element.dataset["settled"];
+    };
+  }, [pathname, status]);
   useEffect(() => void start(), []);
   useEffect(followDevice, []);
   useEffect(() => {
@@ -216,7 +238,7 @@ export function Shell({
               <Mark />
             </Link>
           </div>
-          <nav data-tour="nav" aria-label="Main">
+          <nav ref={bar} data-tour="nav" aria-label="Main">
             <Places here={here} />
             <CompanyPlaces />
           </nav>
@@ -257,8 +279,8 @@ export function Shell({
             {side}
           </DrawerContent>
         </Drawer>
-        <main className="main">
-          {DECIDING.test(pathname) && <WaitsNav />}
+        <main ref={main} className="main">
+          {DECIDING.test(own) && <WaitsNav />}
           {children}
         </main>
         <nav className="tabs" data-tour="nav" aria-label="Main, at the bottom">

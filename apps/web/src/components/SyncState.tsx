@@ -7,6 +7,7 @@ import { approvePlan } from "../approve.ts";
 import { savingOnline } from "../record.ts";
 import { track } from "../usage.ts";
 import { ApproveButton, Plan } from "./Approval.tsx";
+import { WORDS } from "../motion.ts";
 
 export function SyncState({ client, noteId }: { readonly client: SyncClient; readonly noteId: string }) {
   const blocked = client.state.blocked.get(noteId);
@@ -58,9 +59,7 @@ export function SyncState({ client, noteId }: { readonly client: SyncClient; rea
   const pending = savingOnline(noteId) || client.state.pending.some((p) => p.noteId === noteId);
   return (
     <p className="sync-state muted" role="status">
-      <TextMorph duration={260} ease="cubic-bezier(0.23, 1, 0.32, 1)">
-        {pending ? "Saving…" : "Saved"}
-      </TextMorph>
+      <TextMorph {...WORDS}>{pending ? "Saving…" : "Saved"}</TextMorph>
     </p>
   );
 }

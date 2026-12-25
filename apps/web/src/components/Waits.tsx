@@ -1,7 +1,7 @@
 import NumberFlow from "@number-flow/react";
 import { Link, useLocation } from "@tanstack/react-router";
 
-import { useCurrentInView } from "../tabrow.ts";
+import { useCurrentInView, useGlide } from "../tabrow.ts";
 import { pressingOf, useWaits } from "../waits.ts";
 import type { Wait } from "../waits.ts";
 
@@ -58,6 +58,7 @@ export function WaitsNav() {
   const waits = useWaits();
   const pathname = useLocation({ select: (location) => location.pathname });
   const row = useCurrentInView(pathname, waits.length);
+  useGlide(row, "waits", pathname);
   if (waits.length === 0) return null;
   return (
     <nav ref={row} className="waits" data-tabs aria-label="What needs you">

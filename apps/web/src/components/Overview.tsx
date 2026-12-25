@@ -1,5 +1,6 @@
 import type { Item, Mark, Question } from "@kipi/core";
 import { useAutoAnimate } from "@formkit/auto-animate/react";
+import NumberFlow from "@number-flow/react";
 import { ArrowsClockwise, ArrowsLeftRight, Check, Circle, WarningCircle } from "@phosphor-icons/react";
 import type { Icon } from "@phosphor-icons/react";
 import { Link, useLocation, useSearch } from "@tanstack/react-router";
@@ -15,7 +16,7 @@ import { groupLabel, groupRank, nameOf, plainLine } from "../names.ts";
 import { fileOfNote, useRecord } from "../record.ts";
 import type { FileItem } from "../record.ts";
 import { overviewOf, parsedNotes } from "../review.ts";
-import { useCurrentInView } from "../tabrow.ts";
+import { useCurrentInView, useGlide } from "../tabrow.ts";
 import { yearsOf } from "../years.ts";
 import { AddFile } from "./AddFile.tsx";
 import { Beside, NoteLink } from "./Beside.tsx";
@@ -70,7 +71,10 @@ function OverviewLoading() {
 }
 
 /** A note's title morphs between pages under this name (styles.css, view transitions). Ids start with a digit. */
-export const titleTransition = (noteId: string) => ({ viewTransitionName: `n${noteId}` });
+export const titleTransition = (noteId: string) => ({
+  viewTransitionName: `n${noteId}`,
+  viewTransitionClass: "title",
+});
 
 /** The note whose title heads the page being left, which is still on screen while the next one first renders. */
 const titleLeft = () => document.querySelector("h1")?.style.viewTransitionName;
@@ -269,6 +273,7 @@ const ONE = { exact: true, includeHash: true, includeSearch: false };
 function Kinds({ groups }: { readonly groups: ReadonlyArray<readonly [string, ReadonlyArray<Item>]> }) {
   const hash = useLocation({ select: (location) => location.hash });
   const row = useCurrentInView(hash, groups.length);
+  useGlide(row, "kinds", hash);
   return (
     <nav ref={row} className="kind-tabs" data-tabs aria-label="Kinds of data">
       <Link to="/" activeOptions={ONE}>
@@ -277,7 +282,10 @@ function Kinds({ groups }: { readonly groups: ReadonlyArray<readonly [string, Re
       {groups.map(([type, items]) => (
         <Link key={type} to="/" hash={type} activeOptions={ONE}>
           {createElement(kindIcon(type), { size: 18, "aria-hidden": true })}
-          {groupLabel(type)} <span className="count">{items.length}</span>
+          {groupLabel(type)}{" "}
+          <span className="count">
+            <NumberFlow value={items.length} />
+          </span>
         </Link>
       ))}
     </nav>
@@ -468,7 +476,15 @@ export function Overview() {
       </div>
       {wide && shown && openNote === undefined && (
         <aside className="peek" aria-hidden inert>
-          <Peek client={client} manifest={manifest} files={files} notes={notes} item={shown} now={now} />
+          <Peek
+            key={shown.noteId}
+            client={client}
+            manifest={manifest}
+            files={files}
+            notes={notes}
+            item={shown}
+            now={now}
+          />
         </aside>
       )}
       <Beside noteId={openNote} label={items.find(({ noteId }) => noteId === openNote)?.headline} />

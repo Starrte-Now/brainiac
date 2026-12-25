@@ -9,7 +9,8 @@ import {
 } from "@ui-sdk/react/alert-dialog";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "../toast.tsx";
-import { LayoutGroup } from "motion/react";
+import NumberFlow from "@number-flow/react";
+import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 
 import { adding, hasLanded, justPicked, underway, useAdding, usePaused } from "../adding.ts";
@@ -44,6 +45,8 @@ import { Piles } from "./Piles.tsx";
 import { Say } from "./Say.tsx";
 import { PickedThumb } from "./Thumb.tsx";
 import { Pick } from "./Pick.tsx";
+import { BASE, PANEL } from "../motion.ts";
+import { Unfold } from "./Unfold.tsx";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -346,7 +349,7 @@ export function FilesPage() {
         <Say>Go online to see them. They aren't kept on this device.</Say>
       </Clear>
     ) : (
-      <Clear title="Opening your files" />
+      <Clear late title="Opening your files" />
     );
   if (files.length === 0 && list.length === 0 && !arriving(status))
     return notesOf(client).length === 0 ? (
@@ -421,14 +424,16 @@ export function FilesPage() {
                 what your laptop adds.
               </p>
             )}
-            {handing && (
-              <HandOver
-                files={handing.files}
-                kept={handing.kept}
-                onHand={(mine) => void hand(mine)}
-                onClose={() => setHanding(undefined)}
-              />
-            )}
+            <Unfold open={handing !== undefined}>
+              {handing && (
+                <HandOver
+                  files={handing.files}
+                  kept={handing.kept}
+                  onHand={(mine) => void hand(mine)}
+                  onClose={() => setHanding(undefined)}
+                />
+              )}
+            </Unfold>
             <ul className="shelf">
               <Incoming list={incoming} />
               {left.map((shelved) => (
@@ -521,38 +526,56 @@ export function FilesPage() {
         ) : (
           <Piles files={sorted} client={client} by={by} over={over} onGather={setBy} />
         )}
-        {chosen && (
-          <div className="choosing" role="toolbar" aria-label="Chosen files">
-            <strong>{chosen.size === 0 ? "Press the ones you mean" : `${chosen.size} chosen`}</strong>
-            <button
-              type="button"
-              className="ghost"
-              onClick={() =>
-                setChosen(
-                  chosen.size === shelf.all.length
-                    ? new Set()
-                    : new Set(shelf.all.map(({ file }) => file.sha256)),
-                )
-              }
+        <AnimatePresence initial={false}>
+          {chosen && (
+            <motion.div
+              className="choosing"
+              role="toolbar"
+              aria-label="Chosen files"
+              initial={{ opacity: 0, y: 24 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 24, transition: BASE }}
+              transition={PANEL}
             >
-              {chosen.size === shelf.all.length ? "None" : "All"}
-            </button>
-            <Pick
-              label="Say what the chosen files are"
-              disabled={chosen.size === 0 || !online}
-              value=""
-              empty="They are…"
-              options={KIND_CHOICES.map(([value, label]) => ({ value, label }))}
-              onPick={(kind) => void sayChosen(kind)}
-            />
-            {online && chosen.size > 0 && (
-              <DeleteChosen
-                files={shelf.all.filter(({ file }) => chosen.has(file.sha256))}
-                onDone={() => setChosen(undefined)}
+              <strong>
+                {chosen.size === 0 ? (
+                  "Press the ones you mean"
+                ) : (
+                  <>
+                    <NumberFlow value={chosen.size} /> chosen
+                  </>
+                )}
+              </strong>
+              <button
+                type="button"
+                className="ghost"
+                onClick={() =>
+                  setChosen(
+                    chosen.size === shelf.all.length
+                      ? new Set()
+                      : new Set(shelf.all.map(({ file }) => file.sha256)),
+                  )
+                }
+              >
+                {chosen.size === shelf.all.length ? "None" : "All"}
+              </button>
+              <Pick
+                label="Say what the chosen files are"
+                disabled={chosen.size === 0 || !online}
+                value=""
+                empty="They are…"
+                options={KIND_CHOICES.map(([value, label]) => ({ value, label }))}
+                onPick={(kind) => void sayChosen(kind)}
               />
-            )}
-          </div>
-        )}
+              {online && chosen.size > 0 && (
+                <DeleteChosen
+                  files={shelf.all.filter(({ file }) => chosen.has(file.sha256))}
+                  onDone={() => setChosen(undefined)}
+                />
+              )}
+            </motion.div>
+          )}
+        </AnimatePresence>
       </section>
     </LayoutGroup>
   );

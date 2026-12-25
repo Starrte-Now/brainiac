@@ -8,15 +8,18 @@ import { Mark } from "./Mark.tsx";
 export function Clear({
   title,
   art,
+  late = false,
   children,
 }: {
   readonly title: string;
   /** Kipi's own mark, unless something else tells it better. */
   readonly art?: Drawing;
+  /** Said only while something opens, which is most often over before it could be read. */
+  readonly late?: boolean;
   readonly children?: ReactNode;
 }) {
   return (
-    <section className="clear">
+    <section className="clear" data-late={late || undefined}>
       {art ? <Art of={art} /> : <Mark />}
       <h1>{title}</h1>
       {children}

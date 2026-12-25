@@ -49,7 +49,7 @@ export function Values() {
         <Say>Checking values needs your record. They show up here once you're back.</Say>
       </Clear>
     );
-  if (!client || status !== "live" || !schemaLoaded) return <Clear title="Opening your record" />;
+  if (!client || status !== "live" || !schemaLoaded) return <Clear late title="Opening your record" />;
   const { items } = overviewOf(client, manifest, now, proposals);
   const arrived = sorted(client, reviewQueue(items)).filter(({ noteId }) => !listed.has(noteId));
   if (arrived.length > 0)

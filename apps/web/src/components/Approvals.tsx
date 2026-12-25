@@ -8,6 +8,8 @@ import { ApproveButton, FIRST_APPROVAL, Plan } from "./Approval.tsx";
 import { Clear } from "./Clear.tsx";
 import { Say } from "./Say.tsx";
 import { Headline } from "./Proposals.tsx";
+import { useAutoAnimate } from "@formkit/auto-animate/react";
+import { LIST } from "../motion.ts";
 
 const when = (at: number) =>
   new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -81,6 +83,7 @@ export function Approvals({ approvalId }: { readonly approvalId?: string }) {
   const { status } = useRecord();
   const plans = usePlans(status === "live", approvalId);
   const [done, setDone] = useState<ReadonlyMap<string, string>>(new Map());
+  const [list] = useAutoAnimate<HTMLUListElement>(LIST);
   if (plans === undefined || plans === "error")
     return (
       <section className="approvals">
@@ -123,7 +126,7 @@ export function Approvals({ approvalId }: { readonly approvalId?: string }) {
         </p>
         {open.length > 0 && <p className="muted small">{FIRST_APPROVAL}</p>}
       </header>
-      <ul>
+      <ul ref={list}>
         {/* A plan leaves the list once decided. What came of it stays to be read. */}
         {[...done].map(([id, said]) => (
           <li key={id} className="approval">

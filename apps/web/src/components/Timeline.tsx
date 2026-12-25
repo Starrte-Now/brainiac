@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { CSSProperties } from "react";
 
 import { layOut } from "../years.ts";
@@ -20,6 +20,17 @@ export function textWidth(text: string) {
   if (!ruler) return text.length * 8;
   ruler.font = FONT;
   return ruler.measureText(text).width;
+}
+
+/** Whether this visit has seen the years drawn. */
+let seen = false;
+const noteSeen = () => void (seen = true);
+
+/** The first time on a visit the years draw themselves, from the first to today (motion.css). */
+export function useDrawing() {
+  const [drawing] = useState(() => !seen);
+  useEffect(noteSeen, []);
+  return drawing;
 }
 
 const heightOf = ({ row, lanes }: Laid) =>
@@ -74,6 +85,7 @@ export function Timeline({
   const [width, setWidth] = useState(0);
   const [all, setAll] = useState(false);
   const [picked, setPicked] = useState<number>();
+  const drawing = useDrawing();
   const measure = useCallback((element: HTMLElement | null) => {
     if (!element) return;
     const sized = new ResizeObserver(([entry]) => entry && setWidth(entry.contentRect.width));
@@ -106,6 +118,7 @@ export function Timeline({
       className="timeline"
       aria-label="Your years"
       data-slides={picked !== undefined || undefined}
+      data-drawing={(drawing && picked === undefined) || undefined}
       data-all={all || undefined}
     >
       <div className="charted">
@@ -144,7 +157,10 @@ export function Timeline({
                 </div>
                 <div className="lanes" style={{ height }}>
                   {drawn.map((thing) => {
-                    const style = placeOf(thing, row.of, height);
+                    const style = {
+                      ...placeOf(thing, row.of, height),
+                      "--x": (thing.left / width).toFixed(3),
+                    };
                     if (thing.as === "pile")
                       return (
                         <Hint

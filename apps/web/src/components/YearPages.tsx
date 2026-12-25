@@ -5,7 +5,7 @@ import { calm } from "../motion.ts";
 import { dayIn, linesOf, paged } from "../years.ts";
 import type { Drawn, Moment, Years } from "../years.ts";
 import { NoteLink } from "./Beside.tsx";
-import { textWidth } from "./Timeline.tsx";
+import { textWidth, useDrawing } from "./Timeline.tsx";
 
 const LANE = 38;
 const LEVEL = 15;
@@ -60,6 +60,7 @@ function RecordMap({
           data-going={moment.going || undefined}
           style={{
             left: across(moment.from),
+            "--x": ((moment.from - years.from) / many).toFixed(3),
             width: `calc(${((moment.to - moment.from) / many) * 100}% - ${moment.going ? 0 : 1.5}px)`,
             top: 9 + line * LINE,
           }}
@@ -69,7 +70,14 @@ function RecordMap({
         .filter(({ of }) => of === "kind")
         .flatMap(({ moments }) => moments)
         .map(({ noteId, from, loose }) => (
-          <b key={noteId} style={{ left: across(loose ? from + 0.5 : from), top: 9 + deep }} />
+          <b
+            key={noteId}
+            style={{
+              left: across(loose ? from + 0.5 : from),
+              top: 9 + deep,
+              "--x": ((from - years.from) / many).toFixed(3),
+            }}
+          />
         ))}
       {Array.from({ length: many }, (_, i) => years.from + i).map((one) => (
         <button
@@ -94,6 +102,7 @@ export function YearPages({ years }: { readonly years: Years }) {
     leftAt !== undefined && leftAt >= years.from && leftAt < years.to ? leftAt : years.latest,
   );
   const [whole, setWhole] = useState<number>();
+  const drawing = useDrawing();
   const section = useRef<HTMLElement>(null);
   const pages = useRef<HTMLDivElement>(null);
   const shown = useRef(year);
@@ -127,7 +136,7 @@ export function YearPages({ years }: { readonly years: Years }) {
   const [most] = counts;
 
   return (
-    <section className="year-pages" aria-label="Your years" ref={section}>
+    <section className="year-pages" aria-label="Your years" ref={section} data-drawing={drawing || undefined}>
       <RecordMap
         years={years}
         year={year}

@@ -13,6 +13,8 @@ import { useRecord } from "../record.ts";
 import type { FileItem } from "../record.ts";
 import { ApproveButton } from "./Approval.tsx";
 import { Pick } from "./Pick.tsx";
+import { TextMorph } from "torph/react";
+import { WORDS } from "../motion.ts";
 
 const DAY = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
 
@@ -235,7 +237,7 @@ export function AgentAccess({ noteId, file }: { readonly noteId: string; readonl
                 )
               }
             >
-              {copied ? "Copied" : "Copy prompt"}
+              <TextMorph {...WORDS}>{copied ? "Copied" : "Copy prompt"}</TextMorph>
             </button>
             <span className="small muted">
               {partial ? "Add what you need at the end. " : ""}Names the note, not your file's name.

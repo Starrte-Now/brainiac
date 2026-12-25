@@ -70,7 +70,9 @@ details{padding:.5rem 0;border-bottom:1px solid var(--line)}summary{min-height:4
 :where(#consent) ul{margin:0}:where(#consent) li{display:revert;padding:0;border-bottom:0}
 
 .can{border-top:1px solid var(--line);margin-bottom:18px}.can li{justify-content:flex-start;align-items:flex-start;gap:10px}.can svg{flex:none;width:16px;height:16px;margin-top:3px;color:var(--muted)}
-@media (max-width:600px){header,footer{padding:16px}header:has(nav){flex-wrap:wrap}header nav{order:1;flex:1 0 100%;justify-content:space-between;margin:8px 0 0;white-space:nowrap}header nav a:first-child{padding-left:0}header nav a:last-child{padding-right:0}main{margin-top:2.25rem}}@media (prefers-reduced-motion:reduce){button,summary::before{transition:none}}
+@keyframes fade{from{opacity:0}}
+@keyframes arrive{from{opacity:0;translate:0 10px}}@keyframes no{20%{translate:-5px}45%{translate:4px}70%{translate:-2px}}main>*{animation:arrive .32s var(--ease) .12s backwards}main>:nth-child(1){animation-delay:0s}main>:nth-child(2){animation-delay:.05s}main>:nth-child(3){animation-delay:.09s}main>#error:not(:empty){animation:no .34s ease}
+@media (max-width:600px){header,footer{padding:16px}header:has(nav){flex-wrap:wrap}header nav{order:1;flex:1 0 100%;justify-content:space-between;margin:8px 0 0;white-space:nowrap}header nav a:first-child{padding-left:0}header nav a:last-child{padding-right:0}main{margin-top:2.25rem}}@media (prefers-reduced-motion:reduce){button,summary::before{transition:none}main>*,main>#error:not(:empty){animation:fade .18s ease backwards}}
 ${styles}</style></head><body><header><a href="/">${MARK}Kipi</a>${places ? '<nav aria-label="Main"><a href="/today">Needs you</a><a href="/">Data</a><a href="/files">Files</a><a href="/diary">Diary</a></nav><a class="me" href="/account" aria-current="page">Account</a>' : ""}</header>
 <main><h1>${heading}</h1>${body}<p id="error" role="alert"></p></main>
 <footer><a href="https://github.com/Starrte-Now/kipi">GitHub</a></footer>

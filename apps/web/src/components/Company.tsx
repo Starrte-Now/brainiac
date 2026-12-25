@@ -1,8 +1,8 @@
 import { headline } from "@kipi/core";
 import type { Fields } from "@kipi/core";
-import { Link } from "@tanstack/react-router";
+import { Link, useLocation } from "@tanstack/react-router";
 import { toast } from "../toast.tsx";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { ReactNode, SubmitEvent } from "react";
 
 import {
@@ -23,6 +23,10 @@ import { ApproveButton, Plan } from "./Approval.tsx";
 import { CompanyField, filled, textOf, typedFields } from "./CompanyFields.tsx";
 import { CompanyReminders } from "./CompanyReminders.tsx";
 import { Say } from "./Say.tsx";
+import { useAutoAnimate } from "@formkit/auto-animate/react";
+import { LIST } from "../motion.ts";
+import { useGlide } from "../tabrow.ts";
+import { Unfold } from "./Unfold.tsx";
 
 export const saidOf = (landed: Landed) => (landed === "waits" ? "Sent. An owner decides this one." : "Saved");
 
@@ -88,10 +92,13 @@ export function CompanyHead({
   readonly company: CompanyRecord;
   readonly children?: ReactNode;
 }) {
+  const row = useRef<HTMLElement>(null);
+  const pathname = useLocation({ select: (location) => location.pathname });
+  useGlide(row, `company ${view.id}`, pathname);
   return (
     <header className="pane-head company-head">
       <h1>{view.name}</h1>
-      <nav data-tabs aria-label={view.name}>
+      <nav ref={row} data-tabs aria-label={view.name}>
         <Link to="/c/$companyId" params={{ companyId: view.id }} activeOptions={{ exact: true }}>
           Overview
         </Link>
@@ -247,6 +254,7 @@ function Group({
   readonly reload: () => void;
 }) {
   const [adding, setAdding] = useState(false);
+  const [list] = useAutoAnimate<HTMLUListElement>(LIST);
   const { role } = company.view;
   const adds = role !== "viewer" && !NOT_ADDED.has(type) && typeSpec(company.manifest, type) !== undefined;
   if (notes.length === 0 && (type === "Funding" ? role !== "owner" : !adds && type !== "Document"))
@@ -264,7 +272,7 @@ function Group({
           </span>
         )}
       </h2>
-      {adding && (
+      <Unfold open={adding}>
         <AddForm
           type={type}
           company={company}
@@ -273,9 +281,9 @@ function Group({
             if (saved) reload();
           }}
         />
-      )}
+      </Unfold>
       {notes.length === 0 && !adding && <p className="muted small">{empty}</p>}
-      <ul>
+      <ul ref={list}>
         {notes.map((note) => (
           <Row key={note.id} note={note} company={company} />
         ))}
@@ -563,7 +571,7 @@ export function CompanyHome({ companyId }: { readonly companyId: string }) {
                   </Link>
                 )}
               </p>
-              {editing && (
+              <Unfold open={editing}>
                 <YouForm
                   company={company}
                   onSaved={() => {
@@ -572,7 +580,7 @@ export function CompanyHome({ companyId }: { readonly companyId: string }) {
                   }}
                   onCancel={() => setEditing(false)}
                 />
-              )}
+              </Unfold>
             </CompanyHead>
             {proposals.length + approvals.length > 0 && (
               <section className="group">

@@ -1,0 +1,495 @@
+/*
+ * How Kipi moves. Imported last, so what moves is decided in one place.
+ *
+ * A page arrives as one wave: its title leads, what supports it follows, and all of it is there in half a second.
+ * Paper is laid down: it comes up a little and straightens. What opens unfolds from what was pressed. What leaves goes
+ * quicker than it came. Nothing waits for any of it: everything can be pressed as soon as it can be seen.
+ *
+ * What someone does by keyboard is done many times in a row, so none of it moves (`data-keys`, hotkeys.ts). The
+ * durations go to nothing rather than the animations being taken off: put back, they would all play again.
+ */
+:root {
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --arrive: 320ms;
+  --lay: 440ms;
+  /* 1 while a wave has its steps, 0 where everything comes at once. */
+  --go: 1;
+}
+:root[data-keys] {
+  --arrive: 0s;
+  --lay: 0s;
+  --go: 0;
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    translate: 0 var(--rise, 8px);
+  }
+}
+@keyframes lay {
+  from {
+    opacity: 0;
+    translate: 0 18px;
+    rotate: 1.4deg;
+  }
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes draw-line {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+/* One page to the next: the old one goes at once, over the top of the new one coming in by itself. */
+::view-transition-old(root) {
+  z-index: 1;
+  animation: vt-out 100ms var(--ease) both;
+}
+::view-transition-new(root) {
+  animation: none;
+}
+/* What was just said stays over all of it. */
+.toasts {
+  view-transition-name: toasts;
+}
+/* The bar is the same bar. Only its pill moves (tabrow.ts), and an old copy fading under it would show two. */
+::view-transition-old(bar),
+::view-transition-old(tabs),
+::view-transition-old(toasts) {
+  display: none;
+}
+::view-transition-new(bar),
+::view-transition-new(tabs),
+::view-transition-new(toasts) {
+  animation: none;
+}
+/* A title breaks its lines differently on its own page. The old one is gone before both could be read. */
+::view-transition-old(*.title) {
+  animation: vt-out 70ms ease both;
+}
+::view-transition-new(*.title) {
+  animation: fade 160ms ease both;
+}
+::view-transition-group(*.title) {
+  animation-duration: 300ms;
+}
+:root[data-keys]::view-transition-group(*),
+:root[data-keys]::view-transition-old(*),
+:root[data-keys]::view-transition-new(*) {
+  animation-duration: 0s;
+}
+
+/* A page's own parts. The steps get shorter as they go, and stop: the tenth part isn't later than the sixth. */
+.main
+  > :is(section, article)
+  > :not(.record-list, .note-grid, .beside, .peek, .choosing, .group, .diary-day, .diary-work, .deck, .one) {
+  animation: arrive var(--arrive) var(--ease) calc(var(--beat, 0ms) * var(--go)) backwards;
+}
+.main:not([data-settled]) > :is(section, article) > * {
+  --beat: 165ms;
+}
+.main:not([data-settled]) > :is(section, article) > :nth-child(1) {
+  --beat: 0ms;
+  --rise: 12px;
+}
+.main:not([data-settled]) > :is(section, article) > :nth-child(2) {
+  --beat: 50ms;
+}
+.main:not([data-settled]) > :is(section, article) > :nth-child(3) {
+  --beat: 90ms;
+}
+.main:not([data-settled]) > :is(section, article) > :nth-child(4) {
+  --beat: 120ms;
+}
+.main:not([data-settled]) > :is(section, article) > :nth-child(5) {
+  --beat: 145ms;
+}
+/* Rows come in with their heading, the first few one after another and the rest together. */
+.item {
+  animation: row-in 240ms var(--ease)
+    calc((var(--beat, 0ms) + pow(min(var(--i, 0), 5), 0.7) * 24ms) * var(--go)) backwards;
+}
+.record-list .group > h2 {
+  animation: arrive var(--arrive) var(--ease) calc(var(--beat, 0ms) * var(--go)) backwards;
+}
+:root[data-keys] .item {
+  animation-duration: 0s;
+}
+/* A company's groups come in whole. */
+.company .item {
+  animation: none;
+}
+
+/* The box behind the lines follows a hand. A key is there already. */
+:root[data-keys] .row-hover {
+  transition-duration: 0s;
+}
+
+/* A section further down comes up as it's scrolled to, and is all there once a hand's width of it is. */
+.main :is(.group, .diary-day, .diary-work) {
+  animation: arrive var(--arrive) var(--ease) calc(var(--beat, 0ms) * var(--go)) backwards;
+}
+.record-list > .group {
+  animation: none;
+}
+@supports (animation-timeline: view()) {
+  @keyframes reach {
+    from {
+      opacity: 0.2;
+      translate: 0 22px;
+    }
+  }
+  .main :is(.group, .diary-day, .diary-work) {
+    animation:
+      arrive var(--arrive) var(--ease) calc(var(--beat, 0ms) * var(--go)) backwards,
+      reach 1ms linear backwards;
+    animation-timeline: auto, view();
+    animation-range:
+      normal,
+      entry 0 entry 130px;
+  }
+  .main .record-list > .group {
+    animation: reach 1ms linear backwards;
+    animation-timeline: view();
+    animation-range: entry 0 entry 130px;
+  }
+  /* Going down a list by key, each line has to be there when it's reached. */
+  :root[data-keys] .main :is(.group, .diary-day, .diary-work) {
+    animation-timeline: auto;
+  }
+}
+
+/* Paper */
+.main > article > .note-grid > :not(.file-view, .proof),
+.main > section > form.note {
+  animation: arrive var(--arrive) var(--ease) calc(var(--beat, 0ms) * var(--go)) backwards;
+}
+.main > article > .note-grid > :is(.file-view, .proof),
+.main > section > :is(.deck, .one),
+.main > section > .peek {
+  --beat: 80ms;
+  animation: lay var(--lay) var(--ease) calc(var(--beat) * var(--go)) backwards;
+}
+.main[data-settled] > section > :is(.deck, .one) {
+  --beat: 0ms;
+}
+/* Pointing along the list turns through these, so one only fades over the last. */
+.peek .proof {
+  animation: fade calc(140ms * var(--go)) ease;
+}
+/* A pile is put down squared up, then slips into place. */
+.piles > .pile {
+  animation: arrive var(--arrive) var(--ease)
+    calc((var(--beat, 0ms) + min(var(--i, 0), 6) * 32ms) * var(--go)) backwards;
+}
+@keyframes slip {
+  from {
+    transform: none;
+  }
+}
+.pile-pages > .page:not(:last-child) .sheet {
+  animation: slip 520ms var(--ease) calc((160ms + min(var(--i, 0), 6) * 32ms) * var(--go)) backwards;
+}
+:root[data-keys] .pile-pages .sheet {
+  animation-duration: 0s;
+}
+.pile-spread > header {
+  animation: arrive var(--arrive) var(--ease) backwards;
+}
+.shelved[data-state] {
+  animation: lay var(--lay) var(--ease) backwards;
+}
+.shelved .sheet {
+  transition:
+    transform 200ms var(--ease),
+    opacity 260ms ease;
+}
+.pick {
+  transition:
+    background-color var(--fast) ease,
+    border-color var(--fast) ease;
+}
+.pick svg {
+  transition: scale 200ms var(--ease);
+  @starting-style {
+    scale: 0.5;
+  }
+}
+
+/* The years are drawn once a visit, in the order they happened, up to today. After that they're simply there. */
+@keyframes stretch {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@keyframes land {
+  from {
+    opacity: 0;
+    scale: 0.5;
+  }
+}
+@keyframes come-down {
+  from {
+    clip-path: inset(-4px -90px 100% -90px);
+  }
+  to {
+    clip-path: inset(-4px -90px -8px -90px);
+  }
+}
+[data-drawing] :is(.moment:is([data-as="dot"], [data-as="flag"]), .pile-of, .year-map b) {
+  animation: land calc(260ms * var(--go)) var(--ease) calc((120ms + var(--x, 0) * 380ms) * var(--go))
+    backwards;
+}
+[data-drawing] :is(.moment:is([data-as="bar"], [data-as="year"]), .year-map i) {
+  animation: stretch calc(560ms * var(--go)) var(--ease) calc((80ms + var(--x, 0) * 380ms) * var(--go))
+    backwards;
+}
+[data-drawing] :is(.timeline-now > span, .year-now) {
+  animation: come-down calc(380ms * var(--go)) var(--ease) calc(440ms * var(--go)) backwards;
+}
+
+/* The pill under the tab someone is on. It's drawn apart from the tab, so it can come from the one they were on. */
+.bar nav,
+.main > .waits,
+.kind-tabs,
+.company-head nav,
+.gather,
+.reader-as {
+  isolation: isolate;
+}
+.bar nav a,
+.main > .waits a,
+.kind-tabs a,
+.company-head nav a,
+.gather button,
+.reader-as button {
+  position: relative;
+}
+.bar nav a[aria-current="page"],
+.main > .waits a[aria-current="page"],
+.kind-tabs a[aria-current],
+.company-head nav a[aria-current="page"],
+.gather button[aria-pressed="true"]:not(.switch, .image),
+.reader-as button[aria-pressed="true"]:not(.switch, .image) {
+  background: none;
+}
+:is(.bar nav a, .main > .waits a, .kind-tabs a, .company-head nav a)[aria-current]::before,
+:is(.gather, .reader-as) button[aria-pressed="true"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--pill, var(--bg-raised));
+}
+.bar nav,
+.gather {
+  --pill: var(--bg-input);
+}
+.company-head nav {
+  --pill: var(--bg-hover);
+}
+
+/* A drawing puts itself together: the paper first, then what's on it, then the stroke that says how things are. */
+.clear > .mark,
+.review.done > .mark {
+  animation: settle calc(620ms * var(--go)) var(--ease) backwards;
+}
+@keyframes settle {
+  from {
+    opacity: 0;
+    scale: 0.86;
+    rotate: -50deg;
+  }
+}
+.main > .clear > .art,
+.files-page > .clear > .art {
+  animation: lay calc(520ms * var(--go)) var(--ease) backwards;
+}
+.art .under {
+  animation: fade calc(300ms * var(--go)) ease calc(200ms * var(--go)) backwards;
+}
+.art :is(.line, .crease, .tick, .flap) {
+  stroke-dasharray: 1;
+  animation: draw-line calc(420ms * var(--go)) var(--ease) calc(300ms * var(--go)) backwards;
+}
+.art .line {
+  animation-delay: calc(220ms * var(--go));
+}
+.art .tick {
+  animation-duration: calc(320ms * var(--go));
+  animation-delay: calc(420ms * var(--go));
+}
+@keyframes stamp {
+  from {
+    opacity: 0;
+    scale: 1.7;
+  }
+}
+.art :is(.tape, .seal, .seal-back) {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: stamp calc(260ms * var(--go)) var(--ease) calc(420ms * var(--go)) backwards;
+}
+.main:not([data-settled]) > .clear > :nth-child(2),
+.files-page > .clear > :nth-child(2) {
+  --beat: 90ms;
+}
+.main:not([data-settled]) > .clear > :nth-child(3),
+.files-page > .clear > :nth-child(3) {
+  --beat: 150ms;
+}
+.main:not([data-settled]) > .clear > :nth-child(n + 4),
+.files-page > .clear > :nth-child(n + 4) {
+  --beat: 200ms;
+}
+.files-page > .clear {
+  animation: none;
+}
+.files-page > .clear > :not(.art, .mark) {
+  animation: arrive var(--arrive) var(--ease) calc(var(--beat, 0ms) * var(--go)) backwards;
+}
+/* Opening something takes a moment, most often less than it takes to read that it is. */
+.main > .clear[data-late] > * {
+  animation: fade 240ms ease 380ms backwards;
+}
+
+/* What a press brings, from the side it was pressed on. */
+.main
+  :is(
+    .approval[role="status"],
+    .kinds > form,
+    .secret > form,
+    .company-ask[role="status"],
+    .member > p,
+    .note-manage > .chosen
+  ) {
+  transition:
+    opacity 200ms ease,
+    translate 240ms var(--ease);
+  @starting-style {
+    opacity: 0;
+    translate: 0 -6px;
+  }
+}
+.body[data-editing] > .editor,
+.reader-shown {
+  animation: fade 180ms ease;
+}
+.unfold {
+  overflow: clip;
+  overflow-clip-margin: 6px;
+}
+/* Said no. Once, small, and only on what went wrong. */
+@keyframes no {
+  20% {
+    translate: -5px;
+  }
+  45% {
+    translate: 4px;
+  }
+  70% {
+    translate: -2px;
+  }
+}
+:is(.main, .dialog, .fill-passkey) [role="alert"] {
+  animation:
+    fade 160ms ease,
+    no 340ms ease;
+}
+
+/* The first thing that waits gives way to the next one in the same line. */
+.needs-you > p {
+  animation: arrive calc(240ms * var(--go)) var(--ease) backwards;
+}
+
+/* What floats over a page comes from the edge it stands at. */
+.adding-dock,
+.feedback-ask {
+  transition:
+    opacity 220ms ease,
+    translate 320ms var(--ease-drawer);
+  @starting-style {
+    opacity: 0;
+    translate: 0 24px;
+  }
+}
+.dialog {
+  transition-duration: 220ms;
+}
+:root[data-keys] :is(.dialog, .palette-backdrop) {
+  transition-duration: 0s;
+}
+
+/* A press is heard. Buttons already lean in; so does everything else that can be pressed, the wide ones less. */
+.shelved-open,
+.ask-kind,
+.back,
+.moment,
+.tabs a,
+.companies a,
+.deleted-link,
+.tree-row,
+.walk a,
+.company-head nav a,
+.account,
+.home {
+  transition:
+    color var(--fast) ease,
+    background-color var(--fast) ease,
+    scale var(--base) var(--ease);
+}
+:is(.ask-kind, .back, .tabs a, .companies a, .company-head nav a, .account, .home, .walk a):active {
+  scale: 0.96;
+}
+:is(.shelved-open, .moment, .deleted-link, .tree-row):active {
+  scale: 0.985;
+}
+.back svg,
+.home .mark,
+.walk button svg {
+  transition: transform 260ms var(--ease);
+}
+@media (hover: hover) and (pointer: fine) {
+  .back:hover svg,
+  .walk button:first-child:not(:disabled):hover svg {
+    transform: translateX(-3px);
+  }
+  .walk button:last-child:hover svg {
+    transform: translateX(3px);
+  }
+  .home:hover .mark {
+    transform: rotate(40deg);
+  }
+}
+
+/* The page a form is approved on, outside the app's own frame. */
+.fill-passkey > * {
+  animation: arrive var(--arrive) var(--ease) 90ms backwards;
+}
+.fill-passkey > :nth-child(1) {
+  animation-delay: 0ms;
+}
+.fill-passkey > :nth-child(2) {
+  animation-delay: 50ms;
+}
+
+/* With less motion asked for, the same things come in, together, and none of them travels. */
+@media (prefers-reduced-motion: reduce) {
+  .main > :is(section, article) > :not(.group, .record-list, .note-grid, .beside),
+  .main > article > .note-grid > *,
+  .main > section > form.note,
+  .fill-passkey > *,
+  .shelved[data-state],
+  .body[data-editing] > .editor,
+  :is(.main, .dialog, .fill-passkey) [role="alert"] {
+    animation: fade 180ms ease !important;
+  }
+}

@@ -11,6 +11,8 @@ import { useEmails } from "./Emails.tsx";
 import { noteTitle } from "./Palette.tsx";
 import { Say } from "./Say.tsx";
 import { Pick, Tickbox } from "./Pick.tsx";
+import { useAutoAnimate } from "@formkit/auto-animate/react";
+import { LIST } from "../motion.ts";
 
 function valueOf(
   question: Question,
@@ -146,6 +148,7 @@ export function Questions() {
   const hash = useLocation({ select: (location) => location.hash });
   const [all, setAll] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [list] = useAutoAnimate<HTMLUListElement>(LIST);
   const [now] = useState(Date.now);
   if (!client) return <p className="empty">{status === "loading" ? "Loading…" : "No record yet."}</p>;
   const open = questionsOf(client, manifest, now);
@@ -185,7 +188,7 @@ export function Questions() {
         {partial}
         {thanks}
       </header>
-      <ul>
+      <ul ref={list}>
         {asked.map((question) => (
           <QuestionCard
             key={`${question.id} ${question.text}`}
