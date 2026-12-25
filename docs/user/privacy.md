@@ -56,7 +56,7 @@ Agents, tokens, settings notes, and chat clients can only link you to the approv
 
 ## Several accounts on one browser
 
-Your initial in the corner says whose record is open. Press it for **Account settings**, **Sign out**, and, where Kipi keeps several accounts, **Add another account**. With two or more, your name shows beside it.
+Your initial in the corner says whose record is open. Press it for **Add another account**, **Account settings** and **Sign out**. With two or more, your name shows beside it.
 
 - **Switching** opens the other record right away. Your other Kipi tabs move to it too, so none saves to the wrong one.
 - **Changes that weren't sent yet** stay on this device and go out when you switch back.
