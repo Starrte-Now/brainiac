@@ -1,26 +1,74 @@
-import { FileTree, useFileTree } from "@pierre/trees/react";
-import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { CaretRight, Note } from "@phosphor-icons/react";
+import { Link } from "@tanstack/react-router";
+import {
+  Tree as Base,
+  TreeGroup,
+  TreeItem,
+  TreeItemIndicator,
+  TreeItemLabel,
+  treeFromPaths,
+} from "@ui-sdk/react/tree";
+import type { TreeItemData } from "@ui-sdk/react/tree";
+import { createElement, useLayoutEffect, useMemo, useRef, useState } from "react";
 
+import { kindIcon } from "../icons.ts";
 import { nameOf } from "../names.ts";
 import { fileOf } from "../record.ts";
 import type { FileItem, NoteView } from "../record.ts";
-import { namedPaths } from "../tree.ts";
-
-/** The tree shortens a long name in its middle, as code editors do with files. These are titles, so the end goes. */
-const NAMES = `
-[data-item-type="file"] > [data-item-section="content"] { display: none; }
-[data-item-type="file"] > [data-item-section="decoration"] { color: inherit; justify-content: flex-start; }
-[data-item-type="file"] > [data-item-section="decoration"] > span { display: block; }
-[data-item-type="folder"] { font-weight: 600; }
-`;
+import { foldersOf, inOrder, matching, namedPaths, openFolders } from "../tree.ts";
 
 const nameOfNote = ({ data, path }: NoteView, files: ReadonlyArray<FileItem>) =>
   typeof data?.["title"] === "string"
     ? nameOf(data["title"], fileOf(files, path, data["file"]))
     : (path.split("/").at(-1) ?? path);
 
-const SHORT = 20;
+/** The panel is gone from the page while it's closed. It opens again as it was left. */
+const left: { folders: ReadonlyMap<string, boolean>; top: number } = { folders: new Map(), top: 0 };
+
+/** A project's picture is a folder, which among folders would say the wrong thing. */
+const iconOf = (kind = "") => (kind === "Project" ? Note : kindIcon(kind));
+
+function Rows({
+  items,
+  ids,
+  kinds,
+  onOpen,
+}: {
+  readonly items: ReadonlyArray<TreeItemData>;
+  readonly ids: ReadonlyMap<string, string>;
+  readonly kinds: ReadonlyMap<string, string>;
+  readonly onOpen: () => void;
+}) {
+  return items.map(({ value, label, children }) => {
+    const id = ids.get(value);
+    return (
+      <TreeItem key={value} value={value} label={label}>
+        {id === undefined ? (
+          <TreeItemLabel className="tree-row">
+            <TreeItemIndicator className="tree-caret">
+              <CaretRight size={13} weight="bold" aria-hidden />
+            </TreeItemIndicator>
+            <span>{label}</span>
+          </TreeItemLabel>
+        ) : (
+          <TreeItemLabel
+            className="tree-row"
+            title={label}
+            render={<Link to="/n/$noteId" params={{ noteId: id }} onClick={onOpen} />}
+          >
+            {createElement(iconOf(kinds.get(id)), { size: 17, "aria-hidden": true })}
+            <span>{label}</span>
+          </TreeItemLabel>
+        )}
+        {children && (
+          <TreeGroup className="tree-group">
+            <Rows items={children} ids={ids} kinds={kinds} onOpen={onOpen} />
+          </TreeGroup>
+        )}
+      </TreeItem>
+    );
+  });
+}
 
 export function Tree({
   notes,
@@ -33,49 +81,75 @@ export function Tree({
   readonly selected: string | undefined;
   readonly onOpen: () => void;
 }) {
-  const navigate = useNavigate();
-  const named = useMemo(
+  const ids = useMemo(
     () => namedPaths(notes.map((note) => ({ id: note.id, path: note.path, name: nameOfNote(note, files) }))),
     [notes, files],
   );
-  const byPath = useRef(named);
-  const open = useRef(selected);
+  const kinds = useMemo(
+    () => new Map(notes.map(({ id, data }) => [id, typeof data?.["type"] === "string" ? data["type"] : ""])),
+    [notes],
+  );
+  const [query, setQuery] = useState("");
+  const [chosen, setChosen] = useState(left.folders);
+  const current = [...ids].find(([, id]) => id === selected)?.[0];
+  const paths = useMemo(() => matching([...ids.keys()], query), [ids, query]);
+  const items = useMemo(() => treeFromPaths(inOrder(paths)), [paths]);
+  const folders = foldersOf(paths);
+  // What was looked for is shown wherever it is.
+  const expanded = query.trim() ? folders : openFolders(folders, ids.size, chosen, current);
+  const rows = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    open.current = selected;
-    byPath.current = named;
-  }, [named, selected]);
-  const { model } = useFileTree({
-    paths: [...named.keys()],
-    search: true,
-    itemHeight: 40,
-    unsafeCSS: NAMES,
-    renderRowDecoration: ({ item }) =>
-      item.kind === "file" ? { text: item.path.split("/").at(-1) ?? item.path } : null,
-    icons: { set: "minimal", colored: false },
-    // A short record is seen whole. In a long one, one full folder would hide all the others.
-    initialExpansion: named.size > SHORT ? 1 : "open",
-    flattenEmptyDirectories: false,
-    onSelectionChange: (paths) => {
-      const id = byPath.current.get(paths.at(-1) ?? "");
-      if (!id || id === open.current) return;
-      onOpen();
-      void navigate({ to: "/n/$noteId", params: { noteId: id } });
-    },
-  });
-  const paths = [...named.keys()].join("\n");
-  useEffect(() => {
-    model.resetPaths(paths ? paths.split("\n") : []);
-  }, [model, paths]);
-  const selectedPath = [...named].find(([, id]) => id === selected)?.[0];
-  useEffect(() => {
-    if (!selectedPath) return;
-    for (let end = selectedPath.indexOf("/"); end > 0; end = selectedPath.indexOf("/", end + 1)) {
-      const folder = model.getItem(selectedPath.slice(0, end + 1));
-      if (folder && "expand" in folder) folder.expand();
-    }
-    model.scrollToPath(selectedPath, { focus: false });
-    const item = model.getItem(selectedPath);
-    if (item && !item.isSelected()) item.select();
-  }, [model, selectedPath]);
-  return <FileTree model={model} className="tree" aria-label="Your record" />;
+    const list = rows.current;
+    if (!list) return;
+    // The panel is put in the page before it's shown, and only what is shown can be scrolled.
+    const shown = new ResizeObserver(() => {
+      if (list.clientHeight === 0) return;
+      shown.disconnect();
+      list.scrollTop = left.top;
+      if (current)
+        list
+          .querySelector('[aria-current="page"] > .tree-row, .tree-row[aria-current="page"]')
+          ?.scrollIntoView({ block: "nearest" });
+    });
+    shown.observe(list);
+    return () => shown.disconnect();
+  }, [current]);
+  return (
+    <div className="tree">
+      <input
+        type="search"
+        placeholder="Search…"
+        aria-label="Search folders"
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+      />
+      <div
+        ref={rows}
+        className="tree-rows"
+        onScroll={(event) => {
+          if (!query && event.currentTarget.clientHeight > 0) left.top = event.currentTarget.scrollTop;
+        }}
+      >
+        <Base
+          aria-label="Your record"
+          mode="none"
+          items={items}
+          current={current ?? null}
+          expanded={expanded}
+          onExpandedChange={(next) => {
+            if (query.trim()) return;
+            const open = new Set(next);
+            const now = new Map(chosen);
+            for (const folder of folders)
+              if (open.has(folder) !== expanded.includes(folder)) now.set(folder, open.has(folder));
+            left.folders = now;
+            setChosen(now);
+          }}
+        >
+          <Rows items={items} ids={ids} kinds={kinds} onOpen={onOpen} />
+        </Base>
+        {query.trim() && paths.length === 0 && <p className="muted">Nothing by that name.</p>}
+      </div>
+    </div>
+  );
 }

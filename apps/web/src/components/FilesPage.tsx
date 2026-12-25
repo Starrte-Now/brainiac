@@ -33,6 +33,7 @@ import { beginWalk, shelfOf } from "../shelf.ts";
 import type { Shelved } from "../shelf.ts";
 import { unlock, useUnlocked } from "../unlock.ts";
 import { AddFile } from "./AddFile.tsx";
+import { Bar } from "./Bar.tsx";
 import { Clear } from "./Clear.tsx";
 import { FileSheet } from "./FileSheet.tsx";
 import type { Point } from "./FileSheet.tsx";
@@ -54,7 +55,7 @@ function Incoming({ list }: { readonly list: ReadonlyArray<Adding> }) {
       <li key={id} className="shelved" data-state={state.kind}>
         <PickedThumb file={file} />
         <span className="shelved-name">{file.name}</span>
-        <progress value={part} max={1} aria-label={`${file.name}: ${Math.round(part * 100)}% sent`} />
+        <Bar value={part} max={1} label={file.name} />
       </li>
     );
   });

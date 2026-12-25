@@ -330,26 +330,6 @@ kbd,
   margin: 0 8px;
   white-space: nowrap;
 }
-.tree {
-  flex: 1;
-  min-height: 0;
-  padding-top: 8px;
-  /* The tree's shadow root says `light dark`, so the app's own background decides. */
-  color-scheme: dark;
-  --trees-bg-override: var(--bg);
-  --trees-fg-override: var(--fg-muted);
-  --trees-fg-muted-override: var(--fg-faint);
-  --trees-border-color-override: var(--border);
-  --trees-selected-bg-override: var(--bg-hover);
-  --trees-search-bg-override: var(--bg-input);
-  --trees-input-bg-override: var(--bg-input);
-  --trees-font-family-override: var(--font);
-  --trees-font-size-override: 12.5px;
-  --trees-accent-override: var(--accent);
-  --trees-selected-fg-override: var(--fg);
-  --trees-focus-ring-color-override: var(--accent);
-  --trees-border-radius-override: 5px;
-}
 .files {
   border-top: 1px solid var(--border);
   padding: 10px var(--gap);
@@ -407,9 +387,6 @@ kbd,
   background: var(--bg);
   border-right: 1px solid var(--border-strong);
   outline: none;
-}
-.drawer .tree {
-  padding-top: 8px;
 }
 
 .palette-backdrop {
@@ -2689,9 +2666,6 @@ h2 {
 }
 .evidence pre {
   white-space: pre-wrap;
-}
-[data-theme="white"] .tree {
-  color-scheme: light;
 }
 
 .dialog {

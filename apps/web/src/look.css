@@ -391,9 +391,6 @@ select:focus {
   width: min(86vw, 380px);
   padding-top: 10px;
 }
-.tree {
-  --trees-font-size-override: 15px;
-}
 .tip {
   font-size: var(--small);
 }
@@ -1139,28 +1136,6 @@ button.line:not(.switch, .primary, .ghost, .image):hover {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.backup progress {
-  display: block;
-  width: 100%;
-  height: 4px;
-  margin: 14px 0;
-  border: 0;
-  border-radius: 9px;
-  overflow: hidden;
-  background: var(--bg-hover);
-  accent-color: var(--fg);
-}
-.backup progress::-webkit-progress-bar {
-  background: var(--bg-hover);
-}
-.backup progress::-webkit-progress-value {
-  background: var(--fg);
-  transition: inline-size 0.2s var(--ease);
-}
-.backup progress::-moz-progress-bar {
-  background: var(--fg);
-}
-
 /* Find: the line you type on takes the whole screen. */
 .palette {
   inset: 0;
@@ -2116,12 +2091,6 @@ button.danger:hover {
   border-radius: 0 24px 24px 0;
   background: var(--bg-raised);
 }
-.drawer .tree {
-  --trees-bg-override: var(--bg-raised);
-  --trees-search-bg-override: var(--bg-input);
-  --trees-input-bg-override: var(--bg-input);
-  --trees-selected-bg-override: var(--bg-hover);
-}
 .drawer .files {
   border-color: var(--border);
 }
@@ -3064,59 +3033,145 @@ button.title-edit:active:not(:disabled) {
 }
 
 /* Folders, by name */
-.drawer .tree {
-  --trees-font-size-override: 16px;
-  --trees-fg-override: var(--fg);
-  --trees-border-radius-override: 10px;
+.tree {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding-top: 8px;
+}
+.tree input {
+  flex: none;
+  width: auto;
+  margin: 0 16px 8px;
+  font-size: 16px;
+}
+.tree-rows {
+  flex: 1;
+  min-height: 0;
+  padding: 0 16px 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.tree-rows [role="treeitem"] {
+  outline: none;
+}
+.tree-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 10px;
+  border-radius: 10px;
+  color: var(--fg);
+  font-size: 16px;
+  text-decoration: none;
+  cursor: pointer;
+}
+.tree-row > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tree-row > svg {
+  flex: none;
+  color: var(--fg-muted);
+}
+.tree-row[data-branch] {
+  font-weight: 600;
+}
+.tree-row:hover,
+.tree-row[data-current] {
+  background: var(--bg-hover);
+}
+[role="treeitem"]:focus-visible > .tree-row {
+  outline: 2px solid var(--fg);
+  outline-offset: -2px;
+}
+.tree-caret {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 17px;
+  transition: rotate var(--fast) var(--ease);
+}
+.tree-caret[data-expanded] {
+  rotate: 90deg;
+}
+/* A line from each open folder down past what's in it. */
+.tree-group {
+  height: var(--tree-group-height);
+  margin-left: 18px;
+  padding-left: 8px;
+  overflow: hidden;
+  border-left: 1px solid var(--border);
+  transition: height var(--base) var(--ease);
+}
+.tree-group[data-starting-style],
+.tree-group[data-ending-style] {
+  height: 0;
 }
 .background {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
-  margin: 0;
-  padding: 10px 14px 4px;
-  border: 0;
-}
-.background legend {
-  padding: 0;
-  margin-bottom: 8px;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 14px 2px;
+  border-top: 1px solid var(--border);
   color: var(--fg-muted);
   font-size: var(--small);
 }
-.background label {
-  display: grid;
-  gap: 7px;
-  color: var(--fg-muted);
-  font-size: 14px;
-  cursor: pointer;
+.background > [role="radiogroup"] {
+  display: flex;
+  gap: 10px;
 }
-.background input {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
+/* The colour is drawn smaller than what a thumb can press. */
+button.background-choice:not(.switch, .image) {
+  width: 44px;
+  height: 44px;
+  min-height: 0;
+  padding: 7px;
+  border-radius: 50%;
+  background: none;
 }
-.background i {
-  height: 36px;
-  border-radius: 12px;
+.background-choice::before {
+  content: "";
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
   background: #000;
   box-shadow: inset 0 0 0 1px var(--border-strong);
 }
-.background [data-choice="white"] i {
+.background-choice[data-choice="white"]::before {
   background: #f6f1e6;
 }
-.background [data-choice="device"] i {
+.background-choice[data-choice="device"]::before {
   background: linear-gradient(115deg, #000 50%, #f6f1e6 50.5%);
 }
-.background label:has(:checked) {
-  color: var(--fg);
-}
-.background :checked + i {
+.background-choice[data-checked]::before {
   outline: 2px solid var(--fg);
   outline-offset: 2px;
 }
-.background :focus-visible + i {
-  outline: 3px solid var(--fg);
-  outline-offset: 3px;
+
+/* How much is done */
+.progress-bar {
+  width: 100%;
+}
+.progress-bar > * {
+  height: 4px;
+  border-radius: 9px;
+  overflow: hidden;
+  background: var(--bg-hover);
+}
+.progress-bar > * > * {
+  height: 100%;
+  background: var(--fg);
+  transition: width 0.2s var(--ease);
+}
+.backup .progress-bar {
+  margin: 14px 0;
 }
 
 /* A secret reads as a sentence until it's changed. */
@@ -3434,25 +3489,6 @@ button.shelved-open:hover:not(.primary) {
 }
 .ask-kind {
   color: var(--fg-muted);
-}
-.shelved progress {
-  width: 100%;
-  height: 4px;
-  border: 0;
-  border-radius: 9px;
-  overflow: hidden;
-  appearance: none;
-  background: var(--bg-input);
-}
-.shelved progress::-webkit-progress-bar {
-  background: var(--bg-input);
-}
-.shelved progress::-webkit-progress-value {
-  background: var(--fg);
-  transition: width 0.2s linear;
-}
-.shelved progress::-moz-progress-bar {
-  background: var(--fg);
 }
 .shelved[data-state="waiting"] .sheet {
   opacity: 0.45;
@@ -4483,35 +4519,13 @@ button.shelved-open:hover:not(.primary) {
   min-height: 42px;
   padding: 0 8px;
 }
-.drawer .background {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 6px 14px 2px;
-  border-top: 1px solid var(--border);
+/* One of these opens a window and isn't a link. It looks like the others all the same. */
+.drawer button.deleted-link:not(.switch, .primary, .ghost, .image):not(:hover) {
+  background: none;
 }
-.drawer .background legend {
-  float: left;
-  margin: 0 auto 0 0;
-}
-.drawer .background label {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-}
-.drawer .background i {
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-}
-.drawer .background label > span {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
+.drawer button.deleted-link {
+  justify-content: flex-start;
+  font-weight: inherit;
 }
 
 /* An offer of help never sits on the way out: it stays above whatever is at the foot of a page. */
