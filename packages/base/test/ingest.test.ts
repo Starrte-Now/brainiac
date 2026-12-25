@@ -59,6 +59,9 @@ describe("inRows", () => {
       inRows(["Field Methods ACumulative GPA 3.91"], ["Field Methods   A\nCumulative GPA  3.91"]),
     ).toEqual(["Field Methods   A\nCumulative GPA  3.91"]));
 
+  it("takes a letter for the same however either reading writes it", () =>
+    expect(inRows(["Pro\uFB01l d\u00E9tude"], ["Profil  de\u0301tude"])).toEqual(["Profil  de\u0301tude"]));
+
   it.each([
     ["lacks a number", read, ["Reading\nListening    27\nTotal score  104 / 120"]],
     ["has another in its place", read, ["Reading      23\nListening    27\nTotal score  104 / 120"]],

@@ -25,7 +25,8 @@ text += '\n[profile.kipi]\ninherits = "release"\nopt-level = "s"\ncodegen-units 
 root.write_text(text)
 PY
 
-RUSTFLAGS='-C target-feature=+simd128 --cfg getrandom_backend="wasm_js"' \
+# 80 MB at most, whatever a file unpacks to: past it the engine stops, and only that file goes unread. A Worker has 128.
+RUSTFLAGS='-C target-feature=+simd128 --cfg getrandom_backend="wasm_js" -C link-arg=--max-memory=83886080' \
   cargo build -q -p kipi-reader --profile kipi --target wasm32-unknown-unknown
 wasm-bindgen --target web --out-dir "$work/out" --out-name reader \
   target/wasm32-unknown-unknown/kipi/kipi_reader.wasm

@@ -95,5 +95,9 @@ describe("the PDF reader", () => {
     const bomb = pdfOf(PAGE, 6000);
     expect(bomb.length).toBeLessThan(1024 * 1024);
     expect(await rowsOf(bomb)).toBeUndefined();
+    const onePage = pdfOf(PAGE.repeat(4000), 1);
+    expect(onePage.length).toBeLessThan(2 * 1024 * 1024);
+    expect(await rowsOf(onePage)).toBeUndefined();
+    expect(await rowsOf(await fixture("imports/cv.pdf"))).toContain("Nadia Karim");
   });
 });

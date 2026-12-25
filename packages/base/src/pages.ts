@@ -813,26 +813,30 @@ export function pdfJpegs(bytes: Uint8Array, max = MAX_JPEGS): Array<Uint8Array> 
 
 const numbersIn = (text: string) => text.match(/\p{N}+(?:[.,:/-]\p{N}+)*/gu) ?? [];
 
-/** How often each letter and digit is in a text. NFKC, as one reader writes the ligature "ﬁ" where another writes "fi". */
+/**
+ * How often each letter and digit is in a text. Taken apart (NFKD), as one reader writes "ﬁ" or "é" where another writes
+ * "fi" or an "e" and its accent, and one character at a time, as some come apart into eighteen.
+ */
 function inkOf(text: string): Map<string, number> {
   const ink = new Map<string, number>();
-  for (const character of text.normalize("NFKC"))
-    if (/[\p{L}\p{N}]/u.test(character)) ink.set(character, (ink.get(character) ?? 0) + 1);
+  for (const written of text)
+    for (const character of written.normalize("NFKD"))
+      if (/[\p{L}\p{N}]/u.test(character)) ink.set(character, (ink.get(character) ?? 0) + 1);
   return ink;
 }
 
 /** Whether `rows` has every number in `page` and every letter as often: a grade can be a single one. */
 function holds(rows: string, page: string): boolean {
   const numbers = new Set(numbersIn(rows));
+  if (!numbersIn(page).every((number) => numbers.has(number))) return false;
   const ink = inkOf(rows);
-  return (
-    numbersIn(page).every((number) => numbers.has(number)) &&
-    [...inkOf(page)].every(([character, times]) => (ink.get(character) ?? 0) >= times)
-  );
+  return [...inkOf(page)].every(([character, times]) => (ink.get(character) ?? 0) >= times);
 }
 
-/** What a second reading may come to: the reader's own limit (apps/reader/engine/source/lib.rs), held to here as well. */
+/** What either reading may come to: the reader's own limit (apps/reader/engine/source/lib.rs), held to here as well. */
 const ROWS_MAX = 4 * 1024 * 1024;
+const tooLong = (texts: ReadonlyArray<string>) =>
+  texts.reduce((sum, { length }) => sum + length, 0) > ROWS_MAX;
 
 /**
  * A PDF's pages as a second reader laid them out, each row whole, or undefined to keep `pages` as they are. The second
@@ -843,7 +847,7 @@ export function inRows(
   laidOut: ReadonlyArray<string> | undefined,
 ): Array<string> | undefined {
   if (laidOut?.length !== pages.length) return undefined;
-  if (laidOut.reduce((sum, rows) => sum + rows.length, 0) > ROWS_MAX) return undefined;
+  if (tooLong(pages) || tooLong(laidOut)) return undefined;
   const whole = laidOut.every((rows, i) => {
     const page = pages[i] ?? "";
     return !needsReading(page) && !needsReading(rows) && holds(rows, page);
