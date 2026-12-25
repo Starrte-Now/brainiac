@@ -477,7 +477,7 @@ select:focus {
   background: var(--paper);
   color: #1d1b18;
 }
-.note-grid > .file-view > :not(.pdf, .picture, .sandboxed) {
+.note-grid > .file-view:not([data-reader]) > :not(.pdf, .picture, .sandboxed) {
   padding: 20px;
 }
 .proof .file-view {
@@ -2739,7 +2739,8 @@ button.title-edit:active:not(:disabled) {
 
 /* A page still opening is a sheet of paper too, the size it will be. */
 .proof-page,
-.note-grid > .file-view,
+.reader-pages,
+.note-grid > .file-view:not([data-reader]),
 .evidence .file-view {
   --bg-input: #fbfaf5;
   --bg-hover: #e9e3d5;
@@ -3791,4 +3792,124 @@ button.shelved-open:hover:not(.primary) {
 }
 .feedback-ask button {
   flex: none;
+}
+
+/* A file's own column: what it can be asked on top, its pages under that. Only the pages scroll, so a value stays
+   beside the line that prints it. */
+.file-view[data-reader] {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  max-height: 80dvh;
+  padding: 0;
+  overflow: visible;
+  background: none;
+  box-shadow: none;
+}
+.note-grid > .file-view[data-reader] {
+  max-height: calc(100dvh - 114px);
+}
+.reader-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.reader-find {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 99px;
+  background: var(--bg-input);
+  color: var(--fg-muted);
+  cursor: text;
+}
+.reader-find > svg {
+  flex: none;
+}
+.reader-find input {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--fg);
+}
+.reader-find input::-webkit-search-cancel-button {
+  display: none;
+}
+.reader-find:focus-within {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.reader-find > span {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.reader-steps,
+.reader-zoom {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+.reader-bar button {
+  display: grid;
+  place-items: center;
+  min-width: 40px;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 99px;
+  background: none;
+  color: var(--fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+.reader-bar button:hover:not(:disabled) {
+  background: var(--bg-input);
+  color: var(--fg);
+}
+.reader-pages {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: 6px;
+}
+.reader-pages:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.reader-pages pre.value {
+  margin: 0;
+  padding: 20px;
+  background: var(--paper);
+  color: #1d1b18;
+}
+.pdf-password {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  padding: 28px;
+  background: var(--paper);
+  color: #1d1b18;
+}
+.pdf-password label {
+  display: grid;
+  gap: 8px;
+  width: min(100%, 320px);
+}
+@media (max-width: 760px) {
+  .note-grid > .file-view[data-reader] {
+    max-height: 56dvh;
+    overflow: visible;
+  }
+  /* Two fingers do this on a phone. */
+  .reader-zoom {
+    display: none;
+  }
 }

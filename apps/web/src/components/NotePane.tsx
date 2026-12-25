@@ -1,6 +1,7 @@
 import { parseNote } from "@kipi/core";
 import type { Fields } from "@kipi/core";
 import { Link, useLocation } from "@tanstack/react-router";
+import { useState } from "react";
 import { Skeleton } from "skullet/react";
 
 import { fieldsOf, typeLabel, typeSpec } from "../fields.ts";
@@ -59,6 +60,7 @@ function NoteLoading() {
 
 export function NotePane({ noteId }: { readonly noteId: string }) {
   const { client, manifest, status, files, proposals } = useRecord();
+  const [on, setOn] = useState<{ noteId: string; field: string; value: string }>();
   const returning = useLocation({ select: (location) => location.pathname === "/record" });
   const raw = client?.working(noteId);
   const remote = client?.state.remote.get(noteId);
@@ -90,7 +92,11 @@ export function NotePane({ noteId }: { readonly noteId: string }) {
   const file = fileOf(files, remote.path, data["file"]);
   const title = nameOf(typeof data["title"] === "string" ? data["title"] : remote.path, file);
   const application = data["type"] === "Application";
-  const proof = file ? undefined : proofOf(client, files, noteId, data);
+  const pressed = on?.noteId === noteId ? on : undefined;
+  const proof = file
+    ? undefined
+    : ((pressed && proofOf(client, files, noteId, data, pressed.field)) ??
+      proofOf(client, files, noteId, data));
   const waiting =
     proposals?.filter((proposal) => proposal.items.some((item) => item.noteId === noteId)).length ?? 0;
   const fields = fieldsOf(data, manifest);
@@ -152,6 +158,7 @@ export function NotePane({ noteId }: { readonly noteId: string }) {
             schema={typeSpec(manifest, data["type"]) !== undefined}
             {...(file && data["type"] === "Document" && { always: DOCUMENT_DETAILS })}
             disabled={readOnly}
+            onPoint={(field, value) => setOn({ noteId, field, value })}
           />
           <BodyEditor key={`body:${noteId}`} client={client} noteId={noteId} readOnly={readOnly} />
           {file && showable(file) && (file.shared || (file.pageImages !== "pending" && !file.unreadable)) && (
@@ -188,7 +195,11 @@ export function NotePane({ noteId }: { readonly noteId: string }) {
             </section>
           </details>
         </div>
-        {file ? <FileView file={file} /> : proof && <Proof proof={proof} />}
+        {file ? (
+          <FileView file={file} mark={pressed?.value} />
+        ) : (
+          proof && <Proof proof={proof} value={pressed?.value} />
+        )}
       </div>
     </article>
   );

@@ -5,6 +5,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./office": "./src/office/OpenXmlOfficeViewer.tsx",
+    "./find": "./src/use-find.ts",
     "./pdf": "./src/pdf.tsx"
   },
   "scripts": {

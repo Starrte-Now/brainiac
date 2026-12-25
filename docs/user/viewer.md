@@ -62,6 +62,13 @@ Uploaded files open in the browser. Nothing you open runs code on the site.
 | Other text              | As plain text. Code, JSON and YAML have no highlighting yet.                                                   |
 | Anything else           | Not shown. You can download it.                                                                                |
 
+PDFs, Word files, markdown and other text open beside the note's values, and scroll on their own:
+
+- **See where a value is printed**: Press a value. If the file prints it exactly once, that line lights up, even when the page writes it another way, such as 3.90 for 3.9 or 14 June 2019 for 2019-06-14. If it's printed twice or not at all, nothing lights up.
+- **Find in this file**: Type a word above the page, or press `⌘F` (`Ctrl+F`) with the file in focus. `Enter` goes to the next place and `Shift+Enter` to the one before. Accents and capitals don't matter. A scan has no text to find.
+- **Make it larger**: Use the plus and minus beside it. On a phone, use two fingers.
+- **A PDF with a password**: Kipi asks for it and opens the file on your device. The password is never stored or sent.
+
 Files load only while you are online. A vault document, or a file whose kind you haven't confirmed yet, opens after a passkey check. That check lasts **10 minutes**. A file you just added opens without one for **10 minutes** in the same tab, straight from your device. See [Privacy and approvals](./privacy.md) for what decides a file's class.
 
 ## Troubleshooting

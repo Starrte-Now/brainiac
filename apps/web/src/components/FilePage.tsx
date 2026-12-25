@@ -136,6 +136,7 @@ export function FilePage({ fileId }: { readonly fileId: string }) {
   const { client, manifest, files, filesLoaded, status } = useRecord();
   const navigate = useNavigate();
   const [selectedNote, setSelectedNote] = useState<string>();
+  const [on, setOn] = useState<{ fileId: string; value: string }>();
   const version = useDeferredValue(useRecordVersion());
   const { all } = useMemo(
     () => shelfOf(client, files, (id) => justPicked(id) !== undefined),
@@ -224,6 +225,7 @@ export function FilePage({ fileId }: { readonly fileId: string }) {
                 schema
                 disabled={readOnly}
                 always={DOCUMENT_DETAILS}
+                onPoint={(_, value) => setOn({ fileId, value })}
               />
               <BodyEditor
                 key={`body:${sidecar.id}`}
@@ -250,7 +252,7 @@ export function FilePage({ fileId }: { readonly fileId: string }) {
             </>
           )}
         </div>
-        <FileView file={file} />
+        <FileView file={file} mark={on?.fileId === fileId ? on.value : undefined} />
       </div>
       {order.length > 1 && <Walk key={fileId} order={order} at={at} byId={byId} />}
     </article>

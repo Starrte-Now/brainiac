@@ -1,7 +1,9 @@
-// Copied from T3 Code (apps/web/src/components/files/office/WordDocument.tsx), MIT License, Copyright (c) 2026 T3 Tools Inc. See packages/render/NOTICE.md.
+// Adapted from T3 Code (apps/web/src/components/files/office/WordDocument.tsx), MIT License, Copyright (c) 2026 T3 Tools Inc. See packages/render/NOTICE.md.
 /* oxlint-disable react/no-array-index-key -- Text spans retain their order within an immutable page. */
 /* oxlint-disable react/no-unstable-nested-components -- These callbacks return overlays, and are invoked as render functions. */
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import type { Find } from "../find.ts";
+import { useFind } from "../use-find.ts";
 import { Loading } from "./chrome.tsx";
 import { OfficePages, type PaintPage } from "./OfficePages.tsx";
 import { rasterize } from "./vector-pictures.ts";
@@ -23,10 +25,13 @@ type Opened = {
 
 export default function WordDocument(props: {
   bytes: ArrayBuffer;
-  onDetails: (text: string) => void;
   onError: (cause: unknown) => void;
+  find?: Find | undefined;
+  mark?: ReadonlyArray<string> | undefined;
+  zoom: number;
 }) {
-  const { onError, bytes, onDetails } = props;
+  const { onError, bytes, find, mark, zoom } = props;
+  const box = useRef<HTMLDivElement>(null);
   const [opened, setOpened] = useState<Opened>();
   const scroll = useRef<((index: number, y?: number) => void) | null>(null);
   // Own the document worker and cancel its layout and painting requests when the document changes or unmounts.
@@ -79,9 +84,6 @@ export default function WordDocument(props: {
       .then(async (first) => {
         if (controller.signal.aborted) return;
         setOpened({ pages: first.pages, paint, engine });
-        onDetails(
-          `${first.pages.length}${first.loading ? "+" : ""} page${first.pages.length === 1 && !first.loading ? "" : "s"}`,
-        );
         if (!first.loading) return;
         await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         while (!controller.signal.aborted) {
@@ -89,7 +91,6 @@ export default function WordDocument(props: {
           if (!step.done) continue;
           if (step.pages.length > 1000) throw new Error("Preview limited to 1,000 pages.");
           setOpened({ pages: step.pages, paint, engine });
-          onDetails(`${step.pages.length} page${step.pages.length === 1 ? "" : "s"}`);
           break;
         }
       })
@@ -98,7 +99,21 @@ export default function WordDocument(props: {
       controller.abort();
       engine.close();
     };
-  }, [bytes, onDetails, onError]);
+  }, [bytes, onError]);
+  const paged = useMemo(
+    () =>
+      opened
+        ? {
+            pages: opened.pages.length,
+            textOf: async (index: number) =>
+              (await opened.engine.call("text", { index }))
+                .map(({ text, after }) => text + (after === "br" ? "\n" : after === "tab" ? "\t" : ""))
+                .join(""),
+          }
+        : null,
+    [opened],
+  );
+  useFind({ root: box, paged, find, mark });
   if (!opened) return <Loading />;
   const follow = (link: WordLink) => {
     if (link.kind === "external") {
@@ -113,16 +128,19 @@ export default function WordDocument(props: {
       .catch(onError);
   };
   return (
-    <OfficePages
-      pages={opened.pages}
-      paint={opened.paint}
-      label="Page"
-      scrollRef={scroll}
-      onError={onError}
-      overlay={(index) => (
-        <WordTextLayer engine={opened.engine} index={index} page={opened.pages[index]} follow={follow} />
-      )}
-    />
+    <div ref={box} className="office-flow">
+      <OfficePages
+        zoom={zoom}
+        pages={opened.pages}
+        paint={opened.paint}
+        label="Page"
+        scrollRef={scroll}
+        onError={onError}
+        overlay={(index) => (
+          <WordTextLayer engine={opened.engine} index={index} page={opened.pages[index]} follow={follow} />
+        )}
+      />
+    </div>
   );
 }
 
@@ -147,6 +165,7 @@ function WordTextLayer(props: {
   return (
     <div
       className="office-text-layer"
+      data-layer
       style={{ containerType: "inline-size", fontFamily: layerFont, fontSize: 0, lineHeight }}
     >
       {spans.map((span, index) => {
