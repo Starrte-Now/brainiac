@@ -163,7 +163,7 @@ function Viewer({
           return (
             <div className="paper" data-theme="white">
               {yaml && <pre className="value">{yaml}</pre>}
-              <NoteText text={body} from={file.path ?? undefined} company={company} images={false} />
+              <NoteText text={body} from={file.path ?? undefined} company={company} />
             </div>
           );
         }}

@@ -48,15 +48,12 @@ export function NoteText({
   text,
   from,
   company,
-  images = true,
 }: {
   readonly text: string;
   /** Where the text is kept, which its links are written from. Without it, they name nothing. */
   readonly from: string | undefined;
   /** The company whose record it's in, when it isn't the person's own. */
   readonly company?: CompanyRecord | undefined;
-  /** Off for a file from anywhere: loading a picture tells the site it is on that someone opened the file. */
-  readonly images?: boolean;
 }) {
   const router = useRouter();
   const { client, manifest, files } = useRecord();
@@ -100,13 +97,7 @@ export function NoteText({
       onFocus={(event) => event.target.matches(":focus-visible") && point(event.target, 0)}
       onBlur={close}
     >
-      <Markdown
-        text={text}
-        pageOf={pageOf}
-        images={images}
-        open={(page) => router.history.push(page)}
-        draw={draw}
-      />
+      <Markdown text={text} pageOf={pageOf} open={(page) => router.history.push(page)} draw={draw} />
       {peek && <LinkPeek linked={peek.linked} anchor={peek.anchor} onClose={close} />}
     </div>
   );
