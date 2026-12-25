@@ -94,13 +94,28 @@ export const unescaped = (text: string) =>
     return code <= 0x10ffff ? String.fromCodePoint(code) : whole;
   });
 
+/** Tags out, in one pass. A `<` that opens none, like the one in `a < b`, stays. */
+function untagged(text: string): string {
+  let shown = "";
+  let at = 0;
+  for (;;) {
+    const open = text.indexOf("<", at);
+    if (open === -1) return shown + text.slice(at);
+    const close = /[<>]/g;
+    close.lastIndex = open + 1;
+    const next = close.exec(text);
+    const tag = next?.[0] === ">" && /^<\/?[a-z]/i.test(text.slice(open, open + 3));
+    shown += text.slice(at, tag ? open : open + 1);
+    at = tag ? close.lastIndex : open + 1;
+  }
+}
+
 /**
- * Markdown as it reads once shown: a link's words, and no marks around or inside a word. Each part stops at the next
- * opening of its kind, so a text made of openings is still read once.
+ * Markdown as it reads once shown: a link's words, and no marks around or inside a word. It is only looked through for
+ * the person's words, never shown to anyone.
  */
 const shownAs = (text: string) =>
-  text
-    .replaceAll(/<\/?[a-z][^<>]*>/gi, "")
+  untagged(text)
     .replaceAll(/!?\[([^[\]]*)\](?:\([^()]*\)|\[[^[\]]*\])/g, "$1")
     .replaceAll(/\\(?=[^\p{L}\p{N}\s])|[*_~`]/gu, "");
 

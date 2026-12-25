@@ -53,7 +53,7 @@ describe("words never to write", () => {
   });
 
   // Looking to the end from each opening takes minutes at this size, long past the test's own limit.
-  it.each(["<!--", "[", "[a](", "<a ", "&#", "\n", "Certified "])(
+  it.each(["<!--", "<", "[", "[a](", "<a ", "&#", "\n", "Certified "])(
     "reads a text made of %j in one go",
     (piece) => {
       expect(says(piece.repeat(200_000 / piece.length))).toEqual([]);
