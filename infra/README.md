@@ -43,13 +43,14 @@ stage unreadable. Rotate it by the runbook below instead.
   `alchemy.run.ts` and the doctor check. Kipi verifies its own passkeys for sign-in and approvals; Clerk issues the
   session after one (a sign-in ticket, so the instance keeps `ticket` sign-in on) and offers email, older Clerk
   passkeys and recovery. In each instance: under OAuth applications, client ID metadata documents published and the
-  audience claim on, or no MCP client can connect; under Paths, sign-in and sign-up at the site's `/sign-in` and OAuth
-  consent at its `/oauth-consent` (production: `https://<domain>/…`; development: one stage that stays up, as the
-  fallback development host, which every non-prod stage's MCP sign-in then uses), then Account Portal → Disable
-  Account Portal, which passkey sign-in waits for (`ticketsOpen` in `apps/worker/src/auth/identity.ts`). In production also set
-  `CLERK_PORTAL_OFF=accounts.<domain>`, once that host's `/sign-in` is a 404 in a browser: a bot challenge hides it
-  from the Worker. A stage without the keys has only dev sign-in. Optional `CLERK_JWT_KEY` (the instance's public key,
-  PEM) saves each isolate one fetch of Clerk's key set
+  audience claim on, or no MCP client can connect; under Sessions, multi-session handling on, or a browser keeps one
+  account at a time and **Add another account** doesn't show; under Paths, sign-in and sign-up at the site's
+  `/sign-in` and OAuth consent at its `/oauth-consent` (production: `https://<domain>/…`; development: one stage that
+  stays up, as the fallback development host, which every non-prod stage's MCP sign-in then uses), then Account Portal
+  → Disable Account Portal, which passkey sign-in waits for (`ticketsOpen` in `apps/worker/src/auth/identity.ts`). In
+  production also set `CLERK_PORTAL_OFF=accounts.<domain>`, once that host's `/sign-in` is a 404 in a browser: a bot
+  challenge hides it from the Worker. A stage without the keys has only dev sign-in. Optional `CLERK_JWT_KEY` (the
+  instance's public key, PEM) saves each isolate one fetch of Clerk's key set
 - `ASK_PASSAGES`: `off` makes `ask` answer with whole notes instead of passages, for the next deploy of that stage.
   Nothing is re-indexed either way. Unset means passages
 - `EMAIL_FROM`: Reminders and the weekly questions email, through Cloudflare Email Service. The address must be on a
