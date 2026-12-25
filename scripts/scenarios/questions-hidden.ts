@@ -14,7 +14,7 @@ const runs = new Map<string, { readonly openId: string; readonly movedId: string
 
 export default {
   empty: true,
-  next: "/record",
+  next: "/",
   agent: { level: "write", hold: "0" },
   steps: [
     {
@@ -69,7 +69,10 @@ export default {
         await page.keyboard.press("Escape");
 
         await page.getByRole("button", { name: "Find anything" }).click();
-        await page.getByRole("option", { name: "Questions", exact: true }).waitFor();
+        await page.getByRole("combobox", { name: "Find anything" }).waitFor();
+        const showAll = page.getByRole("option", { name: /^Show all \d+ notes$/ });
+        await page.getByRole("option").first().waitFor();
+        if ((await showAll.count()) !== 0) await showAll.click();
         await page.getByRole("option", { name: new RegExp(IN_QUESTIONS_TITLE) }).waitFor();
         if ((await page.getByRole("option", { name: new RegExp(OPEN_QUESTION) }).count()) !== 0)
           throw new Error("open Question note appeared in the command palette");
@@ -83,6 +86,7 @@ export default {
       run: async (page, { tag }) => {
         const { openId, movedId } = idsOf(tag);
         await page.getByRole("button", { name: "Find anything" }).click();
+        await page.getByRole("button", { name: /^Pages/ }).click();
         await page.getByRole("option", { name: "Questions", exact: true }).click();
         const openInput = page.getByLabel(OPEN_QUESTION);
         await openInput.waitFor();

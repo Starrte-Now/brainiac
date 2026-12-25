@@ -8,8 +8,10 @@ import diary from "./diary.ts";
 import disconnectApp from "./disconnect-app.ts";
 import editNote from "./edit-note.ts";
 import filesHome from "./files-home.ts";
+import keyboard from "./keyboard.ts";
 import loosenNote from "./loosen-note.ts";
 import manyFiles from "./many-files.ts";
+import needsYou from "./needs-you.ts";
 import passkeyApproval from "./passkey-approval.ts";
 import questionsHidden from "./questions-hidden.ts";
 import reviewBody from "./review-body.ts";
@@ -33,8 +35,10 @@ export const SCENARIOS = {
   "disconnect-app": disconnectApp,
   "edit-note": editNote,
   "files-home": filesHome,
+  keyboard,
   "loosen-note": loosenNote,
   "many-files": manyFiles,
+  "needs-you": needsYou,
   "passkey-approval": passkeyApproval,
   "questions-hidden": questionsHidden,
   "review-body": reviewBody,

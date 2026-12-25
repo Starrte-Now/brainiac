@@ -91,7 +91,7 @@ export function CompanyHead({
   return (
     <header className="pane-head company-head">
       <h1>{view.name}</h1>
-      <nav aria-label={view.name}>
+      <nav data-tabs aria-label={view.name}>
         <Link to="/c/$companyId" params={{ companyId: view.id }} activeOptions={{ exact: true }}>
           Overview
         </Link>
@@ -120,6 +120,7 @@ function Row({ note, company }: { readonly note: CompanyNote; readonly company: 
         to="/c/$companyId/n/$noteId"
         params={{ companyId: company.view.id, noteId: note.id }}
         className="headline"
+        data-line
       >
         {first || note.title}
       </Link>
@@ -323,7 +324,7 @@ function ProposalCard({
   const { error, busy, run } = useDeciding(reload);
   const owner = company.view.role === "owner";
   return (
-    <li className="proposal">
+    <li className="proposal" data-card>
       <p className="who">{proposal.by}</p>
       <p className="what">{whatOf(proposal.items)}</p>
       <div className="approval">
@@ -334,6 +335,7 @@ function ProposalCard({
           <button
             type="button"
             className="primary"
+            data-key="y"
             disabled={busy}
             onClick={() => void run(() => decideProposal(company.view, proposal.id, "accept"), "Accepted")}
           >
@@ -341,6 +343,7 @@ function ProposalCard({
           </button>
           <button
             type="button"
+            data-key="x"
             disabled={busy}
             onClick={() =>
               void run(
@@ -371,7 +374,7 @@ function ApprovalCard({
 }) {
   const { error, busy, run } = useDeciding(reload);
   return (
-    <li className="proposal">
+    <li className="proposal" data-card>
       <p className="who">{plan.from}</p>
       <p className="what">{whatOf(plan.items)}</p>
       <div className="approval">
@@ -383,6 +386,7 @@ function ApprovalCard({
         ) : (
           <ApproveButton
             primary
+            hotkey
             approve={async () => {
               const approved = await approveWaiting(company.view.id, plan);
               if ("error" in approved) return approved;
@@ -394,6 +398,7 @@ function ApprovalCard({
         )}
         <button
           type="button"
+          data-key="x"
           disabled={busy}
           onClick={() =>
             void run(() => declineWaiting(company.view.id, plan.approvalId), "Rejected. Nothing changed.")

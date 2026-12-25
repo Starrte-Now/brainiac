@@ -129,6 +129,7 @@ import {
   recordApproval,
   decline,
   waitingItems,
+  waitingMark,
   waitingPlans,
   startReview,
   blobGone,
@@ -353,7 +354,7 @@ export class Base extends DurableObject<Env> {
   readonly #indexWaiters = new Set<() => void>();
   readonly #blobWork = new Map<string, Promise<void>>();
   #dataKey: Promise<Uint8Array> | undefined;
-  #heard: Record<"proposals" | "files", number>;
+  #heard: Record<"proposals" | "files", string>;
   #manifest: number;
   readonly #disclosed = new WeakMap<WebSocket, Disclosed>();
 
@@ -361,7 +362,7 @@ export class Base extends DurableObject<Env> {
     super(ctx, env);
     this.sql = doSql(ctx.storage);
     const { from, to } = migrate(this.sql);
-    this.#heard = { proposals: proposalsRev(this.sql), files: filesRev(this.sql) };
+    this.#heard = this.#toHear();
     this.#manifest = manifestVersion(this.sql);
     if (reindex(this.sql) || from !== to) this.#scheduleAndNotify();
     setBilling(this.sql, polarApp(env) !== undefined);
@@ -1329,6 +1330,7 @@ export class Base extends DurableObject<Env> {
         type: "approved",
         approvals: [{ planHash: planHash(items), approvalId: approved.approvalId }],
       }));
+    this.#tellPerson();
     return approved;
   }
 
@@ -1345,7 +1347,18 @@ export class Base extends DurableObject<Env> {
   }
 
   declineApproval(approvalId: string, caller: Caller): boolean | Forbidden {
-    return this.#notPerson(caller) ?? decline(this.sql, approvalId);
+    const refused = this.#notPerson(caller);
+    if (refused) return refused;
+    const declined = decline(this.sql, approvalId);
+    this.#tellPerson();
+    return declined;
+  }
+
+  /** How many decisions wait for whoever may make them here. */
+  waitingCount(caller: Caller): number {
+    const proposals = this.listProposals(caller);
+    const plans = this.pendingApprovals(caller);
+    return ("status" in proposals ? 0 : proposals.length) + ("status" in plans ? 0 : plans.length);
   }
 
   startReview(noteIds: ReadonlyArray<string>, caller: Caller): string {
@@ -1989,8 +2002,16 @@ export class Base extends DurableObject<Env> {
     this.#tellManifest();
   }
 
+  /** What waits for a passkey is told with the proposals: a tab asks for both again. */
+  #toHear(): Record<"proposals" | "files", string> {
+    return {
+      proposals: `${proposalsRev(this.sql)} ${waitingMark(this.sql)}`,
+      files: `${filesRev(this.sql)}`,
+    };
+  }
+
   #tellPerson(): void {
-    const now = { proposals: proposalsRev(this.sql), files: filesRev(this.sql) };
+    const now = this.#toHear();
     for (const type of ["proposals", "files"] as const) {
       if (now[type] === this.#heard[type]) continue;
       this.#heard[type] = now[type];

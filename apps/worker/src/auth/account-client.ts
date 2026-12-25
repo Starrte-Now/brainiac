@@ -28,7 +28,11 @@ const signed = async (url, body) => {
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "That didn't save. Try again.");
   location.reload();
 };
-const opener = (fold) => document.querySelector('[aria-controls="' + CSS.escape(fold.id) + '"]');
+// Two parts of a sentence can open one fold; the one that opened it is the one to close and go back to.
+const opener = (fold) => {
+  const opens = '[aria-controls="' + CSS.escape(fold.id) + '"]';
+  return document.querySelector(opens + "[aria-expanded=true]") ?? document.querySelector(opens);
+};
 const setFold = (button, open) => {
   button.setAttribute("aria-expanded", String(open));
   const fold = document.getElementById(button.getAttribute("aria-controls"));
@@ -45,6 +49,11 @@ for (const button of document.querySelectorAll("[aria-controls]")) {
     const open = button.getAttribute("aria-expanded") !== "true";
     for (const other of button.closest("[data-group]")?.querySelectorAll("[aria-expanded=true]") ?? []) setFold(other, false);
     setFold(button, open);
+    if (!open || !button.dataset.field) return;
+    const field = document.getElementById(button.getAttribute("aria-controls")).querySelector('[name="' + button.dataset.field + '"]');
+    field.focus({ preventScroll: true });
+    // Once the fold has its height, there is somewhere to scroll to.
+    setTimeout(() => field.scrollIntoView({ block: "center" }), 220);
   };
 }
 for (const cancel of document.querySelectorAll("[data-cancel]")) cancel.onclick = () => closeFold(cancel);
@@ -242,9 +251,10 @@ export const ACCOUNT_STYLES = `main{max-width:844px}h1{margin-bottom:20px}
 .account h3{font-size:22px;line-height:1.2;letter-spacing:-.015em;margin:0 0 8px}#sign-out{margin-top:48px}
 .agent{display:block;padding:36px 0 32px}.agent header{padding:0;justify-content:space-between;align-items:flex-start;gap:16px}
 .agent h2{min-width:0;margin:0;font:600 34px/1.1 var(--display);letter-spacing:-.035em;overflow-wrap:anywhere}.agent h2 small{display:block;margin-top:6px;font:400 15px/1.4 "Funnel Sans Variable",system-ui,sans-serif;letter-spacing:0;color:var(--muted)}
-.sentence{max-width:36ch;padding-top:14px;font-size:25px;line-height:1.45;letter-spacing:-.012em;color:var(--muted);text-wrap:pretty}.keep{white-space:nowrap}
-.account :is(.pick,.when,.opens>button){min-height:0;padding:0;font-weight:500;color:var(--fg);background:none;border-radius:4px}.account :is(.pick,.when,.opens>button):active{transform:none}
-.account .pick{display:inline;font-size:inherit;letter-spacing:inherit;line-height:inherit;text-decoration:underline;text-decoration-color:var(--line-2);text-decoration-thickness:2px;text-underline-offset:6px;transition:text-decoration-color .12s var(--ease)}.pick:is(:hover,[aria-expanded=true]){text-decoration-color:var(--fg)}
+.sentence{max-width:40ch;padding-top:14px;font-size:25px;line-height:1.7;letter-spacing:-.012em;color:var(--muted);text-wrap:pretty}.keep{white-space:nowrap}
+.account :is(.when,.opens>button){min-height:0;padding:0;font-weight:500;color:var(--fg);background:none;border-radius:4px}.account :is(.pick,.when,.opens>button):active{transform:none}
+.account .pick{position:relative;display:inline-flex;align-items:center;gap:.28em;min-height:0;padding:0 .4em 0 .46em;font-weight:500;white-space:nowrap;font-size:inherit;letter-spacing:inherit;line-height:1.36;color:var(--fg);background:var(--input);border-radius:.42em;vertical-align:baseline;transition:background .12s var(--ease),color .12s var(--ease)}.pick::after{content:"";position:absolute;inset:-5px 0}.account .pick:hover{background:var(--hover)}.account .pick[aria-expanded=true]{color:var(--on-accent);background:var(--accent)}
+.caret{flex:none;width:.58em;height:.58em;margin-top:.1em;opacity:.65;transition:transform .16s var(--ease)}[aria-expanded=true]>.caret{transform:rotate(180deg)}
 .account .agent .when{flex:none;gap:7px;min-height:44px;margin-top:-3px;font-weight:400;color:var(--muted)}.account .agent .when:hover{color:var(--fg)}
 .account .chevron{flex:none;width:14px;height:14px;color:var(--faint);transition:transform .16s var(--ease)}[aria-expanded=true]>.chevron{transform:rotate(90deg)}
 .fold{display:grid;grid-template-rows:0fr;visibility:hidden;opacity:0;transition:grid-template-rows .2s var(--ease),opacity .16s var(--ease),visibility 0s .2s}.fold.open{grid-template-rows:1fr;visibility:visible;opacity:1;transition:grid-template-rows .2s var(--ease),opacity .16s var(--ease)}
@@ -266,4 +276,4 @@ export const ACCOUNT_STYLES = `main{max-width:844px}h1{margin-bottom:20px}
 .background [value=white]+i{background:#f6f1e6;color:#211c14}.background [value=device]+i::before,.background [value=device]+i::after{content:none}.background [value=device]+i{background:linear-gradient(115deg,#000 49.8%,#f6f1e6 50%)}.background :checked+i{outline:2px solid var(--fg);outline-offset:3px}.background :focus-visible+i{outline:3px solid var(--fg);outline-offset:4px}
 ${GRANT_STYLES}
 @media (max-width:640px){.account section{margin-top:56px}.agent h2{font-size:29px}.sentence{font-size:22px}.row,.account .opens>button{grid-template-columns:minmax(0,1fr) auto;gap:0 14px}:is(.row,.opens>button)>.label{grid-column:1}:is(.row,.opens>button)>.value{grid-column:1;grid-row:2}:is(.row,.opens>button)>:last-child:not(.value){grid-column:2;grid-row:1/3}.opens .pad,.shared details{padding-left:0}.did li{flex-direction:column;gap:2px}.background i{height:88px}}
-@media (prefers-reduced-motion:reduce){.fold,.fold.open,.chevron,.switch i,.button{transition:none}}`;
+@media (prefers-reduced-motion:reduce){.fold,.fold.open,.chevron,.caret,.pick,.switch i,.button{transition:none}}`;

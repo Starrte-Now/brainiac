@@ -28,7 +28,7 @@ function useProgress(): Progress | undefined {
   };
 }
 
-/** One file opens where it lands. Several go home at once, where each shows how it's getting on. */
+/** One file opens where it lands. Several go to Files at once, where each shows how it's getting on. */
 function useUpload() {
   const navigate = useNavigate();
   const router = useRouter();
@@ -42,8 +42,8 @@ function useUpload() {
         .map(({ id }) => id),
     );
     const from = router.state.location.pathname;
-    const alone = files.length === 1 && adding.list().length === 0 && from !== "/";
-    if (!alone && from !== "/") void navigate({ to: "/" });
+    const alone = files.length === 1 && adding.list().length === 0 && from !== "/files";
+    if (!alone && from !== "/files") void navigate({ to: "/files" });
     const [first] = await adding.add(files);
     await refresh();
     if (!alone || !first) return;
@@ -73,6 +73,7 @@ export function AddFile({ label = "Add files" }: { readonly label?: string }) {
       <input
         type="file"
         multiple
+        data-key="a"
         className="sr-only"
         onChange={(event) => {
           const files = [...(event.currentTarget.files ?? [])];
@@ -153,7 +154,7 @@ export function AddingDock({ shown }: { readonly shown: boolean }) {
   }, [busy]);
   if (!shown || (!busy && failed === 0) || (busy && list.length === 1)) return null;
   return (
-    <Link to="/" className="adding-dock" role="status">
+    <Link to="/files" className="adding-dock" role="status">
       {busy
         ? paused
           ? "Waiting for your connection"

@@ -1,13 +1,15 @@
-# Today, Record and review
+# Needs you, Data and review
 
-**Files** shows the first thing that needs you, and **Today** takes you through the rest, one at a time. **Data** lists everything you've kept, marked with how far you can trust it. Review walks you through the items that need you, worst first.
+**Needs you** counts everything waiting for your answer, on every page, and takes you through it one at a time. **Data** lists everything you've kept, marked with how far you can trust it. Review walks you through the items that need you, worst first.
 
-## Today
+## Needs you
 
 Approvals, proposals and questions come first, because someone is waiting on them. Then comes review. Each screen says how many more there are.
 
 - **Later** puts one off. It comes back with **Show what you put off**, and the next time you open Kipi.
-- The amber dot in Kipi's logo means something needs you. With nothing waiting there is no dot, and Today says **Nothing needs you.**
+- The number beside **Needs you** counts what can't go on without you: approvals, proposals, questions, edits your record turned down, company invites, and decisions waiting for you as a company's owner. It changes as things arrive.
+- A dot with no number means only files to sort or values to check are left. With nothing waiting there is neither, and the page says **Nothing needs you.**
+- The links along the top open one kind at a time, such as all your **Proposals**. **Values to check** lists them all, worst first, each with everything its circle vouches for. Press the circle when the line is right, and again to take it back. Press the name for its card, with the proof beside it. What looks wrong has **Look** instead of a circle, because it needs its card. **Data** and **Files** show the first thing waiting and the same links.
 
 ## Read your record
 
@@ -15,7 +17,9 @@ Your years come first: a bar for each degree or role, a point for each test, pap
 
 On a wide screen, the page that proves an item shows beside the list as you point at it. An item with no page shows what its note says.
 
-Record groups items by type. Each line is the item's name, its details and its value, with a mark:
+**Data** opens with a few items of each kind, anything that looks wrong first. Press a kind at the top, or **Show all**, to see every item of it.
+
+Each line is the item's name, its details and its value, with a mark:
 
 | Mark                                          | Meaning                                                        |
 | --------------------------------------------- | -------------------------------------------------------------- |
@@ -41,14 +45,14 @@ Where your record itself says what a value should be, the flag offers that fix.
 
 ## Review items
 
-Choose **Check them, worst first** on **Data**, or carry on from **Today**. Review shows conflicts and items that look wrong first, then items an open application uses, then the rest. Items you already checked, and older versions another note replaced, stay out.
+Choose **Check them, worst first** on **Data**, or carry on from **Needs you**. Review shows conflicts and items that look wrong first, then items an open application uses, then the rest. Items you already checked, and older versions another note replaced, stay out.
 
 | Key | Action            | Effect                                          |
 | --- | ----------------- | ----------------------------------------------- |
 | `y` | **Correct**       | Marks what is shown as checked at this version. |
 | `e` | **Edit**          | Opens the note to change it.                    |
 | `f` | **Apply the fix** | Sets the value the check suggests.              |
-| `?` | **Not sure**      | Comes back to it later.                         |
+| `n` | **Not sure**      | Comes back to it later.                         |
 | `s` | **Skip**          | Next item, nothing saved.                       |
 | `u` | **Undo**          | Puts the last step back.                        |
 

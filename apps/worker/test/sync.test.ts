@@ -676,16 +676,19 @@ describe("approving a blocked edit on the site", () => {
     });
   });
 
-  it("forgets a plan the person turns down, so the agent has to ask again", async () => {
+  it("forgets a plan the person turns down, and tells their open tabs when it came and went", async () => {
     const base = await record("approve-decline");
     const [id = ""] = await base.seed([{ path: IELTS, raw: ielts, class: "normal" }]);
     const { id: connectionId } = await cliToken(base);
     await base.setGrants(connectionId, { level: "write", sensitive: true, holdDays: 0 });
+    const tab = await online("approve-decline-tab", session("approve-decline"));
+    const asked = tab.next((m) => m.type === "proposals");
     const answer = (await base.tool({ connectionId }, "update", {
       id,
       rev: 1,
       set: { overall: 6 },
     })) as Answer;
+    await asked;
     const approvalId = answer.ok ? type({ approval_id: "string" }).assert(answer.value).approval_id : "";
     const decline = () =>
       mf.dispatchFetch(`${ORIGIN}/api/approvals/decline`, {
@@ -693,7 +696,9 @@ describe("approving a blocked edit on the site", () => {
         headers: { ...session("approve-decline"), "content-type": "application/json" },
         body: JSON.stringify({ approvalId }),
       });
+    const settled = tab.next((m) => m.type === "proposals");
     expect((await decline()).status).toBe(200);
+    await settled;
     expect((await decline()).status).toBe(404);
     expect(Waiting.assert(await (await waitingOn("approve-decline")).json()).approvals).toEqual([]);
     expect(await base.rev(id)).toBe(1);

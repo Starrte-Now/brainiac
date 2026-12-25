@@ -1,12 +1,6 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Navigate } from "@tanstack/react-router";
 
-import { Overview } from "../components/Overview.tsx";
-import { Shell } from "../components/Shell.tsx";
-
+/** Where the data was before it became home. Links from then still land on it, at the kind they name. */
 export const Route = createFileRoute("/record")({
-  component: () => (
-    <Shell>
-      <Overview />
-    </Shell>
-  ),
+  component: () => <Navigate to="/" search hash replace />,
 });

@@ -9,6 +9,9 @@ import { picker } from "./selection.ts";
 
 const CHEVRON = `<svg class="chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg>`;
 
+/** On a part of an agent's sentence: there are other answers under this one. */
+const CARET = `<svg class="caret" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 6 4.5 4.5L12.5 6"/></svg>`;
+
 const ADDED = new Intl.DateTimeFormat("en-US", {
   year: "numeric",
   month: "long",
@@ -45,7 +48,7 @@ const fold = (id: string, body: string) =>
 
 /** A part of an agent's sentence that can be changed. `about` tells a screen reader which part it is. */
 const pick = (opens: string, words: string, about: string, data = "") =>
-  `<button type="button" class="pick" aria-expanded="false" aria-controls="${opens}" aria-label="${about}: ${words}"${data}>${words}</button>`;
+  `<button type="button" class="pick" aria-expanded="false" aria-controls="${opens}" aria-label="${about}: ${words}"${data}>${words}${CARET}</button>`;
 
 const row = (label: string, value: string, action = "", note = "") =>
   `<div class="row"><span class="label">${label}</span><span class="value">${value}${note && `<small>${note}</small>`}</span>${action}</div>`;
@@ -69,8 +72,11 @@ const seesNothing = ({ selection }: Pick<Connection, "selection">) => reachOf(se
 
 const DOES = { read: "reads", propose: "suggests changes to", write: "edits" } as const;
 
-const holds = (days: number) =>
-  days === 0 ? "" : ` Changed facts wait ${days === 1 ? "1 day" : `${days} days`}.`;
+/** The days open the same form as what it can do, where they are chosen. */
+const holds = (days: number, opens: string) =>
+  days === 0
+    ? ""
+    : ` Changed facts wait <span class="keep">${pick(opens, days === 1 ? "1 day" : `${days} days`, "How long changed facts wait", ' data-field="holdDays"')}.</span>`;
 
 function agentRow({ connection, calls }: Activity, inCompany: boolean): string {
   const { level, sensitive, directReads, companies, selection, holdDays, filesOpenSince } = connection;
@@ -102,7 +108,7 @@ function agentRow({ connection, calls }: Activity, inCompany: boolean): string {
     seesNothing(connection)
       ? `It can see <span class="keep">${reach}.</span> Once it can, it ${does} them.`
       : `It ${does} <span class="keep">${reach}.</span>`
-  }${level === "write" ? holds(holdDays) : ""} Grades, scores and IDs are <span class="keep">${pick(at("sensitive"), sensitive ? "shown" : "hidden", "Grades, scores and IDs")}.</span>${
+  }${level === "write" ? holds(holdDays, at("level")) : ""} Grades, scores and IDs are <span class="keep">${pick(at("sensitive"), sensitive ? "shown" : "hidden", "Grades, scores and IDs")}.</span>${
     sensitive && !selection
       ? ` It ${pick(at("direct"), directReads ? "can read" : "can’t read", "Saved passwords")} your saved passwords.`
       : ""

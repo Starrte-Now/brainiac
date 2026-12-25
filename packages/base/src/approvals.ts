@@ -370,6 +370,14 @@ export function waitingPlans(sql: Sql, approvalId?: string): Array<WaitingPlan> 
   return rows.map((row) => pendingOf(sql, row));
 }
 
+/** Changes whenever a plan starts or stops waiting, so open tabs know to ask again. */
+export function waitingMark(sql: Sql): string {
+  const [row] = sql.all<{ n: number; at: number | null }>(
+    "SELECT COUNT(*) AS n, MAX(at) AS at FROM approvals WHERE assertion = ''",
+  );
+  return `${row?.n ?? 0}:${row?.at ?? 0}`;
+}
+
 export function waitingItems(sql: Sql, approvalId: string): ReadonlyArray<PlanItem> | undefined {
   return waitingPlans(sql, approvalId)[0]?.items;
 }

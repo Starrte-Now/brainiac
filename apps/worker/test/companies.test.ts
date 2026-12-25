@@ -266,8 +266,14 @@ describe("companies", () => {
     const [goal] = type({ id: "string", by: "string" }).array().assert(proposals);
     expect(goal?.by).toBe("Nadia Karim");
     const decide = { decision: "accept" };
+    const waiting = async (who: typeof priya) =>
+      type({ companies: type({ waiting: "number" }).array() })
+        .assert((await who.call("/api/companies")).body)
+        .companies.map((each) => each.waiting);
+    expect([await waiting(priya), await waiting(nadia)], "only an owner decides").toEqual([[1], [0]]);
     expect((await nadia.call(`${at}/record/proposals/${goal?.id}`, decide)).status).toBe(403);
     expect((await priya.call(`${at}/record/proposals/${goal?.id}`, decide)).status).toBe(200);
+    expect(await waiting(priya)).toEqual([0]);
     expect(await paths(lena)).toContain("goals/three-pilots.md");
 
     const agent = await agentOf(lena, "level=write&sensitive=1&hold=0&companies=1");

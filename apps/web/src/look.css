@@ -11,14 +11,6 @@ h1 {
   width: 30px;
   height: 30px;
 }
-.mark .need {
-  fill: var(--amber);
-  opacity: 0;
-  transition: opacity 0.3s;
-}
-.mark[data-needed] .need {
-  opacity: 1;
-}
 kbd {
   border: 0;
   padding: 0;
@@ -112,59 +104,123 @@ select:focus {
 .main {
   overflow: visible;
 }
+/* The places beside the mark and the tools across from them, at the edges of the widest page. */
 .bar {
   position: sticky;
   top: 0;
   z-index: 10;
-  gap: 18px;
-  padding: 14px clamp(18px, 3vw, 40px);
+  gap: 10px;
+  padding: 12px max(24px, 50% - 656px);
   border: 0;
-  background: linear-gradient(var(--bg) 72%, transparent);
+  background: linear-gradient(var(--bg) 78%, transparent);
+}
+.bar-start,
+.bar-end {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.bar-start {
+  flex: none;
+}
+.bar-end {
+  flex: 1;
+  justify-content: flex-end;
+}
+.bar .side-toggle {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  margin-left: -11px;
+  padding: 0;
+  color: var(--fg-muted);
+  background: none;
+}
+.bar .side-toggle:hover {
+  color: var(--fg);
+  background: none;
 }
 .bar .home {
   padding: 7px;
-  margin: -7px;
   color: var(--fg);
   background: none;
 }
 .bar nav {
-  gap: 0;
+  gap: 2px;
 }
-.bar nav a,
-.bar nav button {
+.bar nav a {
   min-height: 44px;
-  padding: 0 13px;
-  background: none;
+  padding: 0 15px;
+  border-radius: 99px;
   color: var(--fg-muted);
   font-weight: 500;
 }
-.bar nav a:hover,
-.bar nav button:hover {
+.bar nav a:hover {
   background: none;
   color: var(--fg);
 }
+.bar nav a[aria-current="page"] {
+  background: var(--bg-input);
+  color: var(--fg);
+}
 .bar .find {
-  margin: 0 auto;
-  min-width: min(340px, 30vw);
-  padding: 0 16px;
+  flex: 0 1 236px;
+  min-width: 44px;
+  margin: 0 6px 0 0;
+  padding: 0 14px;
   justify-content: flex-start;
-  gap: 11px;
+  gap: 10px;
+  overflow: hidden;
   background: var(--bg-raised);
   color: var(--fg-muted);
   font-weight: 400;
+  white-space: nowrap;
+}
+.bar .find svg {
+  flex: none;
+}
+.bar .find-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bar .find kbd {
+  flex: none;
 }
 .bar .find:hover {
   color: var(--fg);
+}
+@media (max-width: 1100px) {
+  .bar .find {
+    flex-basis: 44px;
+    margin: 0;
+    padding: 0;
+    justify-content: center;
+  }
+  .bar .find :is(.find-label, kbd) {
+    display: none;
+  }
+}
+.bar .status {
+  flex: 0 1 auto;
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .bar :is(.account, .feedback-button) {
   display: grid;
   place-items: center;
   width: 44px;
   min-height: 44px;
-  margin: 0 -10px 0 0;
+  flex: none;
   padding: 0;
   color: var(--fg-muted);
   background: none;
+}
+.bar .account {
+  margin-right: -11px;
 }
 .bar :is(.account, .feedback-button) svg {
   width: 23px;
@@ -173,6 +229,54 @@ select:focus {
 .bar :is(.account, .feedback-button):hover {
   color: var(--fg);
   background: none;
+}
+.needs-place {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+.needs-place b {
+  min-width: 22px;
+  padding: 0 6px;
+  border-radius: 99px;
+  background: var(--amber);
+  color: #000;
+  font: 600 13px / 22px var(--font);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.needs-place .dot {
+  width: 8px;
+  height: 8px;
+}
+.waits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.main > .waits {
+  justify-content: center;
+  padding: 10px 24px 0;
+}
+.needs-you .waits {
+  flex: 1 1 100%;
+}
+.waits a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 99px;
+  color: var(--fg-muted);
+  font-weight: 500;
+  text-decoration: none;
+}
+.needs-you .waits a,
+.waits a:hover,
+.waits a[aria-current="page"] {
+  color: var(--fg);
+  background: var(--bg-raised);
 }
 .tabs {
   display: none;
@@ -950,7 +1054,7 @@ button.line:not(.switch, .primary, .ghost, .image):hover {
 .palette [cmdk-root] {
   max-width: 980px;
   margin: 0 auto;
-  padding: clamp(18px, 9vh, 100px) 24px 40px;
+  padding: clamp(60px, 9vh, 100px) 24px 0;
 }
 .palette [cmdk-input] {
   min-height: 0;
@@ -1004,11 +1108,161 @@ button.line:not(.switch, .primary, .ghost, .image):hover {
   font: 600 29px / 1 var(--display);
   letter-spacing: -0.04em;
 }
+.palette-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 16px;
+}
+.palette-chips button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 99px;
+  background: none;
+  color: var(--fg-muted);
+  font-weight: 500;
+}
+.palette-chips button:hover {
+  color: var(--fg);
+}
+.palette-chips button[aria-pressed="true"] {
+  border-color: var(--fg);
+  background: var(--fg);
+  color: var(--bg);
+}
+.palette-chips .count {
+  font-size: var(--small);
+}
+.palette .all {
+  color: var(--fg-muted);
+}
 .palette-keys {
+  position: sticky;
+  bottom: 0;
   gap: 22px;
   padding: 14px 0;
   border: 0;
+  background: var(--bg);
   color: var(--fg-muted);
+}
+/* The keys it names are on no touch screen. */
+@media (hover: none) {
+  .palette-keys {
+    display: none;
+  }
+}
+.palette-close {
+  position: fixed;
+  top: 12px;
+  right: 14px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  padding: 0;
+  background: none;
+  color: var(--fg-muted);
+}
+/* Beside a button when its card is the only one, so there's no doubt which one the key means. */
+.decide kbd,
+.proposal .approval kbd {
+  display: none;
+}
+@media (hover: hover) {
+  .today :is(.decide, .proposal .approval) kbd {
+    display: inline;
+    margin-left: 8px;
+  }
+}
+/* The whole row is what Enter opens, so the outline goes around it. */
+.item:has(.row-hover) [data-line]:focus-visible {
+  outline: none;
+}
+.item:has([data-line]:focus-visible) .row-hover {
+  outline: 2px solid var(--accent);
+}
+[data-line] {
+  scroll-margin: 90px 0 110px;
+}
+.dialog.hotkeys {
+  width: min(860px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+}
+.hotkeys header,
+.hotkeys footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.hotkeys h2 {
+  margin: 0;
+  font: 600 27px / 1.15 var(--display);
+  letter-spacing: -0.03em;
+}
+.hotkeys header button {
+  width: 44px;
+  padding: 0;
+}
+.hotkeys-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 22px 36px;
+  margin: 18px 0 22px;
+}
+.hotkeys-groups[data-off] {
+  opacity: 0.45;
+}
+.hotkeys h3 {
+  margin: 0 0 6px;
+  color: var(--fg-muted);
+  font: 500 var(--small) / 1.4 var(--font);
+}
+.hotkeys dl {
+  margin: 0;
+}
+.hotkeys dl > div {
+  display: grid;
+  grid-template-columns: 76px 1fr;
+  align-items: baseline;
+  padding: 6px 0;
+}
+.hotkeys dt {
+  display: flex;
+  gap: 4px;
+}
+.hotkeys dd {
+  margin: 0;
+}
+.hotkeys kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 27px;
+  height: 27px;
+  padding: 0 6px;
+  border-radius: 7px;
+  background: var(--bg-hover);
+  color: var(--fg);
+  font: 500 14px / 1 var(--font);
+  opacity: 1;
+}
+.hotkeys footer {
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.hotkeys footer small {
+  display: block;
+  color: var(--fg-muted);
+}
+@media (hover: none) {
+  .keys-link {
+    display: none;
+  }
 }
 .drop-anywhere {
   position: fixed;
@@ -1039,18 +1293,18 @@ button.line:not(.switch, .primary, .ghost, .image):hover {
   .bar .find {
     display: none;
   }
-  .bar .home {
-    margin-right: auto;
+  :root {
+    --tabs-h: calc(57px + max(10px, env(safe-area-inset-bottom)));
   }
   .main {
-    padding-bottom: 76px;
+    padding-bottom: calc(var(--tabs-h) + 9px);
   }
   .tabs {
     position: fixed;
     inset: auto 0 0;
     z-index: 10;
-    display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    display: flex;
+    justify-content: space-between;
     padding: 4px 8px max(10px, env(safe-area-inset-bottom));
     background: var(--bg);
     border-top: 1px solid var(--border);
@@ -1064,6 +1318,31 @@ button.line:not(.switch, .primary, .ghost, .image):hover {
     color: var(--fg-muted);
     font-weight: 600;
     text-decoration: none;
+  }
+  .tabs .needs-place {
+    display: inline-flex;
+    gap: 5px;
+  }
+  .tabs .needs-place b {
+    min-width: 18px;
+    padding: 0 5px;
+    font-size: 12px;
+    line-height: 18px;
+  }
+  /* One row, so what waits never pushes down the thing being decided. Its faded edge says it goes on. */
+  .main > .waits,
+  .overview .kind-tabs,
+  .palette-chips {
+    flex-wrap: nowrap;
+    padding-right: 32px;
+    mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
+    justify-content: flex-start;
+    overflow-x: auto;
+    scrollbar-width: none;
+    white-space: nowrap;
+  }
+  .main > .waits a {
+    flex: none;
   }
   .tabs [aria-current="page"] {
     color: var(--fg);
@@ -1136,15 +1415,51 @@ button.line:not(.switch, .primary, .ghost, .image):hover {
   border-radius: 50%;
   background: var(--amber);
 }
-.card:not(:has(.focus)) .mark-icon {
-  position: relative;
+.settling {
+  width: 20px;
+  height: 20px;
+  overflow: visible;
+  fill: none;
 }
-.card:not(:has(.focus)) .mark-icon::after {
-  content: "";
-  position: absolute;
-  inset: 5px;
-  border-radius: 50%;
-  background: var(--amber);
+.settling .ring {
+  stroke: currentColor;
+  stroke-width: 1.4;
+  transition: opacity 0.12s 0.1s linear;
+}
+.settling .fill {
+  fill: var(--fg-faint);
+  transform: scale(0);
+  transform-origin: center;
+  /* The colour changes at once: amber faded into green goes through mud. */
+  transition: transform 0.26s var(--ease);
+}
+/* With a large value on the card, the dot beside that is the one that asks. */
+.card:not(:has(.focus)) .settling:not([data-done]) .fill {
+  fill: var(--amber);
+  transform: scale(0.52);
+}
+.settling path {
+  stroke: var(--bg);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  opacity: 0;
+  transition:
+    stroke-dashoffset 0.22s 0.15s var(--ease),
+    opacity 0s 0.15s;
+}
+.settling[data-done] .ring {
+  opacity: 0;
+}
+.settling[data-done] .fill {
+  fill: var(--ok);
+  transform: scale(1);
+}
+.settling[data-done] path {
+  stroke-dashoffset: 0;
+  opacity: 1;
 }
 .today .question > p.small,
 .today .question > p {
@@ -1184,11 +1499,17 @@ button.line:not(.switch, .primary, .ghost, .image):hover {
 .approval ins {
   color: var(--fg);
 }
+/* What happens is in its first line, not in a value. */
+.today .approval:has(dd[data-words]) .what {
+  font: 600 clamp(30px, 4vw, 56px) / 1.08 var(--display);
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+}
 /* One field changed: it can be read from across the room. */
 .today .plan > li:only-child > dl > div:only-child {
   display: block;
 }
-.today .plan > li:only-child > dl > div:only-child > dd:not(:has(pre)) {
+.today .plan > li:only-child > dl > div:only-child > dd:not(:has(pre), [data-words]) {
   margin-top: 8px;
   font: 600 clamp(38px, 5.4vw, 80px) / 1.05 var(--display);
   letter-spacing: -0.045em;
@@ -1904,11 +2225,19 @@ dialog.evidence {
     grid-template-columns: 1fr;
   }
 }
-.bar .company-place {
-  max-width: 18ch;
+.bar nav .company-place {
+  display: block;
+  max-width: 17ch;
   overflow: hidden;
+  line-height: 44px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* The Folders drawer lists them too. */
+@media (max-width: 1000px) {
+  .bar nav .company-place {
+    display: none;
+  }
 }
 .company .item {
   grid-template-columns: minmax(0, 1fr) auto;
@@ -1966,24 +2295,13 @@ dialog.evidence {
   font-size: 27px;
 }
 
-/* Confirmed: the dot takes the ink's colour and the check is drawn beside the value. */
+/* Confirmed: the dot takes the ink's colour while the check is drawn at the top. */
 .figure .point {
   transition: background-color 0.24s var(--ease);
 }
 .focus[data-settled] .point {
   background: currentColor;
 }
-.focus > .drawn-check {
-  align-self: center;
-  width: clamp(48px, 5vw, 76px);
-  height: clamp(48px, 5vw, 76px);
-  margin: 0;
-}
-.focus > .drawn-check path {
-  stroke-width: 1.7;
-  animation-delay: 40ms;
-}
-
 /* Find, with the page behind the chosen result */
 .palette [cmdk-root][data-page] {
   display: grid;
@@ -1991,7 +2309,7 @@ dialog.evidence {
   column-gap: clamp(28px, 4vw, 64px);
   max-width: 1240px;
 }
-.palette [data-page] > :is([cmdk-input], .palette-keys) {
+.palette [data-page] > :is([cmdk-input], .palette-chips, .palette-keys) {
   grid-column: 1 / -1;
 }
 .palette-page {
@@ -2491,7 +2809,7 @@ button.title-edit:active:not(:disabled) {
   position: absolute;
   top: 0;
   bottom: 28px;
-  border-left: 2px solid var(--fg);
+  border-left: 1px solid var(--fg-faint);
 }
 .now::after {
   content: "";
@@ -2527,6 +2845,7 @@ button.title-edit:active:not(:disabled) {
   position: relative;
   flex: none;
   /* Its name stays readable where a year or today's line runs behind it. */
+  box-shadow: 0 0 0 4px var(--bg);
   background: var(--bg);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2544,6 +2863,7 @@ button.title-edit:active:not(:disabled) {
 .moment[data-label="inside"] > span {
   position: absolute;
   background: none;
+  box-shadow: none;
   inset: 0 12px;
   line-height: 30px;
 }
@@ -3063,6 +3383,182 @@ button.shelved-open:hover:not(.primary) {
   color: var(--bg);
   font-weight: 600;
   text-decoration: none;
+}
+/* A card for a passkey says who asked, then two buttons that never touch. */
+.approval .muted:has(> .badge) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+.approval .decide {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.company-form .decide {
+  margin-top: 16px;
+}
+/* A note leads back to the kind it is listed under. */
+.note .pane-head .back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  color: var(--fg-muted);
+  font-weight: 500;
+  text-decoration: none;
+}
+.note .pane-head .back:hover {
+  color: var(--fg);
+}
+.deleted-link[aria-current] {
+  color: var(--fg);
+  background: var(--bg-raised);
+}
+
+/* Data: a little of each kind, or all of one */
+.kind-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 20px;
+}
+.kind-tabs a,
+.show-all {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 99px;
+  color: var(--fg-muted);
+  font-weight: 500;
+  text-decoration: none;
+}
+.kind-tabs a:hover,
+.kind-tabs a[aria-current],
+.show-all:hover {
+  color: var(--fg);
+  background: var(--bg-raised);
+}
+/* A heading has to outrank the rows under it, or the page reads as one list. */
+:is(.overview, .values) .group {
+  margin-top: 34px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+:is(.overview, .values) .group h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 6px;
+  color: var(--fg);
+  font: 600 27px / 1.15 var(--display);
+  letter-spacing: -0.03em;
+}
+:is(.overview, .values) .group h2 .count,
+.kind-tabs .count {
+  margin: 0;
+  color: var(--fg-muted);
+  font: 500 var(--small) / 1.4 var(--font);
+  letter-spacing: 0;
+}
+.record-list .item {
+  min-height: 48px;
+  padding-block: 8px;
+}
+.values > .group {
+  padding-inline: 16px;
+}
+.values > .pane-head + .group {
+  margin-top: 0;
+  border-top: 0;
+}
+.to-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 18px;
+  padding: 14px 0;
+}
+.to-check + .to-check {
+  border-top: 1px solid var(--border);
+}
+.to-check > div {
+  flex: 1;
+  min-width: 0;
+  transition: opacity 0.2s linear;
+}
+.to-check[data-checked] > div {
+  opacity: 0.55;
+}
+.to-check .headline {
+  font-size: 19px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+.to-check .headline:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.to-check p {
+  margin: 2px 0 0;
+}
+.to-check .text {
+  max-width: 65ch;
+  margin-top: 6px;
+  white-space: pre-line;
+}
+.to-check dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 22px;
+  margin: 6px 0 0;
+}
+.to-check dl > div {
+  display: flex;
+  gap: 7px;
+  min-width: 0;
+}
+.to-check dt {
+  flex: none;
+  color: var(--fg-muted);
+}
+.to-check dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.tick {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  min-height: 0;
+  margin: -6px -10px -6px 0;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--fg-muted);
+  background: none;
+}
+.tick .settling {
+  width: 28px;
+  height: 28px;
+}
+.tick:hover:not(:disabled) {
+  color: var(--ok);
+  background: var(--bg-raised);
+}
+.tick:disabled {
+  opacity: 1;
+}
+.tick[aria-busy] {
+  opacity: 0.5;
+}
+.show-all {
+  margin-left: -14px;
 }
 /* Home: what just arrived on its own ground, then the piles on the open table */
 .dot,
@@ -3635,7 +4131,7 @@ button.shelved-open:hover:not(.primary) {
     bottom: calc(82px + env(safe-area-inset-bottom));
   }
   .walk {
-    bottom: 68px;
+    bottom: var(--tabs-h);
     gap: 10px;
     padding: 10px 16px;
   }
@@ -3708,6 +4204,23 @@ button.shelved-open:hover:not(.primary) {
   view-transition-name: adding;
 }
 
+.drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px 6px 14px;
+}
+.drawer-head h2 {
+  margin: 0;
+  font: 600 22px / 1.2 var(--display);
+  letter-spacing: -0.03em;
+}
+.drawer-head button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  padding: 0;
+}
 /* The drawer belongs to the folders. What's under them stays small, and never moves them. */
 .drawer .companies {
   flex: none;
@@ -3735,9 +4248,10 @@ button.shelved-open:hover:not(.primary) {
 }
 .drawer .side-links {
   flex: none;
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: auto auto;
   gap: 0 2px;
+  white-space: nowrap;
   padding: 4px 6px;
 }
 .drawer .deleted-link {

@@ -2,12 +2,13 @@ import type { Question } from "@kipi/core";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 
-import { useWaitingPlans } from "../approve.ts";
+import { loadPlans, useWaitingPlans } from "../approve.ts";
 import type { Waiting } from "../approve.ts";
 import { useKey } from "../keys.ts";
 import { useNeeds } from "../needs.ts";
-import { useRecord } from "../record.ts";
+import { loadProposals, useRecord } from "../record.ts";
 import type { ProposalItem } from "../record.ts";
+import { useWaits } from "../waits.ts";
 import { ApprovalCard } from "./Approvals.tsx";
 import { Clear } from "./Clear.tsx";
 import { ProposalCard } from "./Proposals.tsx";
@@ -64,6 +65,11 @@ export function Today() {
   const online = status === "live";
   const { proposals, questions, review } = useNeeds();
   const plans = useWaitingPlans(online);
+  // What this page can't ask itself: a company's own decisions, invites, edits turned down and files to sort.
+  const elsewhere = useWaits().filter(
+    ({ key }) => !["approvals", "proposals", "questions", "review"].includes(key),
+  );
+  const [current, setCurrent] = useState<string>();
   const [settled, setSettled] = useState<ReadonlyMap<string, "answered" | "later">>(new Map());
   const [said, setSaid] = useState<string>();
   const [phase, setPhase] = useState<"asking" | "reviewing" | "reviewed">("asking");
@@ -78,15 +84,35 @@ export function Today() {
     ...proposals.map((proposal): Ask => ({ kind: "proposal", id: proposal.id, proposal })),
     ...questions.map((question): Ask => ({ kind: "question", id: question.id, question })),
   ].filter((ask) => !settled.has(ask.id));
-  const [ask] = asks;
+  // Someone may be waiting, and nobody has said yet. Review begun now would hide them until its end, and a card shown now might not be the first.
+  const asking = online
+    ? listed === undefined || plans === undefined
+    : status === "loading" || status === "connecting";
+  // What arrives meanwhile waits its turn, so nothing takes a card out of someone's hands.
+  const ask = asks.find(({ id }) => id === current) ?? asks[0];
+  if (!asking && ask?.id !== current) setCurrent(ask?.id);
   const settle = (id: string, message?: string, how: "answered" | "later" = "answered") => {
     setSettled((before) => new Map([...before, [id, how]]));
     setSaid(message);
   };
 
-  // Someone may be waiting, and nobody has said yet. Review begun now would hide them until its end.
-  const asking = online ? listed === undefined || plans === undefined : status === "connecting";
-  if (phase === "asking" && !ask && asking) return <Clear title="Opening your record" />;
+  if (phase === "asking" && asking && (!ask || ask.id !== current))
+    return <Clear title="Opening your record" />;
+  // Not hearing is not the same as nothing waiting, so nobody is told they're done.
+  if (phase === "asking" && !ask && online && (listed === null || plans === "error"))
+    return (
+      <Clear title="Some of what waits didn't load.">
+        <button
+          type="button"
+          onClick={() => {
+            if (listed === null) void loadProposals();
+            if (plans === "error") void loadPlans();
+          }}
+        >
+          Try again
+        </button>
+      </Clear>
+    );
   // Once review has begun it stays until its own end, so a new proposal never takes a card out of someone's hands.
   if (phase === "asking" && !ask && review.length > 0) setPhase("reviewing");
   if (phase === "reviewing") return <Review said={said} onDone={() => setPhase("reviewed")} />;
@@ -94,7 +120,7 @@ export function Today() {
     const after = asks.length - 1 + review.length;
     return (
       <section className="today" data-kind={ask.kind}>
-        <h1 className="sr-only">Today</h1>
+        <h1 className="sr-only">Needs you</h1>
         <ul className="one">
           <Card key={ask.id} ask={ask} online={online} onDone={(message) => settle(ask.id, message)} />
         </ul>
@@ -113,7 +139,8 @@ export function Today() {
       </Clear>
     );
   return (
-    <Clear title="Nothing needs you.">
+    <Clear title={elsewhere.length > 0 ? "Nothing more to answer here." : "Nothing needs you."}>
+      {elsewhere.length > 0 && <Say>The rest is linked at the top of this page.</Say>}
       {said && <Say>{said}</Say>}
       {([...settled.values()].includes("later") || review.length > 0) && (
         <button
@@ -127,7 +154,7 @@ export function Today() {
         </button>
       )}
       <Link to="/" className="button">
-        Back to your files
+        Back to your data
       </Link>
     </Clear>
   );

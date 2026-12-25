@@ -82,7 +82,7 @@ export function DeleteNote({
                   if (router.state.location !== origin) return;
                   setLive({ offered: true });
                   if (onDeleted) onDeleted();
-                  else void navigate({ to: "/record", viewTransition: false });
+                  else void navigate({ to: "/", viewTransition: false });
                   toast.success(`Deleted ${confirmation.title}`, {
                     duration: 6000,
                     action: { label: "Recently deleted", onClick: () => void navigate({ to: "/deleted" }) },

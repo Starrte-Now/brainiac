@@ -79,9 +79,28 @@ it("shows only the tour's stops that are on the page", async () => {
     </>,
   );
   const dialog = screen.getByRole("dialog");
-  await expect.element(dialog).toHaveAccessibleName("Three places");
+  await expect.element(dialog).toHaveAccessibleName("Four places");
   await screen.getByRole("button", { name: "Next" }).click();
   await expect.element(dialog).toHaveAccessibleName("What's been checked");
   await screen.getByRole("button", { name: "Got it" }).click();
   await expect.element(dialog).not.toBeInTheDocument();
+});
+
+const id = (n: number) => `01M6AFACT0PIAN0GRADE${String(n).padStart(2, "0")}NNNN`;
+
+it("shows a few of each kind, with all of one a press away", async () => {
+  const role = { id: "01M6AR0000000000000000000R", path: "facts/role.md" };
+  withNotes(...Array.from({ length: 9 }, (_, n) => piano(id(n), `facts/piano-${n}.md`, `Piece ${n}`)), {
+    ...role,
+    raw: `---\nid: ${role.id}\ntype: Role\ntitle: Pianist\n---\n`,
+  });
+  await using screen = await render(<Overview />);
+  await expect.element(screen.getByRole("link", { name: "Piece 3" })).toBeVisible();
+  await expect.element(screen.getByRole("link", { name: "Piece 4" })).not.toBeInTheDocument();
+  await screen.getByRole("link", { name: /^Show all 9/ }).click();
+  await expect.element(screen.getByRole("link", { name: "Piece 8" })).toBeVisible();
+  await expect.element(screen.getByRole("link", { name: "Pianist" })).not.toBeInTheDocument();
+  await screen.getByRole("link", { name: "Overview" }).click();
+  await expect.element(screen.getByRole("link", { name: "Pianist" })).toBeVisible();
+  await expect.element(screen.getByRole("link", { name: "Piece 8" })).not.toBeInTheDocument();
 });

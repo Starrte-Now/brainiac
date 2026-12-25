@@ -78,7 +78,7 @@ function FillPasskey() {
               : "There's no fill here. Press Fill in the Kipi extension on the form's page."}
           </p>
           <p>
-            <a href="/record">Back to your record</a>
+            <a href="/">Back to your record</a>
           </p>
         </>
       ) : (

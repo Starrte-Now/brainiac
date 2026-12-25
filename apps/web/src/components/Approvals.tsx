@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 
-import { approveWaiting, declineWaiting, useWaitingPlans } from "../approve.ts";
+import { approveWaiting, declineWaiting, usePlans } from "../approve.ts";
 import type { Waiting } from "../approve.ts";
 import { useRecord } from "../record.ts";
 import { ApproveButton, FIRST_APPROVAL, Plan } from "./Approval.tsx";
@@ -29,7 +29,7 @@ export function ApprovalCard({
   const [error, setError] = useState<string>();
   const sensitive = plan.items.some((item) => item.class === "sensitive");
   return (
-    <li className="approval" data-sensitive={sensitive || undefined}>
+    <li className="approval" data-card data-sensitive={sensitive || undefined}>
       <p className="muted small">
         {plan.from} asked on {when(plan.at)}
         {sensitive && <span className="badge sensitive">sensitive</span>}
@@ -47,6 +47,7 @@ export function ApprovalCard({
         ) : (
           <ApproveButton
             primary
+            hotkey
             approve={async () => {
               const approved = await approveWaiting(plan);
               if ("error" in approved) return approved;
@@ -57,13 +58,14 @@ export function ApprovalCard({
         )}
         <button
           type="button"
+          data-key="x"
           onClick={() =>
             void declineWaiting(plan.approvalId).then((failed) =>
               failed ? setError(failed.error) : onDone("Rejected. Nothing changed."),
             )
           }
         >
-          Reject
+          Reject<kbd aria-hidden>x</kbd>
         </button>
       </div>
       {error && (
@@ -77,7 +79,7 @@ export function ApprovalCard({
 
 export function Approvals({ approvalId }: { readonly approvalId?: string }) {
   const { status } = useRecord();
-  const plans = useWaitingPlans(status === "live", approvalId);
+  const plans = usePlans(status === "live", approvalId);
   const [done, setDone] = useState<ReadonlyMap<string, string>>(new Map());
   if (plans === undefined || plans === "error")
     return (
@@ -102,7 +104,7 @@ export function Approvals({ approvalId }: { readonly approvalId?: string }) {
       </section>
     );
   const open = plans.filter((p) => !done.has(p.approvalId));
-  if (plans.length === 0 && approvalId === undefined)
+  if (plans.length === 0 && approvalId === undefined && done.size === 0)
     return (
       <Clear title="Nothing waits for your passkey." art="checked">
         <Say>Risky changes your Claude asks for, like edits to values you checked, show up here.</Say>
@@ -122,19 +124,19 @@ export function Approvals({ approvalId }: { readonly approvalId?: string }) {
         {open.length > 0 && <p className="muted small">{FIRST_APPROVAL}</p>}
       </header>
       <ul>
-        {plans.map((plan) =>
-          done.has(plan.approvalId) ? (
-            <li key={plan.approvalId} className="approval">
-              <p role="status">{done.get(plan.approvalId)}</p>
-            </li>
-          ) : (
-            <ApprovalCard
-              key={plan.approvalId}
-              plan={plan}
-              onDone={(said) => setDone(new Map(done).set(plan.approvalId, said))}
-            />
-          ),
-        )}
+        {/* A plan leaves the list once decided. What came of it stays to be read. */}
+        {[...done].map(([id, said]) => (
+          <li key={id} className="approval">
+            <p role="status">{said}</p>
+          </li>
+        ))}
+        {open.map((plan) => (
+          <ApprovalCard
+            key={plan.approvalId}
+            plan={plan}
+            onDone={(said) => setDone((before) => new Map(before).set(plan.approvalId, said))}
+          />
+        ))}
       </ul>
       {approvalId !== undefined && (
         <p className="more">

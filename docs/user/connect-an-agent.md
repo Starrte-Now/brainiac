@@ -57,7 +57,7 @@ An agent you connected before keeps the access you gave it when it reconnects.
 
 Every agent connects at **propose**. To change it:
 
-1. Open **Account** and find the agent. A sentence says what it can do, and the underlined words are what you can change.
+1. Open **Account** and find the agent. A sentence says what it can do, and the words in a box with a small arrow are what you can change. Press one to see its other answers.
 2. Press the first underlined words, such as **suggests changes to**, then pick **Read**, **Suggest** (propose) or **Edit** (write).
 3. For **Edit**, pick how long a changed fact waits: 1 to 30 days.
 4. Choose **Save**. When it gives more access, the button says **Save with your passkey**.

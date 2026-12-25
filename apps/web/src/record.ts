@@ -158,7 +158,10 @@ function connect() {
     if (socket !== ws || typeof event.data !== "string") return;
     const message = decodeServerMessage(event.data);
     if ("invalid" in message) return ws.close();
-    if (message.type === "proposals") return void loadProposals();
+    if (message.type === "proposals") {
+      waitingChanged?.();
+      return void loadProposals();
+    }
     if (message.type === "manifest" || message.type === "files") return refreshSoon();
     client?.receive(message);
     const cursor = client?.state.cursor;
@@ -302,6 +305,12 @@ export async function refresh() {
   }
   changed();
 }
+
+let waitingChanged: (() => void) | undefined;
+/** The record says what waits for the person changed. Its proposals load here, and what needs a passkey in approve.ts. */
+export const onWaiting = (listener: () => void) => {
+  waitingChanged = listener;
+};
 
 export async function loadProposals() {
   const asked = ++proposalsAsked;
@@ -533,7 +542,7 @@ export function notesOf(sync: SyncClient | undefined, onlyType?: string): Array<
     notes.push({ id, path: remote.path, raw, class: remote.class });
   }
   for (const id of cache.keys()) if (!seen.has(id)) cache.delete(id);
-  return notes.toSorted((a, b) => a.path.localeCompare(b.path));
+  return notes.toSorted((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true }));
 }
 
 /** The note a relation written in another note points at, by path or by id. */

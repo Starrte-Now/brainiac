@@ -22,13 +22,13 @@ const FILES = [
 ] as const;
 
 async function add(page: Page, path: string) {
-  await page.goto(new URL("/record", page.url()).href);
+  await page.goto(new URL("/", page.url()).href);
   await page.locator('input[type="file"]').first().setInputFiles(join(PEOPLE, path));
   await page.waitForURL(/\/n\/[0-9A-HJKMNP-TV-Z]{26}$/);
 }
 
 export default {
-  next: "/record",
+  next: "/",
   steps: [
     {
       name: "every kind of file people keep opens under the name they gave it",
@@ -55,13 +55,14 @@ export default {
     {
       name: "a file nobody has sorted waits on her files, and any word she types is what it is",
       run: async (page) => {
-        await page.goto(new URL("/", page.url()).href);
+        await page.goto(new URL("/files", page.url()).href);
         await page.getByRole("link", { name: "Say what index.json is" }).click();
         await page.getByRole("button", { name: "Something else" }).click();
         await page.getByRole("textbox", { name: "What is it?" }).fill("Birth certificate");
         await page.getByRole("button", { name: "Save", exact: true }).click();
         await page.getByText("Birth certificate. Saved.").first().waitFor();
-        await page.goto(new URL("/record", page.url()).href);
+        await page.goto(new URL("/", page.url()).href);
+        await page.getByRole("link", { name: /^Show all \d+: Documents$/ }).click();
         await page.getByRole("link", { name: "Birth certificate", exact: true }).waitFor();
       },
     },

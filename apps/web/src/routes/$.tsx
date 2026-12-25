@@ -8,7 +8,7 @@ export const Route = createFileRoute("/$")({
   component: () => (
     <Shell>
       <Clear title="There's no page here." art="gone">
-        <Link to="/record">Back to your record</Link>
+        <Link to="/">Back to your record</Link>
       </Clear>
     </Shell>
   ),

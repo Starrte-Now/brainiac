@@ -15,7 +15,7 @@ export function photosReport(answer: unknown, server: string): Array<string> {
     "Ask your Claude to file the shared ones (the photos tool).",
     ...(hidden > 0
       ? [
-          `${hidden} aren't shared: open them at ${new URL("/", server).toString()} to let your Claude see them.`,
+          `${hidden} aren't shared: open them at ${new URL("/files", server).toString()} to let your Claude see them.`,
         ]
       : []),
   ];

@@ -1,10 +1,17 @@
+import type { PlanItem } from "@kipi/core";
+import type { SyncClient } from "@kipi/sync";
 import { Link } from "@tanstack/react-router";
+import type { LinkProps } from "@tanstack/react-router";
 
 import { useWaitingPlans } from "../approve.ts";
+import { useCompanies } from "../companies.ts";
 import { glance } from "../glance.ts";
 import { plainLine } from "../names.ts";
 import { useNeeds } from "../needs.ts";
 import { useRecord } from "../record.ts";
+import { refusedEdits, useWaits } from "../waits.ts";
+import { noteTitle } from "./Palette.tsx";
+import { WaitLinks } from "./Waits.tsx";
 
 interface Need {
   readonly about: string;
@@ -12,20 +19,29 @@ interface Need {
   /** A value to check is shown as large as one. */
   readonly value?: boolean;
   readonly press: string;
-  readonly to: "/today" | "/review" | "/proposals";
+  readonly link: Pick<LinkProps, "to" | "params" | "search">;
+}
+
+/** One change in a few words, so a delete never reads like an edit. */
+function changeOf(client: SyncClient | undefined, items: ReadonlyArray<PlanItem> = []) {
+  const [first] = items;
+  if (!first || items.length > 1 || first.baseRev === 0) return "A change to your record";
+  const title = plainLine(noteTitle(client, first.noteId, first.path));
+  return first.patch.live?.after === false ? `Delete ${title}` : `A change to ${title}`;
 }
 
 /** The first thing someone waits on, then a value to check. What just arrived is asked about before any value. */
 export function useNeed(arrived: boolean): Need | undefined {
-  const { status } = useRecord();
+  const { client, status } = useRecord();
   const { proposals, questions, review } = useNeeds();
   const plans = useWaitingPlans(status === "live");
+  const listed = useCompanies(status === "live");
   if (Array.isArray(plans) && plans.length > 0)
     return {
       about: "Waits for your passkey",
-      said: "A change to your record",
+      said: plans.length > 1 ? `${plans.length} changes to your record` : changeOf(client, plans[0]?.items),
       press: "See it",
-      to: "/today",
+      link: { to: "/today" },
     };
   const [proposal] = proposals;
   const theirs = proposals.filter(({ by, kind }) => kind === "change" && by === proposal?.by).length;
@@ -35,7 +51,7 @@ export function useNeed(arrived: boolean): Need | undefined {
       about: `${proposal.by} suggests`,
       said: `${theirs} changes to your record`,
       press: "See them",
-      to: "/proposals",
+      link: { to: "/proposals" },
     };
   if (proposal)
     return {
@@ -44,13 +60,38 @@ export function useNeed(arrived: boolean): Need | undefined {
         proposal.kind === "conflict"
           ? "Which one is right?"
           : proposal.items.length === 1
-            ? "A change to your record"
+            ? changeOf(client, proposal.items)
             : `${proposal.items.length} changes to your record`,
       press: "See it",
-      to: "/today",
+      link: { to: "/today" },
     };
   const [question] = questions;
-  if (question) return { about: "A question for you", said: question.text, press: "Answer", to: "/today" };
+  if (question)
+    return { about: "A question for you", said: question.text, press: "Answer", link: { to: "/today" } };
+  const [refused] = refusedEdits(client);
+  if (refused !== undefined)
+    return {
+      about: "Not saved",
+      said: "Your record turned down an edit",
+      press: "See why",
+      link: { to: "/n/$noteId", params: { noteId: refused } },
+    };
+  const invite = listed?.invites[0];
+  if (invite)
+    return {
+      about: "You're invited",
+      said: `Join ${invite.company}`,
+      press: "See it",
+      link: { to: "/join", search: { invite: invite.id } },
+    };
+  const company = listed?.companies.find(({ waiting = 0 }) => waiting > 0);
+  if (company)
+    return {
+      about: company.name,
+      said: company.waiting === 1 ? "A decision for an owner" : `${company.waiting} decisions for an owner`,
+      press: "See them",
+      link: { to: "/c/$companyId", params: { companyId: company.id } },
+    };
   const [item] = arrived ? [] : review;
   if (!item) return undefined;
   const { name, value } = glance(item.headline);
@@ -59,21 +100,45 @@ export function useNeed(arrived: boolean): Need | undefined {
     said: value ?? plainLine(name),
     value: value !== undefined,
     press: "Check it",
-    to: "/review",
+    link: { to: "/review" },
   };
 }
 
-export function NeedsYou({ need }: { readonly need: Need }) {
+/** The first thing that waits, then the way to every other kind. */
+export function NeedsYou({
+  need,
+  here,
+}: {
+  readonly need: Need | undefined;
+  /** The kind the page it stands on already shows. */
+  readonly here: "files" | "review";
+}) {
+  const waits = useWaits().filter(({ key }) => key !== here);
+  const rest = need && waits.length === 1 && waits[0]?.count === 1 ? [] : waits;
+  if (!need && rest.length === 0) return null;
   return (
     <section className="needs-you" aria-label="Needs you">
+      {need && <First need={need} />}
+      {rest.length > 0 && (
+        <nav className="waits" aria-label="Everything that needs you">
+          <WaitLinks waits={rest} />
+        </nav>
+      )}
+    </section>
+  );
+}
+
+function First({ need }: { readonly need: Need }) {
+  return (
+    <>
       <i className="dot" aria-hidden />
       <p>
         <small>{need.about}</small>
         <strong data-value={need.value || undefined}>{need.said}</strong>
       </p>
-      <Link to={need.to} className="button">
+      <Link {...need.link} className="button">
         {need.press}
       </Link>
-    </section>
+    </>
   );
 }

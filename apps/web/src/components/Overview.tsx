@@ -4,7 +4,7 @@ import { Tooltip } from "@base-ui/react/tooltip";
 import { useAutoAnimate } from "@formkit/auto-animate/react";
 import { ArrowsClockwise, ArrowsLeftRight, Check, Circle, WarningCircle } from "@phosphor-icons/react";
 import type { Icon } from "@phosphor-icons/react";
-import { Link } from "@tanstack/react-router";
+import { Link, useLocation } from "@tanstack/react-router";
 import { motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { Skeleton } from "skullet/react";
@@ -17,10 +17,12 @@ import { groupLabel, groupRank, nameOf, plainLine } from "../names.ts";
 import { arriving, fileOfNote, useRecord } from "../record.ts";
 import type { FileItem } from "../record.ts";
 import { overviewOf, parsedNotes } from "../review.ts";
+import { useCurrentInView } from "../tabrow.ts";
 import { yearsOf } from "../years.ts";
 import { AddFile } from "./AddFile.tsx";
 import { CheckProfiles } from "./Drift.tsx";
 import { Checklist } from "./Onboarding.tsx";
+import { NeedsYou, useNeed } from "./NeedsYou.tsx";
 import { Peek } from "./Peek.tsx";
 import { proofOf } from "./Proof.tsx";
 import { MissingFromSearch } from "./SearchGap.tsx";
@@ -69,12 +71,27 @@ function OverviewLoading() {
 /** A note's title morphs between pages under this name (styles.css, view transitions). Ids start with a digit. */
 export const titleTransition = (noteId: string) => ({ viewTransitionName: `n${noteId}` });
 
-export function MarkIcon({ mark }: { readonly mark: Mark }) {
+/** One drawing before and after, so nothing is swapped: the ring fills, then the check is drawn on it. */
+export const Tick = ({ done }: { readonly done: boolean }) => (
+  <svg className="settling" viewBox="0 0 20 20" data-done={done || undefined} aria-hidden>
+    <circle className="ring" cx="10" cy="10" r="8" />
+    <circle className="fill" cx="10" cy="10" r="9" />
+    <path d="M6.2 10.4 8.9 13 13.9 7.6" pathLength={1} />
+  </svg>
+);
+
+/** `settles`: where a value is being checked, so being right is something that happens in front of someone. */
+export function MarkIcon({ mark, settles = false }: { readonly mark: Mark; readonly settles?: boolean }) {
   const { icon: Glyph, label } = MARKS[mark];
+  const settling = settles && (mark === "unproven" || mark === "checked");
   return (
     <Tooltip.Root>
       <Tooltip.Trigger render={<span className="mark-icon" role="img" aria-label={label} />}>
-        <Glyph size={20} weight={mark === "checked" ? "bold" : "regular"} />
+        {settling ? (
+          <Tick done={mark === "checked"} />
+        ) : (
+          <Glyph size={20} weight={mark === "checked" ? "bold" : "regular"} />
+        )}
       </Tooltip.Trigger>
       <Tooltip.Portal>
         <Tooltip.Positioner sideOffset={6}>
@@ -127,6 +144,7 @@ function Row({
         to="/n/$noteId"
         params={{ noteId: item.noteId }}
         className="headline"
+        data-line
         onFocus={() => onHover(item.noteId)}
         aria-label={name === glanced.name ? item.headline : name}
         style={titleTransition(item.noteId)}
@@ -152,9 +170,41 @@ function Row({
   );
 }
 
+const PREVIEW = 4;
+
+/** The first few of a kind, what looks wrong before the rest. Nothing wrong is ever left out, nor a single last item. */
+function previewOf(items: ReadonlyArray<Item>): ReadonlyArray<Item> {
+  if (items.length <= PREVIEW + 1) return items;
+  const flagged = items.filter(({ mark }) => mark === "wrong" || mark === "conflict");
+  const rest = items.filter((item) => !flagged.includes(item));
+  return [...flagged, ...rest.slice(0, Math.max(PREVIEW - flagged.length, 0))];
+}
+
+/** Every kind has the same path, so the hash decides which is the one shown. */
+const ONE = { exact: true, includeHash: true };
+
+/** One kind at a time, or a little of each. Its place is in the address, so Back and a reload keep it. */
+function Kinds({ groups }: { readonly groups: ReadonlyArray<readonly [string, ReadonlyArray<Item>]> }) {
+  const hash = useLocation({ select: (location) => location.hash });
+  const row = useCurrentInView(hash, groups.length);
+  return (
+    <nav ref={row} className="kind-tabs" data-tabs aria-label="Kinds of data">
+      <Link to="/" activeOptions={ONE}>
+        Overview
+      </Link>
+      {groups.map(([type, items]) => (
+        <Link key={type} to="/" hash={type} activeOptions={ONE}>
+          {groupLabel(type)} <span className="count">{items.length}</span>
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
 function Group({
   type,
   items,
+  whole,
   asks,
   fileFor,
   scoreFor,
@@ -165,14 +215,17 @@ function Group({
   readonly fileFor: (noteId: string) => FileItem | undefined;
   readonly type: string;
   readonly items: ReadonlyArray<Item>;
+  /** Every item, rather than the first few and a way to the rest. */
+  readonly whole: boolean;
   readonly asks: ReadonlyMap<string, ReadonlyArray<Question>>;
 }) {
   const [list] = useAutoAnimate<HTMLUListElement>(LIST);
   const [hovered, setHovered] = useState<string | undefined>(undefined);
+  const listed = whole ? items : previewOf(items);
   return (
     <section className="group">
       <h2>
-        {groupLabel(type)}
+        {groupLabel(type)} <span className="count">{items.length}</span>
         {type === "Profile" && (
           <span className="group-action">
             <CheckProfiles />
@@ -180,7 +233,7 @@ function Group({
         )}
       </h2>
       <ul ref={list} onPointerLeave={() => setHovered(undefined)}>
-        {items.map((item, index) => (
+        {listed.map((item, index) => (
           <Row
             key={item.noteId}
             item={item}
@@ -196,6 +249,16 @@ function Group({
           />
         ))}
       </ul>
+      {listed.length < items.length && (
+        <Link
+          to="/"
+          hash={type}
+          className="show-all"
+          aria-label={`Show all ${items.length}: ${groupLabel(type)}`}
+        >
+          Show all {items.length}
+        </Link>
+      )}
     </section>
   );
 }
@@ -228,6 +291,16 @@ export function Overview() {
   const [now] = useState(Date.now);
   const wide = useMedia(WIDE);
   const [pointed, point] = usePointed();
+  // The line under the title already leads to the values to check.
+  const need = useNeed(true);
+  const hash = useLocation({ select: (location) => location.hash });
+  const shownHash = useRef(hash);
+  useEffect(() => {
+    if (hash === shownHash.current) return;
+    shownHash.current = hash;
+    // A list opened from halfway down the page starts at its own top.
+    scrollTo({ top: 0 });
+  }, [hash]);
   if (!client) return status === "loading" ? <OverviewLoading /> : <p className="empty">No record yet.</p>;
   const { items, counts } = overviewOf(client, manifest, now, proposals);
   if (items.length === 0 && status !== "live") return <OverviewLoading />;
@@ -236,13 +309,16 @@ export function Overview() {
   const groups = [...Map.groupBy(items, (item) => item.type)].toSorted(
     ([a], [b]) => groupRank(a) - groupRank(b),
   );
+  const kind = groups.find(([type]) => type === hash)?.[0];
+  const open = kind === undefined ? groups : groups.filter(([type]) => type === kind);
+  const inView = kind === undefined ? items : items.filter((item) => item.type === kind);
   const notes = parsedNotes(client);
   const byId = new Map(notes.map((note) => [note.id, note]));
   const years = yearsOf(items, (noteId) => byId.get(noteId)?.data, now);
   const shown =
-    items.find((item) => item.noteId === pointed) ??
-    items.find((item) => proofOf(client, files, item.noteId, byId.get(item.noteId)?.data ?? {})) ??
-    groups[0]?.[1][0];
+    inView.find((item) => item.noteId === pointed) ??
+    inView.find((item) => proofOf(client, files, item.noteId, byId.get(item.noteId)?.data ?? {})) ??
+    open[0]?.[1][0];
   return (
     <section className="overview" data-peek={(wide && shown !== undefined) || undefined}>
       <header className="record-head">
@@ -263,15 +339,18 @@ export function Overview() {
         )}
         <MissingFromSearch online={status === "live"} />
       </header>
-      <Checklist items={items} files={files.length} />
-      {years && <Timeline years={years} now={now} onPoint={point} />}
+      {kind === undefined && <NeedsYou need={need} here="review" />}
+      {groups.length > 1 && <Kinds groups={groups} />}
+      {kind === undefined && <Checklist items={items} files={files.length} />}
+      {kind === undefined && years && <Timeline years={years} now={now} onPoint={point} />}
       <div className="record-list">
         <Tooltip.Provider delay={450}>
-          {groups.map(([type, group]) => (
+          {open.map(([type, group]) => (
             <Group
               key={type}
               type={type}
               items={group}
+              whole={kind !== undefined}
               asks={asks}
               fileFor={fileFor}
               scoreFor={(noteId) => scoreOf(byId.get(noteId)?.data)}

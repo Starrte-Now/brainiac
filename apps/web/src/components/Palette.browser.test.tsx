@@ -1,6 +1,8 @@
 import { expect, it, onTestFinished, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
+import "../styles.css";
+import "../look.css";
 import { render } from "../../test/render.tsx";
 import { IELTS_2025, IELTS_2026, tab } from "../../test/tab.ts";
 import { notesOf, useRecord } from "../record.ts";
@@ -46,7 +48,7 @@ const mockRecord = (...notes: ReadonlyArray<typeof IELTS_2025>) => {
 it("opens on the search, and the keyboard alone picks a note, opens it or copies its score", async () => {
   mockRecord(IELTS_2025, IELTS_2026);
   const onOpenChange = vi.fn();
-  await using screen = await render(<Palette open onOpenChange={onOpenChange} />);
+  await using screen = await render(<Palette open onOpenChange={onOpenChange} onKeys={vi.fn()} />);
   await expect.element(page.getByRole("combobox", { name: "Find anything" })).toHaveFocus();
   await userEvent.keyboard("ielts");
   await expect
@@ -81,8 +83,7 @@ it("hides stored Question notes from the palette and tree while keeping ordinary
     .element(screen.getByRole("treeitem", { name: /Confirm IELTS writing remark/ }))
     .not.toBeInTheDocument();
 
-  await screen.rerender(<Palette open onOpenChange={vi.fn()} />);
-  await expect.element(page.getByRole("option", { name: "Questions", exact: true })).toBeVisible();
+  await screen.rerender(<Palette open onOpenChange={vi.fn()} onKeys={vi.fn()} />);
   await expect.element(page.getByRole("option", { name: /Interview preparation notes/ })).toBeVisible();
   await expect
     .element(page.getByRole("option", { name: /Confirm IELTS test centre/ }))
@@ -91,9 +92,51 @@ it("hides stored Question notes from the palette and tree while keeping ordinary
     .element(page.getByRole("option", { name: /Confirm IELTS writing remark/ }))
     .not.toBeInTheDocument();
 
+  await page.getByRole("button", { name: /^Pages/ }).click();
+  await expect.element(page.getByRole("option", { name: "Questions", exact: true })).toBeVisible();
+
   await screen.rerender(<NotePane noteId={IELTS_2025.id} />);
   const folders = [...screen.container.querySelectorAll(`#folders-${IELTS_2025.id} option`)].map((option) =>
     option.getAttribute("value"),
   );
   expect(folders).toEqual(["facts/tests", "questions"]);
+});
+
+const fact = (n: number) => ({
+  id: `01M6AF0000000000000000001${n}`,
+  path: `facts/fact-${n}.md`,
+  raw: `---\nid: 01M6AF0000000000000000001${n}\ntype: Fact\ntitle: Fact number ${n}\n---\n`,
+});
+
+it("opens on a few notes, and a chip narrows it to one kind while typing goes on", async () => {
+  mockRecord(IELTS_2025, IELTS_2026, ...[1, 2, 3, 4, 5].map(fact));
+  await using _screen = await render(<Palette open onOpenChange={vi.fn()} onKeys={vi.fn()} />);
+  const search = page.getByRole("combobox", { name: "Find anything" });
+  await expect.element(page.getByRole("option", { name: "Show all 7 notes" })).toBeVisible();
+  expect(page.getByRole("option").elements()).toHaveLength(6);
+
+  await page.getByRole("button", { name: /^Tests/ }).click();
+  await expect.element(page.getByRole("button", { name: /^Tests/ })).toHaveAttribute("aria-pressed", "true");
+  expect(page.getByRole("option").elements()).toHaveLength(2);
+  await expect.element(page.getByRole("option").first()).toHaveAttribute("aria-selected", "true");
+  await expect.element(search).toHaveFocus();
+  await userEvent.keyboard("number");
+  await expect.element(page.getByText(/^Nothing here by that name/)).toBeVisible();
+  await page.getByRole("button", { name: "Search everything" }).click();
+  await expect.element(page.getByRole("option", { name: /Fact number 3/ })).toBeVisible();
+  expect(page.getByRole("button", { name: /^Tests/ }).elements()).toHaveLength(0);
+
+  await userEvent.clear(search);
+  await page.getByRole("option", { name: "Show all 7 notes" }).click();
+  expect(page.getByRole("option").elements()).toHaveLength(7);
+});
+
+it("lets the keyboard press a chip without opening the row under it", async () => {
+  mockRecord(IELTS_2025, fact(1));
+  const onOpenChange = vi.fn();
+  await using _screen = await render(<Palette open onOpenChange={onOpenChange} onKeys={vi.fn()} />);
+  await expect.element(page.getByRole("combobox", { name: "Find anything" })).toHaveFocus();
+  await userEvent.keyboard("{Tab}{Tab}{Enter}");
+  expect(page.getByRole("option").elements()).toHaveLength(1);
+  expect(onOpenChange).not.toHaveBeenCalled();
 });

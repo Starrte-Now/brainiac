@@ -44,6 +44,16 @@ export const sorted = (client: SyncClient | undefined, items: ReadonlyArray<Item
     return raw === undefined || !isUntouchedUpload(raw);
   });
 
+/** The bar, the links under it and the page itself all ask at once, and reading a whole record is slow. */
+let last: { readonly on: ReadonlyArray<unknown>; readonly at: number; readonly needs: Needs } | undefined;
+const SAME_MS = 60_000;
+function once(on: ReadonlyArray<unknown>, at: number, work: () => Needs): Needs {
+  if (last && Math.abs(at - last.at) < SAME_MS && on.every((one, i) => Object.is(one, last?.on[i])))
+    return last.needs;
+  last = { on, at, needs: work() };
+  return last.needs;
+}
+
 /** Everything in the record that waits for the person, except approvals, which load on their own (approve.ts). */
 export function useNeeds(): Needs {
   const { client, files, manifest, proposals, status, schemaLoaded } = useRecord();
@@ -51,16 +61,16 @@ export function useNeeds(): Needs {
   // Typing in a note changes the record on every key. What waits can follow a moment later.
   const settled = useDeferredValue(useRecordVersion());
   return useMemo(
-    () => ({
-      proposals: proposals ?? [],
-      questions: askNow(questionsOf(client, manifest, now), now),
-      unsorted: files.filter((file) => !file.confirmed && file.path !== null),
-      review:
-        status === "live" && schemaLoaded
-          ? sorted(client, reviewQueue(overviewOf(client, manifest, now, proposals).items))
-          : [],
-    }),
-    // oxlint-disable-next-line react/exhaustive-deps, react/memo-dependencies -- `settled` stands for the client's own changing state.
+    () =>
+      once([client, files, manifest, proposals, status, schemaLoaded, settled], now, () => ({
+        proposals: proposals ?? [],
+        questions: askNow(questionsOf(client, manifest, now), now),
+        unsorted: files.filter((file) => !file.confirmed && file.path !== null),
+        review:
+          status === "live" && schemaLoaded
+            ? sorted(client, reviewQueue(overviewOf(client, manifest, now, proposals).items))
+            : [],
+      })),
     [client, files, manifest, now, proposals, status, schemaLoaded, settled],
   );
 }

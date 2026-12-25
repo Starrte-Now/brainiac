@@ -246,7 +246,7 @@ export function CompanyNotePage({
             ) : (
               <div className="clear">
                 <Say>No such note, or it's for owners only.</Say>
-                <Link to="/c/$companyId" params={{ companyId }}>
+                <Link to="/c/$companyId" params={{ companyId }} data-back>
                   Back to {company.view.name}
                 </Link>
               </div>

@@ -1,10 +1,11 @@
 import { parseNote } from "@kipi/core";
 import type { Fields } from "@kipi/core";
+import { ArrowLeft } from "@phosphor-icons/react";
 import { Link, useLocation } from "@tanstack/react-router";
 import { Skeleton } from "skullet/react";
 
 import { fieldsOf, typeLabel, typeSpec } from "../fields.ts";
-import { nameOf } from "../names.ts";
+import { groupLabel, nameOf } from "../names.ts";
 import { arriving, fileOf, notesOf, OFFLINE_SENSITIVE, useRecord } from "../record.ts";
 import { AgentAccess } from "./AgentAccess.tsx";
 import { BodyEditor } from "./BodyEditor.tsx";
@@ -59,7 +60,7 @@ function NoteLoading() {
 
 export function NotePane({ noteId }: { readonly noteId: string }) {
   const { client, manifest, status, files, proposals } = useRecord();
-  const returning = useLocation({ select: (location) => location.pathname === "/record" });
+  const returning = useLocation({ select: (location) => location.pathname === "/" });
   const raw = client?.working(noteId);
   const remote = client?.state.remote.get(noteId);
   if (
@@ -99,6 +100,22 @@ export function NotePane({ noteId }: { readonly noteId: string }) {
     <article className="note" data-proof={(file ?? proof) !== undefined || undefined}>
       <SearchGap key={`${noteId}:${remote.rev}`} noteId={noteId} online={status === "live"} />
       <header className="pane-head" ref={stickyHead}>
+        {typeof data["type"] === "string" && (
+          <div>
+            {/* A diary day is listed in the diary, not among the data. */}
+            {data["type"] === "Diary" ? (
+              <Link className="back" data-back to="/diary">
+                <ArrowLeft size={16} aria-hidden />
+                Diary
+              </Link>
+            ) : (
+              <Link className="back" data-back to="/" hash={data["type"]}>
+                <ArrowLeft size={16} aria-hidden />
+                {groupLabel(data["type"])}
+              </Link>
+            )}
+          </div>
+        )}
         {titled && (
           <TitleEdit
             key={noteId}

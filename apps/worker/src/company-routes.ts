@@ -156,12 +156,22 @@ export async function routeCompanies(
     if (!post) {
       const email = await myEmail();
       const invites = email === undefined ? [] : await invitesTo(db, email, now);
+      const mine = await companiesOf(db, userId);
       return json({
-        companies: (await companiesOf(db, userId)).map(({ id: company, name, role }) => ({
-          id: company,
-          name,
-          role,
-        })),
+        companies: await Promise.all(
+          mine.map(async ({ id: company, name, role, rev, baseId }) => ({
+            id: company,
+            name,
+            role,
+            // Only an owner decides. A record that doesn't answer never hides the list.
+            waiting:
+              role === "owner"
+                ? await recordOf(baseId)
+                    .waitingCount({ actor: "member", member: { userId, role, rev } })
+                    .catch(() => 0)
+                : 0,
+          })),
+        ),
         invites: invites.map(({ id: of, company, role, expiresAt }) => ({
           id: of,
           company,

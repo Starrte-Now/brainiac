@@ -77,7 +77,7 @@ export function parsedNotes(
     });
   }
   for (const id of parsed.keys()) if (!seen.has(id)) parsed.delete(id);
-  return notes.toSorted((a, b) => a.path.localeCompare(b.path));
+  return notes.toSorted((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true }));
 }
 
 export function overviewOf(

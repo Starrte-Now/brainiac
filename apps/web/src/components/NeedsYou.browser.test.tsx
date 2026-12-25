@@ -19,7 +19,7 @@ const change = (id: string, by: string): ProposalItem => ({
 
 function Shown() {
   const need = useNeed(false);
-  return need && <NeedsYou need={need} />;
+  return need && <NeedsYou need={need} here="files" />;
 }
 
 it.each([
@@ -41,5 +41,31 @@ it.each([
   });
   await using screen = await render(<Shown />);
   await expect.element(screen.getByText(said)).toBeVisible();
-  await expect.element(screen.getByRole("link")).toHaveAttribute("href", to);
+  await expect.element(screen.getByRole("link", { name: /^See/ })).toHaveAttribute("href", to);
+});
+
+it("says a delete is one, and of what", async () => {
+  const gone: ProposalItem = {
+    ...change("a", "Claude"),
+    items: [
+      {
+        noteId: "a",
+        path: "facts/transcript.md",
+        baseRev: 2,
+        class: "normal",
+        patch: { fields: {}, live: { before: true, after: false } },
+      },
+    ],
+  };
+  vi.mocked(useRecord).mockReturnValue({
+    client: tab().client,
+    status: "offline",
+    manifest: null,
+    files: [],
+    filesLoaded: true,
+    schemaLoaded: true,
+    proposals: [gone],
+  });
+  await using screen = await render(<Shown />);
+  await expect.element(screen.getByText("Delete transcript.md")).toBeVisible();
 });

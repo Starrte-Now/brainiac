@@ -10,13 +10,13 @@ const papers = ["education", "identity"].flatMap((folder) =>
 
 export default {
   empty: true,
-  next: "/record",
+  next: "/",
   steps: [
     {
       name: "she adds a pile of files at once, and the one that can't be added says why",
       run: async (page) => {
         await page.locator('input[type="file"]').first().setInputFiles(papers);
-        await page.waitForURL((url) => url.pathname === "/");
+        await page.waitForURL((url) => url.pathname === "/files");
         await page.getByText(`${papers.length} files added`).waitFor();
         await page
           .locator('input[type="file"]')
@@ -50,7 +50,7 @@ export default {
     {
       name: "she goes through them one by one, fixes the details, and they're kept",
       run: async (page) => {
-        await page.goto(new URL("/", page.url()).toString());
+        await page.goto(new URL("/files", page.url()).toString());
         await page.getByRole("link", { name: "Go through them" }).click();
         const place = page.locator(".place span");
         await place.filter({ hasText: `1 of ${papers.length}` }).waitFor();
@@ -68,7 +68,7 @@ export default {
           await place.filter({ hasText: `${n} of ${papers.length}` }).waitFor();
         }
         await page.getByRole("link", { name: "Done" }).click();
-        await page.waitForURL((url) => url.pathname === "/");
+        await page.waitForURL((url) => url.pathname === "/files");
       },
     },
   ],

@@ -28,7 +28,7 @@ function Closed({
 }) {
   return (
     <li className="pile" data-pile={pile.key} data-over={over || undefined}>
-      <button type="button" className="pile-open" aria-expanded={false} onClick={onOpen}>
+      <button type="button" className="pile-open" data-line aria-expanded={false} onClick={onOpen}>
         <span className="pile-pages" aria-hidden>
           {pile.files.slice(-ON_TOP).map((shelved) => (
             <Page key={shelved.file.sha256} shelved={shelved} />

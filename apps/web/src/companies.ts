@@ -12,7 +12,7 @@ const { type } = Refusal.$;
 
 const RoleField = type("string").narrow(isRole);
 const Listed = type({
-  companies: type({ id: "string", name: "string", role: RoleField }).array(),
+  companies: type({ id: "string", name: "string", role: RoleField, "waiting?": "number" }).array(),
   invites: type({ id: "string", company: "string", role: RoleField, expiresAt: "number" }).array(),
 });
 const Member = type({
@@ -98,7 +98,13 @@ async function loadCompanies(): Promise<void> {
 
 export function useCompanies(online: boolean): Companies | undefined {
   useEffect(() => {
-    if (online) void loadCompanies();
+    if (!online) return;
+    const load = () => {
+      if (document.visibilityState === "visible") void loadCompanies();
+    };
+    load();
+    document.addEventListener("visibilitychange", load);
+    return () => document.removeEventListener("visibilitychange", load);
   }, [online]);
   return useSyncExternalStore(
     subscribe,
@@ -321,19 +327,27 @@ async function approve(company: string, planHash: string, plan: object): Promise
   );
 }
 
+/** Something was decided, so the bar's count of what waits there is out of date. */
+const recounted = async <T>(deciding: Promise<T>): Promise<T> => {
+  const done = await deciding;
+  void loadCompanies();
+  return done;
+};
+
 export const saveNote = (company: CompanyView, note: Pick<CompanyNote, "id" | "rev">, raw: string) =>
   change(company, `/notes/${note.id}`, { raw, baseRev: note.rev }, "That didn't save.");
 export const deleteNote = (company: CompanyView, note: Pick<CompanyNote, "id" | "rev">) =>
   change(company, `/notes/${note.id}/delete`, { baseRev: note.rev }, "It wasn't deleted.");
 export const decideProposal = (company: CompanyView, id: string, decision: "accept" | "reject") =>
-  change(company, `/proposals/${id}`, { decision }, "That didn't go through.");
+  recounted(change(company, `/proposals/${id}`, { decision }, "That didn't go through."));
 
 export const approveWaiting = (company: string, plan: Pick<Waiting, "approvalId" | "planHash">) =>
-  approve(company, plan.planHash, { approvalId: plan.approvalId });
-export const declineWaiting = async (company: string, approvalId: string) =>
-  doneOf(
-    await ask(companyPath(company, "/record/approvals/decline"), jsonPost({ approvalId }), anything),
-    "That didn't work.",
+  recounted(approve(company, plan.planHash, { approvalId: plan.approvalId }));
+export const declineWaiting = (company: string, approvalId: string) =>
+  recounted(
+    ask(companyPath(company, "/record/approvals/decline"), jsonPost({ approvalId }), anything).then(
+      (answer) => doneOf(answer, "That didn't work."),
+    ),
   );
 
 export const confirmKind = (company: string, sha256: string, kind: string) =>
