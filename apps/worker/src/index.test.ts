@@ -377,6 +377,7 @@ describe("no route takes a base id from the request", () => {
     "/api/apps/allow",
     "/api/profiles/check",
     "/api/proposals",
+    "/api/proposals/accept",
     "/api/review",
     "/api/review/open",
     "/api/approvals",
