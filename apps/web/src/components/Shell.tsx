@@ -1,4 +1,4 @@
-import { Archive, MagnifyingGlass, PlugsConnected, Trash, UserCircle } from "@phosphor-icons/react";
+import { Archive, MagnifyingGlass, PlugsConnected, Trash } from "@phosphor-icons/react";
 import { Link, useLocation } from "@tanstack/react-router";
 import { Toaster } from "@yusufceng1z/ding-react";
 import { MotionConfig } from "motion/react";
@@ -16,6 +16,7 @@ import { followDevice, useTheme } from "../theme.ts";
 import { viewed } from "../usage.ts";
 import { AddingDock, DropAnywhere } from "./AddFile.tsx";
 import { CompanyPlaces, CompanySide } from "./CompanySide.tsx";
+import { Accounts } from "./Accounts.tsx";
 import { Background } from "./Background.tsx";
 import { Feedback } from "./Feedback.tsx";
 import { Files } from "./Files.tsx";
@@ -181,9 +182,7 @@ export function Shell({
             </span>
           )}
           <Feedback />
-          <a href="/account" className="account" aria-label="Account">
-            <UserCircle size={24} />
-          </a>
+          <Accounts phone={phone} />
         </header>
         {/* handleOnly: dragging from anywhere captures the pointer, and then a click never reaches the tree's own rows. */}
         <Drawer.Root open={drawer} onOpenChange={setDrawer} direction="left" handleOnly>

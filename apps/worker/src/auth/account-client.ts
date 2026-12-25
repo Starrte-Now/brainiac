@@ -222,19 +222,7 @@ if (orcidUnlink) orcidUnlink.onclick = run(async () => {
 });
 document.getElementById("sign-out").onclick = run(async () => {
   await kipiAuth.ready;
-  await kipiAuth.signOut();
-  // The site's copy of the record (apps/web/src/record.ts) leaves with the session. Every open tab of the site
-  // closes its socket and its connection to the copy first; one that doesn't answer in a few seconds (an old
-  // build) keeps it until it closes, when the deletion still queued here goes through.
-  try { new BroadcastChannel("kipi:session").postMessage("signed-out"); } catch {}
-  try { localStorage.removeItem("kipi:user"); } catch {}
-  const names = ((await indexedDB.databases?.()) ?? []).map((db) => db.name).filter((name) => name?.startsWith("kipi:"));
-  await Promise.all(names.map((name) => new Promise((done) => {
-    const deleting = indexedDB.deleteDatabase(name);
-    deleting.onsuccess = deleting.onerror = done;
-    deleting.onblocked = () => setTimeout(done, 3000);
-  })));
-  location.href = "/sign-in";
+  location.href = await kipiAuth.leave();
 });`;
 
 export const ACCOUNT_STYLES = `main{max-width:844px}h1{margin-bottom:20px}

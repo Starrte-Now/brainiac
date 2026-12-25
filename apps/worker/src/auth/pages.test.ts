@@ -38,6 +38,12 @@ describe("landing after sign-in", () => {
 
 interface KipiAuth {
   ready: Promise<void>;
+  accounts: () => Promise<{
+    list: ReadonlyArray<{ user: string; name: string; current: boolean }>;
+    canAdd: boolean;
+  }>;
+  use: (session: string) => Promise<boolean>;
+  leave: () => Promise<string>;
   signIn: (element: object, landsOn: string) => boolean;
   passkeySignIn: () => Promise<boolean>;
 }
@@ -104,5 +110,96 @@ describe("signing in with a passkey", () => {
     await formShown();
     expect(await auth.passkeySignIn()).toBe(true);
     expect(sessions).toEqual(["session for ticket-1"]);
+  });
+});
+
+/** `/auth.js` with these people signed in, and what it does to the sessions and to this browser's copies. */
+async function withSessions(users: ReadonlyArray<string>, singleSessionMode = false) {
+  const people = users.map((name) => ({
+    id: `s-${name}`,
+    user: { id: name, fullName: name, primaryEmailAddress: { emailAddress: `${name}@example.org` } },
+  }));
+  const did: Array<string> = [];
+  const Clerk = {
+    __internal_environment: { authConfig: { singleSessionMode } },
+    load: async () => {},
+    client: { signedInSessions: people },
+    session: people[0],
+    setActive: async ({ session }: { session: string }) => {
+      did.push(`open ${session}`);
+      Clerk.session = people.find(({ id }) => id === session);
+    },
+    signOut: async (which?: { sessionId: string }) => void did.push(`sign out ${which?.sessionId ?? "all"}`),
+  };
+  const window: { Clerk: typeof Clerk; kipiAuth?: KipiAuth } = { Clerk };
+  const script = authScript({
+    dev: false,
+    clerk: { key: "pk_test_fixture", frontendApi: "https://clerk.kipi.test" },
+  });
+  const copies = ["kipi:ada:0", "kipi:ada:1", "kipi:adam:0", "kipi:grace:0", "other"];
+  runInNewContext(await script.text(), {
+    window,
+    document: {
+      createElement: () => ({ dataset: {} }),
+      head: { append: (tag: { onload: () => void }) => tag.onload() },
+    },
+    localStorage: {
+      setItem: (_: string, user: string) => void did.push(`remember ${user}`),
+      removeItem: () => void did.push("remember nobody"),
+    },
+    BroadcastChannel: class {
+      postMessage = (said: string) => void did.push(`tell tabs ${said}`);
+    },
+    indexedDB: {
+      databases: async () => copies.map((name) => ({ name })),
+      deleteDatabase: (name: string) => {
+        did.push(`delete ${name}`);
+        const request: { onsuccess?: () => void } = {};
+        queueMicrotask(() => request.onsuccess?.());
+        return request;
+      },
+    },
+  });
+  if (!window.kipiAuth) throw new Error("auth.js set no kipiAuth");
+  return { auth: window.kipiAuth, did };
+}
+
+describe("several accounts on one browser", () => {
+  it("lists who is signed in, and offers another only where Clerk keeps several", async () => {
+    const { auth } = await withSessions(["ada", "grace"]);
+    expect(await auth.accounts()).toMatchObject({
+      list: [
+        { user: "ada", current: true },
+        { user: "grace", current: false },
+      ],
+      canAdd: true,
+    });
+    expect(await (await withSessions(["ada"], true)).auth.accounts()).toMatchObject({ canAdd: false });
+  });
+
+  it("opens another account and says so to every tab, and never one that isn't signed in", async () => {
+    const { auth, did } = await withSessions(["ada", "grace"]);
+    expect(await auth.use("s-grace")).toBe(true);
+    expect(did).toEqual(["open s-grace", "remember grace"]);
+    expect(await auth.use("s-mallory")).toBe(false);
+  });
+
+  it("signs out of one account alone, and deletes only its copies", async () => {
+    const { auth, did } = await withSessions(["ada", "grace"]);
+    expect(await auth.leave()).toBe("/");
+    expect(did).toEqual([
+      "open s-grace",
+      "sign out s-ada",
+      "remember grace",
+      "delete kipi:ada:0",
+      "delete kipi:ada:1",
+    ]);
+  });
+
+  it("signs out of the last account and leaves no copy of anyone's record", async () => {
+    const { auth, did } = await withSessions(["ada"]);
+    expect(await auth.leave()).toBe("/sign-in");
+    expect(did.slice(0, 3)).toEqual(["sign out all", "tell tabs signed-out", "remember nobody"]);
+    expect(did.filter((one) => one.startsWith("delete"))).toHaveLength(4);
   });
 });

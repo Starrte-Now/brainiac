@@ -323,11 +323,26 @@ export const api = async (path: string, init: RequestInit = {}) => {
   );
 };
 
+let closing = false;
+/**
+ * Lets go of this record before the browser opens another one or signs out, so nothing on the page is saved to the
+ * wrong one and its copy here can be deleted. The page is on its way elsewhere, so it says nothing meanwhile.
+ */
+export async function letGo() {
+  closing = true;
+  await stop();
+}
+
 async function stop() {
   stopped = true;
-  const closing = socket;
+  const open = socket;
   socket = undefined;
-  closing?.close();
+  open?.close();
+  if (closing) {
+    await release?.();
+    release = undefined;
+    return;
+  }
   client = undefined;
   accepted.clear();
   forgetPicked();
@@ -348,7 +363,7 @@ export async function start() {
   try {
     const channel = new BroadcastChannel(SIGN_OUT_CHANNEL);
     channel.addEventListener("message", (event) => {
-      if (event.data === "signed-out") void stop();
+      if (event.data === "signed-out" && !closing) void stop();
     });
   } catch {}
   const last = remembered();
@@ -376,7 +391,9 @@ export async function start() {
   belongsTo(user);
   // Someone else signed in from another tab: this one still shows, and would still save to, the person before them.
   window.addEventListener("storage", ({ key, newValue }) => {
-    if (key === LAST_USER && newValue !== null && newValue !== user) void stop();
+    if (key !== LAST_USER || newValue === null || newValue === user) return;
+    // Its copy closes first, so nothing on this page is saved to either record on the way.
+    void stop().then(() => location.replace("/"));
   });
   if (user !== last) {
     try {
