@@ -8,6 +8,7 @@ import {
   getNote,
   installProfile,
   jobInput,
+  linkOrcid,
   markDispatched,
   migrate,
   mutate,
@@ -71,7 +72,81 @@ const edit = (sql: Sql, id: string, path: string, value: string, now: number) =>
   equal(result.status, "applied");
 };
 
+function profileNote(sql: Sql, fields: string): string {
+  const id = ulid(T0);
+  const raw = `---\nid: ${id}\ntype: Profile\n${fields}---\n`;
+  const made = mutate(sql, { op: "create", path: `profiles/${id}.md`, raw, class: "normal" }, human());
+  equal(made.status, "applied", JSON.stringify(made));
+  return id;
+}
+
 export const profilesCases: Record<string, Case> = {
+  "a page is read for the values its note has, and read again within the day only once one changes": (
+    sql,
+  ) => {
+    migrate(sql);
+    const url = "https://acme.example/team/nadia";
+    const id = profileNote(sql, `site: page\nurl: ${url}\nname: Nadia Karim\nheadline: Robotics intern\n`);
+    const first = read(sql, id, T0);
+    const texts = { name: "Nadia Karim", headline: "Robotics intern" };
+    same(first.work, { site: "page", url, texts });
+    const shows = {
+      name: { text: texts.name, there: true },
+      headline: { text: texts.headline, there: false },
+    };
+    equal(installProfile(sql, first.id, { shows }, T0), "installed");
+    same(synced(sql, id), {
+      url,
+      shows: {
+        name: { for: titleHash(texts.name), there: true },
+        headline: { for: titleHash(texts.headline), there: false },
+      },
+      checked: iso(T0),
+    });
+    same(requestChecks(sql, T0 + 1), { checking: 0, cached: 1 });
+    edit(sql, id, "headline", "Robotics engineer", T0 + 2);
+    same(requestChecks(sql, T0 + 3), { checking: 1, cached: 0 });
+  },
+
+  "ORCID is hers once linked, or once its biography shows the code, and only then keeps what it says": (
+    sql,
+    fixtures,
+  ) => {
+    const [paper] = record(sql, fixtures, [PAPER]);
+    ok(paper);
+    const url = "https://orcid.org/0000-0002-1825-0097/";
+    const id = profileNote(sql, `site: orcid\nurl: ${url}\n`);
+    const first = read(sql, id, T0);
+    ok(first.work?.site === "orcid");
+    const [asked] = first.work.papers;
+    equal(asked?.id, paper.id);
+    const papers = { [paper.id]: { title: asked?.title ?? "", says: "missing" as const } };
+    const seen = { says: { name: "Nadia Karim" }, papers };
+    equal(installProfile(sql, first.id, seen, T0), "installed");
+    same(synced(sql, id), { url, code: ownershipCode(id), owned: false, checked: iso(T0) });
+
+    linkOrcid(sql, "0000-0002-1825-0097", [], T0 + 1);
+    same(requestChecks(sql, T0 + 2), { checking: 1, cached: 0 });
+    equal(installProfile(sql, read(sql, id, T0 + 2).id, seen, T0 + 2), "installed");
+    same(synced(sql, id), {
+      url,
+      code: ownershipCode(id),
+      owned: true,
+      says: seen.says,
+      papers: { [paper.id]: { for: titleHash(asked?.title ?? ""), says: "missing" } },
+      checked: iso(T0 + 2),
+    });
+    same(requestChecks(sql, T0 + 3), { checking: 0, cached: 1 });
+  },
+
+  "a site only she can read, and the one GitHub's connector reads, are never sent to be read": (sql) => {
+    migrate(sql);
+    profileNote(sql, "title: ResearchGate\nsite: other\nurl: https://www.researchgate.net/profile/Nadia\n");
+    profileNote(sql, "title: GitHub\nsite: github\nurl: https://github.com/nadia-karim\n");
+    same(drifts(sql, T0), []);
+    same(requestChecks(sql, T0), { checking: 0, cached: 0 });
+  },
+
   "a new profile is read once, keeps nothing until it shows its code, then keeps what it says": (
     sql,
     fixtures,

@@ -352,7 +352,7 @@ export function detect(
   spellings(current, manifest, verified, add);
   expiries(notes, current, resolve, now, add);
   deadLinks(notes, current, resolve, now, add);
-  for (const check of driftChecks(notes)) add(check);
+  for (const check of driftChecks(notes, now)) add(check);
   const order = new Map(notes.map((note, i) => [note.id, i]));
   return checks.toSorted((a, b) => (order.get(a.noteId) ?? 0) - (order.get(b.noteId) ?? 0));
 }

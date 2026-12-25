@@ -2,21 +2,35 @@ import { isFields } from "./note.ts";
 import type { Fields } from "./note.ts";
 import type { Check, ReviewNote } from "./review.ts";
 
-export const SITES = { linkedin: "LinkedIn", x: "X", scholar: "Google Scholar", github: "GitHub" } as const;
+export const SITES = {
+  linkedin: "LinkedIn",
+  x: "X",
+  scholar: "Google Scholar",
+  github: "GitHub",
+  orcid: "ORCID",
+  /** Any public web page: their own site, a team page, a CV someone else hosts. */
+  page: "The page",
+  /** A site that refuses to be read by a program, so the person compares it. */
+  other: "The site",
+} as const;
 export type Site = keyof typeof SITES;
 
 export const PROFILE_FIELDS = ["name", "headline", "about", "location"] as const;
 export type ProfileField = (typeof PROFILE_FIELDS)[number];
 
-const SITE_FIELDS: Readonly<Record<Exclude<Site, "scholar">, ReadonlyArray<ProfileField>>> = {
+const SITE_FIELDS: Readonly<Record<"linkedin" | "x" | "github" | "orcid", ReadonlyArray<ProfileField>>> = {
   linkedin: PROFILE_FIELDS,
   x: ["name", "about"],
   github: ["name", "about", "location"],
+  orcid: ["name", "about"],
 };
 
 export const ownershipCode = (noteId: string) => `kipi-${noteId.slice(-8).toLowerCase()}`;
 
-export type ScholarSays = number | "listed" | "missing" | "unchecked";
+export type PaperSays = number | "listed" | "missing" | "unchecked";
+
+/** How long the person's own look at a site Kipi can't read stays good. */
+const LOOK_AGAIN_MS = 90 * 24 * 60 * 60_000;
 
 const nonEmpty = (value: unknown) => (typeof value === "string" && value.trim() !== "" ? value : undefined);
 export const isSite = (value: unknown): value is Site =>
@@ -70,7 +84,47 @@ function citation(data: Partial<Fields>, title: string): string {
     .join(" ");
 }
 
-export function driftChecks(notes: ReadonlyArray<ReviewNote>): Array<Check> {
+/** A site only the person can read is asked about until they mark the note correct, and again once that is old. */
+function byHand(note: ReviewNote, now: number): Array<Check> {
+  const { verified } = note.data;
+  const at = isFields(verified) ? nonEmpty(verified["at"]) : undefined;
+  if (at !== undefined && now - Date.parse(at) < LOOK_AGAIN_MS) return [];
+  const site = nonEmpty(note.data["title"]) ?? "This site";
+  return [
+    {
+      noteId: note.id,
+      detector: "unchecked",
+      evidence: `${site} can't be read by Kipi${at === undefined ? "" : `, and you last compared it on ${at.slice(0, 10)}`}. Open it, compare it with this note, then mark this correct`,
+      related: [],
+    },
+  ];
+}
+
+/** What a page has to show for a value to be on it: its letters and digits, however it is spaced or quoted. */
+export const showsText = (page: string, value: string) => titleKey(page).includes(titleKey(value));
+
+function page(note: ReviewNote, synced: Fields): Array<Check> {
+  const shows = isFields(synced["shows"]) ? synced["shows"] : {};
+  return PROFILE_FIELDS.flatMap((field): Array<Check> => {
+    const ours = nonEmpty(note.data[field]);
+    const seen = shows[field];
+    // Read before the person changed it: the next check looks for the new words.
+    if (ours === undefined || !isFields(seen) || seen["for"] !== titleHash(ours) || seen["there"] !== false)
+      return [];
+    return [
+      {
+        noteId: note.id,
+        detector: "drift",
+        field,
+        evidence: `The page doesn't show this ${field}`,
+        related: [],
+        paste: ours.trim(),
+      },
+    ];
+  });
+}
+
+export function driftChecks(notes: ReadonlyArray<ReviewNote>, now: number): Array<Check> {
   const byId = new Map(notes.map((note) => [note.id, note]));
   const checks: Array<Check> = [];
   for (const note of notes) {
@@ -79,6 +133,10 @@ export function driftChecks(notes: ReadonlyArray<ReviewNote>): Array<Check> {
     const synced = data["synced"];
     if (data["type"] !== "Profile" || !isSite(site)) continue;
     const label = SITES[site];
+    if (site === "other") {
+      checks.push(...byHand(note, now));
+      continue;
+    }
     if (!isFields(synced) || synced["url"] !== data["url"]) {
       // The connected account reads this one, never a check the person asks for.
       if (site === "github")
@@ -101,7 +159,11 @@ export function driftChecks(notes: ReadonlyArray<ReviewNote>): Array<Check> {
       continue;
     }
     if (site === "scholar") {
-      checks.push(...scholar(note, synced, byId));
+      checks.push(...papers(note, synced, byId, label));
+      continue;
+    }
+    if (site === "page") {
+      checks.push(...page(note, synced));
       continue;
     }
     const code = ownershipCode(note.id);
@@ -109,7 +171,7 @@ export function driftChecks(notes: ReadonlyArray<ReviewNote>): Array<Check> {
       checks.push({
         noteId: note.id,
         detector: "unchecked",
-        evidence: `Not shown to be yours yet: add ${code} to your ${label} ${site === "x" ? "bio" : "about"}, then check again`,
+        evidence: `Not shown to be yours yet: ${site === "orcid" ? "link ORCID on your account page, or " : ""}add ${code} to your ${label} ${ABOUT[site] ?? "about"}, then check again`,
         related: [],
         paste: code,
       });
@@ -131,13 +193,22 @@ export function driftChecks(notes: ReadonlyArray<ReviewNote>): Array<Check> {
         paste: ours.trim(),
       });
     }
+    if (site === "orcid") checks.push(...papers(note, synced, byId, label));
   }
   return checks;
 }
 
-function scholar(profile: ReviewNote, synced: Fields, byId: ReadonlyMap<string, ReviewNote>): Array<Check> {
-  const papers = isFields(synced["papers"]) ? synced["papers"] : {};
-  return Object.entries(papers).flatMap(([id, found]): Array<Check> => {
+/** What a site calls the words about someone. */
+const ABOUT: Partial<Record<Site, string>> = { x: "bio", orcid: "biography" };
+
+function papers(
+  profile: ReviewNote,
+  synced: Fields,
+  byId: ReadonlyMap<string, ReviewNote>,
+  label: string,
+): Array<Check> {
+  const listed = isFields(synced["papers"]) ? synced["papers"] : {};
+  return Object.entries(listed).flatMap(([id, found]): Array<Check> => {
     const paper = byId.get(id);
     const title = paper && paperTitle(paper.data);
     if (paper?.data["type"] !== "Paper" || title === undefined || !isFields(found)) return [];
@@ -146,16 +217,17 @@ function scholar(profile: ReviewNote, synced: Fields, byId: ReadonlyMap<string, 
     const related = [profile.id];
     if (says === "unchecked")
       return [
-        { noteId: id, detector: "unchecked", evidence: "Google Scholar couldn't be checked for it", related },
+        { noteId: id, detector: "unchecked", evidence: `${label} couldn't be checked for it`, related },
       ];
     if (says === "missing")
       return [
         {
           noteId: id,
           detector: "drift",
-          evidence: "Google Scholar has no paper with this title",
+          evidence: `${label} has no paper with this title`,
           related,
-          paste: citation(paper.data, title),
+          // ORCID brings a paper in by its DOI.
+          paste: (label === SITES.orcid && nonEmpty(paper.data["doi"])) || citation(paper.data, title),
         },
       ];
     const ours = yearOf(paper.data);
@@ -165,7 +237,7 @@ function scholar(profile: ReviewNote, synced: Fields, byId: ReadonlyMap<string, 
         noteId: id,
         detector: "drift",
         field: ours.field,
-        evidence: `Google Scholar says ${says}; the record says ${ours.year}`,
+        evidence: `${label} says ${says}; the record says ${ours.year}`,
         related,
         paste: String(ours.year),
       },

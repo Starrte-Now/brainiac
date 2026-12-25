@@ -608,10 +608,22 @@ const SEEDS: Array<Seed> = [
   },
 ];
 
+const researchGate = (last?: string) =>
+  note("profiles/researchgate.md", {
+    type: "Profile",
+    title: "ResearchGate",
+    site: "other",
+    url: "https://www.researchgate.net/profile/Nadia-Karim",
+    ...(last && { verified: { by: "human", at: last, rev: 1, fields: ["url"] } }),
+  });
+
 const drift = (notes: ReadonlyArray<ReviewNote>) =>
   detect(notes, manifest, NOW)
     .filter((c) => c.detector === "drift" || c.detector === "unchecked")
     .map(({ noteId, detector, field, evidence, paste }) => ({ noteId, detector, field, evidence, paste }));
+
+const compared = (ago: number) => new Date(NOW - ago * 24 * 60 * 60_000).toISOString().slice(0, 10);
+const askedAgain = (last?: string) => drift([...fixture, researchGate(last)]).map((c) => c.evidence);
 
 describe("drift", () => {
   const URL = must(str(LINKEDIN.data["url"]), "linkedin url");
@@ -697,6 +709,66 @@ describe("drift", () => {
     expect(
       drift([...fixture, edited(github, { synced })]).map((c) => [c.field, c.evidence, c.paste]),
     ).toEqual([["about", 'GitHub says "BSc student."', "NLP for Swahili."]]);
+  });
+
+  it("a page is compared on whether it shows each value, and not on one changed since it was read", () => {
+    const team = note("profiles/team-page.md", {
+      type: "Profile",
+      site: "page",
+      url: "https://acme.example/team/nadia",
+      name: "Nadia Karim",
+      headline: "Robotics intern",
+      about: "Changed since.",
+    });
+    const shows = {
+      name: { for: titleHash("Nadia Karim"), there: true },
+      headline: { for: titleHash("Robotics intern"), there: false },
+      about: { for: titleHash("What it said before."), there: false },
+    };
+    const synced = { url: "https://acme.example/team/nadia", shows, checked: "2026-11-15T00:00:00Z" };
+    expect(drift([...fixture, edited(team, { synced })]).map((c) => [c.field, c.evidence, c.paste])).toEqual([
+      ["headline", "The page doesn't show this headline", "Robotics intern"],
+    ]);
+  });
+
+  it("ORCID is compared once it is hers: her name, her biography, and the papers it leaves out by DOI", () => {
+    const url = "https://orcid.org/0000-0002-1825-0097";
+    const orcid = note("profiles/orcid.md", {
+      type: "Profile",
+      site: "orcid",
+      url,
+      about: "NLP for Swahili.",
+    });
+    const title = str(PAPER.data["title"]) ?? "";
+    const papers = { [PAPER.id]: { for: titleHash(title), says: "missing" } };
+    const seen = (owned: boolean) =>
+      drift([
+        ...replace(fixture, edited(PAPER, { doi: "10.5555/12345678" })),
+        edited(orcid, { synced: { url, owned, says: {}, papers } }),
+      ]).map((c) => [c.noteId, c.evidence, c.paste]);
+    expect(new Set(seen(true))).toEqual(
+      new Set([
+        [orcid.id, "ORCID shows no about", "NLP for Swahili."],
+        [PAPER.id, "ORCID has no paper with this title", "10.5555/12345678"],
+      ]),
+    );
+    expect(seen(false)).toEqual([
+      [
+        orcid.id,
+        `Not shown to be yours yet: link ORCID on your account page, or add ${ownershipCode(orcid.id)} to your ORCID biography, then check again`,
+        ownershipCode(orcid.id),
+      ],
+    ]);
+  });
+
+  it("a site no program may read is hers to compare, and to compare again after 90 days", () => {
+    expect(askedAgain()).toEqual([
+      "ResearchGate can't be read by Kipi. Open it, compare it with this note, then mark this correct",
+    ]);
+    expect(askedAgain(compared(30))).toEqual([]);
+    expect(askedAgain(compared(120))).toEqual([
+      `ResearchGate can't be read by Kipi, and you last compared it on ${compared(120)}. Open it, compare it with this note, then mark this correct`,
+    ]);
   });
 
   it.each([undefined, "", "  "])(
