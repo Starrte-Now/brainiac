@@ -94,25 +94,29 @@ export const unescaped = (text: string) =>
     return code <= 0x10ffff ? String.fromCodePoint(code) : whole;
   });
 
-/** Markdown as it reads once shown: a link's words, and no marks around or inside a word. Each part is bounded. */
+/**
+ * Markdown as it reads once shown: a link's words, and no marks around or inside a word. Each part stops at the next
+ * opening of its kind, so a text made of openings is still read once.
+ */
 const shownAs = (text: string) =>
   text
-    .replaceAll(/<\/?[a-z][^<>]{0,2000}>/gi, "")
-    .replaceAll(/!?\[([^[\]]{0,2000})\](?:\([^()]{0,2000}\)|\[[^[\]]{0,200}\])/g, "$1")
+    .replaceAll(/<\/?[a-z][^<>]*>/gi, "")
+    .replaceAll(/!?\[([^[\]]*)\](?:\([^()]*\)|\[[^[\]]*\])/g, "$1")
     .replaceAll(/\\(?=[^\p{L}\p{N}\s])|[*_~`]/gu, "");
 
 /** The rules this text breaks. Each paragraph answers for itself, so an `unless` at the top excuses nothing below. */
 export function broken(rules: ReadonlyArray<Rule>, text: string): Array<Rule> {
   if (rules.length === 0) return [];
-  const paragraphs = seen(unescaped(uncommented(text)))
-    .split(/\n[^\S\n]*\n/)
-    .map((paragraph) => ({ written: paragraph, shown: shownAs(paragraph) }));
+  // A comment is written too, and not everything that prints a note leaves it out.
+  const paragraphs = [text, uncommented(text)].flatMap((form) => seen(unescaped(form)).split(/\n[^\S\n]*\n/));
   return rules.filter(({ say, unless }) => {
     const said = matcher(say);
     const excused = unless === undefined ? undefined : matcher(unless);
     return paragraphs.some(
-      // What excuses the words has to be there for whoever reads it, not in a link's address or a tag.
-      ({ written, shown }) => (said.test(shown) || said.test(written)) && !excused?.test(shown),
+      (paragraph) =>
+        (said.test(paragraph) || said.test(shownAs(paragraph))) &&
+        // What excuses the words has to be there for whoever reads it, not in a comment, a link's address or a tag.
+        !excused?.test(shownAs(uncommented(paragraph))),
     );
   });
 }

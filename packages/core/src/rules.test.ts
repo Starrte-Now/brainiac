@@ -36,6 +36,10 @@ describe("words never to write", () => {
     for (const text of [...shown, "\uFF23\uFF25\uFF28", "C\u200BEH", "C\u00ADEH"])
       expect(says(text), text).toEqual(["CEH"]);
     expect(says("C<!-- a\n\nb -->EH")).toEqual(["CEH"]);
+    expect(says("Security course <!-- CEH -->")).toEqual(["CEH"]);
+    const long = "x".repeat(5000);
+    for (const text of [`C<b title="${long}">E</b>H`, `[CE](https://a.example/${long})H`])
+      expect(says(text)).toEqual(["CEH"]);
     expect(says("**Certified** _Ethical_ Hacker, **Team** Matrix")).toEqual([]);
   });
 
