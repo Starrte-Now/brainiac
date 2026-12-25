@@ -8,8 +8,7 @@ import type { Sql } from "./sql.ts";
 export interface FileHit {
   readonly sha256: string;
   readonly page: number;
-  /** Left out where the file opens only after a passkey check, and there was none. */
-  readonly line?: { readonly before: string; readonly said: string; readonly after: string };
+  readonly line: { readonly before: string; readonly said: string; readonly after: string };
 }
 
 const FILE_HITS = 20;
@@ -21,6 +20,9 @@ const BESIDE = 90;
 /**
  * The pages of the person's files that say something, the newest file first. It finds the start of a word as it's
  * typed, and only what the reader then lights on the page (`foldText`), so a hit is never a guess.
+ *
+ * Without a passkey check, a file that opens only after one isn't searched at all: that it says a word is enough to
+ * spell out the rest of it, a letter at a time.
  */
 export function findInFiles(
   sql: Sql,
@@ -35,15 +37,15 @@ export function findInFiles(
   if (words.length === 0) return [];
   // SQLite lowers only English letters, so a page that writes a word with an accent is found by its whole words.
   const match = words.map((word) => `"${word.replaceAll('"', '""')}"`).join(" ");
-  const pages = sql.all<{ id: number; sha256: string; page: number; open: number }>(
-    `SELECT chunks.id AS id, chunks.fileSha AS sha256, chunks.page AS page,
-       files.class IN ('normal', 'sensitive') AS open
+  const pages = sql.all<{ id: number; sha256: string; page: number }>(
+    `SELECT chunks.id AS id, chunks.fileSha AS sha256, chunks.page AS page
      FROM files JOIN chunks ON chunks.noteId = 'file:' || files.sha256
-     WHERE ${FILE_CLASS} = chunks.family AND (
+     WHERE ${FILE_CLASS} = chunks.family AND (? OR files.class IN ('normal', 'sensitive')) AND (
        NOT EXISTS (SELECT 1 FROM json_each(?) WHERE instr(lower(chunks.text), value) = 0)
        OR chunks.id IN (SELECT rowid FROM chunks_fts_normal WHERE chunks_fts_normal MATCH ?)
        OR chunks.id IN (SELECT rowid FROM chunks_fts_sensitive WHERE chunks_fts_sensitive MATCH ?))
      ORDER BY files.rowid DESC, chunks.page LIMIT ?`,
+    passkey ? 1 : 0,
     JSON.stringify(words),
     match,
     match,
@@ -51,7 +53,7 @@ export function findInFiles(
   );
   const hits: Array<FileHit> = [];
   let room = READ_CHARS;
-  for (const { id, open, ...at } of pages) {
+  for (const { id, ...at } of pages) {
     // One page at a time, as one can be megabytes: a whole text file is a single page.
     const [row] = sql.all<{ text: string }>(
       "SELECT substr(text, 1, ?) AS text FROM chunks WHERE id = ?",
@@ -64,8 +66,7 @@ export function findInFiles(
     const [place] = placesIn(folded, asked);
     if (place !== undefined) {
       const [from = 0, to = 0] = [folded.from[place], folded.from[place + foldText(asked).text.length]];
-      // What such a file says opens only after a passkey check, as its pages do. That it says it can be told.
-      hits.push(open || passkey ? { ...at, line: lineOf(said, from, to) } : at);
+      hits.push({ ...at, line: lineOf(said, from, to) });
     }
     if (hits.length === FILE_HITS || room <= 0) break;
   }

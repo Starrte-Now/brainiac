@@ -20,6 +20,7 @@ import { arriving, fieldsIn, fileOf, notesOf, useRecord } from "../record.ts";
 import { groupLabel, nameOf } from "../names.ts";
 import { parsedNotes } from "../review.ts";
 import { setTheme, useTheme } from "../theme.ts";
+import { unlock, useUnlocked } from "../unlock.ts";
 import { track } from "../usage.ts";
 import { fileLabel } from "./Files.tsx";
 import { pageOf, Proof, proofOf } from "./Proof.tsx";
@@ -118,7 +119,7 @@ const Crop = ({ line }: { readonly line: Line }) => (
   </span>
 );
 
-type Line = NonNullable<FileHit["line"]>;
+type Line = FileHit["line"];
 
 /** The line of a note's text that says something, or undefined where none does. */
 function lineIn(body: string, asked: string): Line | undefined {
@@ -143,8 +144,13 @@ function Results({ close: shut }: { readonly close: () => void }) {
   const [typed, setTyped] = useState("");
   const asked = useSettled(typed.trim());
   const searched = asked.length >= SEARCHED_FROM && status === "live" ? asked : undefined;
+  const unlocked = useUnlocked();
+  // What these say is searched only once a passkey opens them. Until then the list offers to.
+  const locked = unlocked
+    ? 0
+    : files.filter((file) => file.class === "unclassified" && file.text === "searched").length;
   const answer = useLoad(
-    searched,
+    searched === undefined ? undefined : `${searched}:${String(unlocked)}`,
     (signal) => ask("/api/files/find", { ...jsonPost({ text: searched }), signal }, foundOf),
     // The last answer stays until the next one is here, so the list doesn't empty on every letter.
     searched === undefined ? undefined : "found",
@@ -285,11 +291,7 @@ function Results({ close: shut }: { readonly close: () => void }) {
                   });
                 }}
               >
-                {hit.line ? (
-                  <Crop line={hit.line} />
-                ) : (
-                  <span className="crop">Your passkey shows the line.</span>
-                )}
+                <Crop line={hit.line} />
                 <span className="n">
                   {fileLabel(file)}
                   <small>Page {hit.page}</small>
@@ -315,6 +317,26 @@ function Results({ close: shut }: { readonly close: () => void }) {
                 </span>
               </Row>
             ))}
+          </Command.Group>
+        )}
+        {searched !== undefined && locked > 0 && (
+          <Command.Group forceMount>
+            <Row
+              value="inside private"
+              always
+              index={hits.length + inside.length}
+              selected={value === "inside private"}
+              onSelect={() =>
+                void unlock().catch((cause: unknown) =>
+                  toast.error(cause instanceof Error ? cause.message : "The passkey check failed."),
+                )
+              }
+            >
+              <span className="n">
+                {locked === 1 ? "Search 1 private file too" : `Search ${locked} private files too`}
+                <small>With your passkey</small>
+              </span>
+            </Row>
           </Command.Group>
         )}
         <Command.Group heading="Pages">
@@ -380,11 +402,11 @@ function Results({ close: shut }: { readonly close: () => void }) {
       </Command.List>
       {page && (
         <div className="palette-page" aria-hidden>
-          <Proof proof={page} value={picked?.hit.line?.said ?? chosen?.value} />
+          <Proof proof={page} value={picked?.hit.line.said ?? chosen?.value} />
         </div>
       )}
       <footer className="palette-keys">
-        {value.startsWith("inside ") ? (
+        {value === "inside private" ? null : value.startsWith("inside ") ? (
           <span>
             <kbd>↵</kbd> opens it there
           </span>

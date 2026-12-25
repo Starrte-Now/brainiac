@@ -171,13 +171,13 @@ export const handoffCases: Record<string, Case> = {
         reason: "Agents search with their own tools.",
       });
 
-      // One with a picture stays closed. Its text is searched, but what it says takes a passkey.
+      // One with a picture stays closed, so without a passkey nothing tells that it says a word.
       const cv = upload(sql, key, Buffer.from("%PDF-1.7\ncv"), "application/pdf").sha256;
       const read = { text: "Volunteering since 2023", pages: ["Volunteering since 2023"], more: true };
       equal(installFile(sql, key, fileJob(sql, cv), read, [], T0), "installed");
       ok("file" in classifyFile(sql, cv, "cv", human));
       equal(installFile(sql, key, fileJob(sql, cv), read, [], T0), "installed");
-      same(find("volunteering"), [{ sha256: cv, page: 1 }]);
+      same(find("volunteering"), []);
       same(find("volunteering", true), [
         { sha256: cv, page: 1, line: { before: "", said: "Volunteering", after: " since 2023" } },
       ]);

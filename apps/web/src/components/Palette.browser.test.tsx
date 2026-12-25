@@ -129,10 +129,7 @@ it("finds words inside a file and a note, and opens the file at them without put
   onTestFinished(() => fetched.mockRestore());
   fetched.mockImplementation(async () =>
     Response.json({
-      found: [
-        { sha256, page: 3, line: { before: "", said: "Cumulative", after: " GPA  3.91" } },
-        { sha256, page: 4 },
-      ],
+      found: [{ sha256, page: 3, line: { before: "", said: "Cumulative", after: " GPA  3.91" } }],
     }),
   );
   await using screen = await render(<Palette open onOpenChange={vi.fn()} />);
@@ -140,9 +137,7 @@ it("finds words inside a file and a note, and opens the file at them without put
   await expect.element(page.getByRole("option", { name: /cumulative average.*Faculty prize/ })).toBeVisible();
   const inFile = page.getByRole("option", { name: /Cumulative GPA.*transcript\.pdf.*Page 3/ });
   await expect.element(inFile).toBeVisible();
-  await expect
-    .element(page.getByRole("option", { name: /Your passkey shows the line.*Page 4/ }))
-    .toBeVisible();
+  await expect.element(page.getByRole("option", { name: /Search 1 private file too/ })).toBeVisible();
   await userEvent.keyboard("{Home}");
   await expect.element(inFile).toHaveAttribute("aria-selected", "true");
   await userEvent.keyboard("{Enter}");

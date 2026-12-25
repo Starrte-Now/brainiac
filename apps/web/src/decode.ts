@@ -174,7 +174,7 @@ const FileText = type({
 const FileHit = type({
   sha256: "string",
   page: "number",
-  "line?": type({ before: "string", said: "string", after: "string" }).readonly(),
+  line: type({ before: "string", said: "string", after: "string" }).readonly(),
 });
 const Found = type({ found: FileHit.readonly().array().readonly() });
 
