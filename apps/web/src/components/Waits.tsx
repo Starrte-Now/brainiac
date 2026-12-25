@@ -1,4 +1,5 @@
 import NumberFlow from "@number-flow/react";
+import { Tray } from "@phosphor-icons/react";
 import { Link, useLocation } from "@tanstack/react-router";
 
 import { useCurrentInView, useGlide } from "../tabrow.ts";
@@ -8,7 +9,7 @@ import type { Wait } from "../waits.ts";
 const MOST = 99;
 
 /** The way to everything that waits, on every page, with how much of it can't go on without the person. */
-export function NeedsPlace({ here }: { readonly here: boolean }) {
+export function NeedsPlace({ here, icon = false }: { readonly here: boolean; readonly icon?: boolean }) {
   const waits = useWaits();
   const pressing = pressingOf(waits);
   return (
@@ -25,6 +26,7 @@ export function NeedsPlace({ here }: { readonly here: boolean }) {
             : undefined
       }
     >
+      {icon && <Tray size={23} weight={here ? "fill" : "regular"} aria-hidden />}
       Needs you
       {pressing > 0 ? (
         <b>

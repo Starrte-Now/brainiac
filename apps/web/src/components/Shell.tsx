@@ -1,11 +1,14 @@
 import {
   Archive,
+  CalendarBlank,
+  Files as FilesIcon,
   Keyboard,
   EnvelopeSimple,
   Key,
   MagnifyingGlass,
   PlugsConnected,
   SidebarSimple,
+  Stack,
   Trash,
   X,
 } from "@phosphor-icons/react";
@@ -40,9 +43,9 @@ import { Tree } from "./Tree.tsx";
 import { NeedsPlace, WaitsNav } from "./Waits.tsx";
 
 const PLACES = [
-  { to: "/", label: "Data" },
-  { to: "/files", label: "Files" },
-  { to: "/diary", label: "Diary" },
+  { to: "/", label: "Data", icon: Stack },
+  { to: "/files", label: "Files", icon: FilesIcon },
+  { to: "/diary", label: "Diary", icon: CalendarBlank },
 ] as const;
 
 /** By now the last part of a page has come in. */
@@ -63,17 +66,18 @@ const placeOf = (pathname: string) =>
           ? "/files"
           : undefined;
 
-function Places({ here }: { readonly here: string | undefined }) {
+function Places({ here, icons = false }: { readonly here: string | undefined; readonly icons?: boolean }) {
   return (
     <>
-      <NeedsPlace here={here === "/today"} />
-      {PLACES.map(({ to, label }, index) => (
+      <NeedsPlace here={here === "/today"} icon={icons} />
+      {PLACES.map(({ to, label, icon: Glyph }, index) => (
         <Link
           key={to}
           to={to}
           aria-current={here === to ? "page" : undefined}
           aria-keyshortcuts={String(index + 2)}
         >
+          {icons && <Glyph size={23} weight={here === to ? "fill" : "regular"} aria-hidden />}
           {label}
         </Link>
       ))}
@@ -284,9 +288,12 @@ export function Shell({
           {children}
         </main>
         <nav className="tabs" data-tour="nav" aria-label="Main, at the bottom">
-          <Places here={here} />
-          <button type="button" data-tour="find" onClick={() => setPalette(true)}>
-            Find
+          <div>
+            <Places here={here} icons />
+          </div>
+          {/* Something to do, not a place to be, so it stands apart from them. */}
+          <button type="button" data-tour="find" aria-label="Find" onClick={() => setPalette(true)}>
+            <MagnifyingGlass size={25} weight="bold" aria-hidden />
           </button>
         </nav>
         {/* A file dropped goes in the person's own record, so never while a company's page is open. */}

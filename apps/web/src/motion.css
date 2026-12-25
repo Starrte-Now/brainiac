@@ -140,7 +140,7 @@
   @keyframes reach {
     from {
       opacity: 0.2;
-      translate: 0 22px;
+      translate: 0 var(--reach, 22px);
     }
   }
   .main :is(.group, .diary-day, .diary-work) {
@@ -156,6 +156,12 @@
     animation: reach 1ms linear backwards;
     animation-timeline: view();
     animation-range: entry 0 entry 130px;
+  }
+  /* A press on a kind scrolls to where its section is, which has to be where it stays. */
+  @media (max-width: 760px) {
+    .record-list > .group {
+      --reach: 0px;
+    }
   }
   /* Going down a list by key, each line has to be there when it's reached. */
   :root[data-keys] .main :is(.group, .diary-day, .diary-work) {
@@ -243,11 +249,11 @@
     clip-path: inset(-4px -90px -8px -90px);
   }
 }
-[data-drawing] :is(.moment:is([data-as="dot"], [data-as="flag"]), .pile-of, .year-map b) {
+[data-drawing] :is(.moment:is([data-as="dot"], [data-as="flag"]), .pile-of) {
   animation: land calc(260ms * var(--go)) var(--ease) calc((120ms + var(--x, 0) * 380ms) * var(--go))
     backwards;
 }
-[data-drawing] :is(.moment:is([data-as="bar"], [data-as="year"]), .year-map i) {
+[data-drawing] :is(.moment:is([data-as="bar"], [data-as="year"]), .year-pages .lanes i) {
   animation: stretch calc(560ms * var(--go)) var(--ease) calc((80ms + var(--x, 0) * 380ms) * var(--go))
     backwards;
 }

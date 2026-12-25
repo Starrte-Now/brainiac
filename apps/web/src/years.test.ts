@@ -2,7 +2,7 @@ import type { Fields, Item } from "@kipi/core";
 import { ulid } from "@kipi/core";
 import { describe, expect, it } from "vite-plus/test";
 
-import { dayIn, layOut, linesOf, paged, widthsOf, yearOf, yearsOf } from "./years.ts";
+import { dayIn, layOut, paged, widthsOf, yearOf, yearsOf } from "./years.ts";
 
 const NOW = Date.UTC(2026, 11, 23);
 
@@ -260,8 +260,6 @@ describe("placing them", () => {
   });
 });
 
-const letters = (text: string) => text.length * 8;
-
 describe("the years on a phone", () => {
   const years = record({
     lab: role("Lantern Lab", "Co-founder & Operations Director", { start: "2024-10", current: true }),
@@ -275,17 +273,8 @@ describe("the years on a phone", () => {
   });
   const page = (year: number) => {
     if (!years) throw new Error("no years");
-    return paged(years, year, 360, letters);
+    return paged(years, year, 360);
   };
-
-  const said = (year: number) =>
-    page(year)
-      .places.filter(({ here }) => here)
-      .map(({ row, drawn, unsaid }) => [
-        row.label,
-        unsaid,
-        drawn.map((one) => ("text" in one ? one.text : undefined)),
-      ]);
 
   it("lists what happened in the open year from the latest, and says how many of each kind", () => {
     const { listed, counts } = page(2026);
@@ -304,18 +293,14 @@ describe("the years on a phone", () => {
     expect([page(2024).levels, page(2025).levels]).toEqual([0, 1]);
   });
 
-  it("keeps the places of the open year, and says beside them the jobs with no room for a name", () => {
-    // Only the end of 2024 is on its page, which is too little for the name the whole of 2025 has room for.
-    expect(said(2024)).toEqual([["Lantern Lab", "Co-founder & Operations Director", [undefined]]]);
-    expect(said(2025)).toEqual([["Lantern Lab", "", ["Co-founder & Operations Director"]]]);
-    expect(said(2026).at(-1)).toEqual(["Northvale Transit", "Intern, Feb", [undefined, "Lead"]]);
-  });
+  const held = (year: number) =>
+    page(year)
+      .places.filter(({ here }) => here.length > 0)
+      .map(({ row, here }) => [row.label, here.map(({ name }) => name)]);
 
-  it("draws the whole record in as few lines as hold it", () => {
-    expect(years && linesOf(years).map(({ moment, line }) => [moment.name, line])).toEqual([
-      ["Co-founder & Operations Director", 0],
-      ["Intern, Data", 1],
-      ["Lead", 1],
-    ]);
+  it("keeps the places of the open year, with every job held there", () => {
+    expect(held(2024)).toEqual([["Lantern Lab", ["Co-founder & Operations Director"]]]);
+    expect(held(2025)).toEqual([["Lantern Lab", ["Co-founder & Operations Director"]]]);
+    expect(held(2026).at(-1)).toEqual(["Northvale Transit", ["Intern, Data", "Lead"]]);
   });
 });

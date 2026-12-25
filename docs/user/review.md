@@ -13,7 +13,7 @@ Approvals, proposals and questions come first, because someone is waiting on the
 
 ## Read your record
 
-Your years come first: a bar for each degree or role, a point for each test, paper or award, and a flag for each deadline ahead. Press one to open it. A role with no end date shows only as its first day, unless its note says it's current. The years appear once two items have dates.
+Your years come first: a bar for each degree or role, a point for each test, paper or award, and a flag for each deadline ahead. Press one to open it. A role with no end date shows only as its first day, unless its note says it's current. The years appear once two items have dates. On a phone they sit in a panel, one year at a time: swipe or use the arrows for another, and press **Name all** to list its papers, awards and tests. Under it, the row of kinds takes you down the page to one, and **Show all** gives a kind its own page.
 
 Press an item, in the years or in the list, and it opens beside the list, where you can read and change it. Press another to see that one, or use `j` and `k` to go through them. `Esc` or Back closes it, and **Open full page** gives it the whole window. On a phone it opens as its own page.
 

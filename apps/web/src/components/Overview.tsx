@@ -1,7 +1,14 @@
 import type { Item, Mark, Question } from "@kipi/core";
 import { useAutoAnimate } from "@formkit/auto-animate/react";
 import NumberFlow from "@number-flow/react";
-import { ArrowsClockwise, ArrowsLeftRight, Check, Circle, WarningCircle } from "@phosphor-icons/react";
+import {
+  ArrowLeft,
+  ArrowsClockwise,
+  ArrowsLeftRight,
+  Check,
+  Circle,
+  WarningCircle,
+} from "@phosphor-icons/react";
 import type { Icon } from "@phosphor-icons/react";
 import { Link, useLocation, useSearch } from "@tanstack/react-router";
 import { createElement, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -10,7 +17,7 @@ import { Skeleton } from "skullet/react";
 import { aboutOf, glance, isYear, scoreOf, shortDetail } from "../glance.ts";
 import { kindIcon } from "../icons.ts";
 import { useMedia, WIDE } from "../media.ts";
-import { LIST, PHONE } from "../motion.ts";
+import { calm, LIST, PHONE } from "../motion.ts";
 import { questionsOf } from "../questions.ts";
 import { groupLabel, groupRank, nameOf, plainLine } from "../names.ts";
 import { fileOfNote, useRecord } from "../record.ts";
@@ -256,6 +263,9 @@ function Row({
 /** Checked is how things should be, so only what isn't gets a mark. */
 const quiet = ({ mark, superseded }: Item) => superseded || mark === "checked";
 
+const countOf = (items: ReadonlyArray<Item>) =>
+  `${items.length}${items.every(quiet) ? " · all checked" : ""}`;
+
 const PREVIEW = 4;
 
 /** The first few of a kind, what looks wrong before the rest. Nothing wrong is ever left out, nor a single last item. */
@@ -292,11 +302,64 @@ function Kinds({ groups }: { readonly groups: ReadonlyArray<readonly [string, Re
   );
 }
 
+/** A kind is the one being read once it starts this far up: a little under the bar and the row, which both stay. */
+const UNDER = 190;
+
+/** On a phone the row goes to a kind further down the page, stays in sight, and says which one is being read. */
+function KindJumps({ groups }: { readonly groups: ReadonlyArray<readonly [string, ReadonlyArray<Item>]> }) {
+  const [at, setAt] = useState(groups[0]?.[0]);
+  const here = groups.some(([type]) => type === at) ? at : groups[0]?.[0];
+  const row = useCurrentInView(here, groups.length);
+  // A short kind near the end can't reach the top, so the one pressed stays the one lit until a finger scrolls on.
+  const pressed = useRef(false);
+  useEffect(() => {
+    const read = () => {
+      if (pressed.current) return;
+      const passed = [...document.querySelectorAll<HTMLElement>(".group[data-kind]")].filter(
+        (group) => group.getBoundingClientRect().top < UNDER,
+      );
+      setAt(passed.at(-1)?.dataset["kind"]);
+    };
+    const free = () => {
+      pressed.current = false;
+    };
+    addEventListener("scroll", read, { passive: true });
+    addEventListener("touchmove", free, { passive: true });
+    addEventListener("wheel", free, { passive: true });
+    return () => {
+      removeEventListener("scroll", read);
+      removeEventListener("touchmove", free);
+      removeEventListener("wheel", free);
+    };
+  }, []);
+  return (
+    <nav ref={row} className="kind-tabs" data-tabs aria-label="Kinds of data">
+      {groups.map(([type, items]) => (
+        <button
+          key={type}
+          type="button"
+          aria-current={type === here ? "location" : undefined}
+          onClick={() => {
+            pressed.current = true;
+            setAt(type);
+            document
+              .querySelector(`.group[data-kind="${CSS.escape(type)}"]`)
+              ?.scrollIntoView({ behavior: calm() ? "instant" : "smooth" });
+          }}
+        >
+          {groupLabel(type)} <span className="count">{items.length}</span>
+        </button>
+      ))}
+    </nav>
+  );
+}
+
 function Group({
   type,
   items,
   first,
   whole,
+  titled,
   asks,
   fileFor,
   scoreFor,
@@ -318,25 +381,28 @@ function Group({
   readonly first: boolean;
   /** Every item, rather than the first few and a way to the rest. */
   readonly whole: boolean;
+  /** Unless the page it's alone on is already named after it. */
+  readonly titled: boolean;
   readonly asks: ReadonlyMap<string, ReadonlyArray<Question>>;
 }) {
   const [list] = useAutoAnimate<HTMLUListElement>(LIST);
   const [box, highlight] = useHighlight();
   const listed = whole ? items : previewOf(items);
+  const check = type === "Profile" && (
+    <span className="group-action">
+      <CheckProfiles />
+    </span>
+  );
   return (
-    <section className="group">
-      <h2>
-        {groupLabel(type)}{" "}
-        <span className="count">
-          {items.length}
-          {items.every(quiet) && " · all checked"}
-        </span>
-        {type === "Profile" && (
-          <span className="group-action">
-            <CheckProfiles />
-          </span>
-        )}
-      </h2>
+    <section className="group" data-kind={type}>
+      {titled && (
+        <h2>
+          {!beside && createElement(kindIcon(type), { size: 22, "aria-hidden": true })}
+          {groupLabel(type)} <span className="count">{countOf(items)}</span>
+          {beside && check}
+        </h2>
+      )}
+      {!beside && check}
       <div className="rows" onPointerLeave={() => highlight(undefined)}>
         <span ref={box} className="row-hover" aria-hidden />
         <ul ref={list}>
@@ -427,6 +493,8 @@ export function Overview() {
   const kind = groups.find(([type]) => type === hash)?.[0];
   const open = kind === undefined ? groups : groups.filter(([type]) => type === kind);
   const inView = kind === undefined ? items : items.filter((item) => item.type === kind);
+  // A phone gives a kind a page of its own, with the way back above it.
+  const alone = !beside && kind !== undefined ? groupLabel(kind) : undefined;
   const notes = parsedNotes(client);
   const byId = new Map(notes.map((note) => [note.id, note]));
   const years = yearsOf(items, (noteId) => byId.get(noteId)?.data, now);
@@ -436,9 +504,16 @@ export function Overview() {
     open[0]?.[1][0];
   return (
     <section className="overview" data-peek={(wide && shown !== undefined) || undefined}>
+      {alone && (
+        <Link to="/" className="back">
+          <ArrowLeft size={18} weight="bold" aria-hidden />
+          Your data
+        </Link>
+      )}
       <header className="record-head">
-        <h1>Your data</h1>
+        <h1>{alone ?? "Your data"}</h1>
         <AddFile />
+        {alone && <p>{countOf(inView)}</p>}
         {items.length === 0 && <p>Nothing in your record yet.</p>}
         {status === "live" && schemaLoaded && off && (
           <p>
@@ -450,11 +525,12 @@ export function Overview() {
         <MissingFromSearch online={status === "live"} />
       </header>
       {kind === undefined && <NeedsYou need={need} here="review" />}
-      {groups.length > 1 && <Kinds groups={groups} />}
+      {beside && groups.length > 1 && <Kinds groups={groups} />}
       {kind === undefined && <Checklist items={items} files={files.length} />}
       {kind === undefined &&
         years &&
         (beside ? <Timeline years={years} open={openNote} onPoint={point} /> : <YearPages years={years} />)}
+      {!beside && kind === undefined && groups.length > 1 && <KindJumps groups={groups} />}
       <div className="record-list">
         {open.map(([type, group], index) => (
           <Group
@@ -463,6 +539,7 @@ export function Overview() {
             items={group}
             first={index === 0}
             whole={kind !== undefined}
+            titled={alone === undefined}
             asks={asks}
             fileFor={fileFor}
             cameFrom={cameFrom}

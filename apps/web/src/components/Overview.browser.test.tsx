@@ -88,6 +88,7 @@ it("shows only the tour's stops that are on the page", async () => {
 const id = (n: number) => `01M6AFACT0PIAN0GRADE${String(n).padStart(2, "0")}NNNN`;
 
 it("shows a few of each kind, with all of one a press away", async () => {
+  await page.viewport(1280, 800);
   const role = { id: "01M6AR0000000000000000000R", path: "facts/role.md" };
   withNotes(...Array.from({ length: 9 }, (_, n) => piano(id(n), `facts/piano-${n}.md`, `Piece ${n}`)), {
     ...role,
@@ -102,6 +103,35 @@ it("shows a few of each kind, with all of one a press away", async () => {
   await screen.getByRole("link", { name: "Overview" }).click();
   await expect.element(screen.getByRole("link", { name: "Pianist" })).toBeVisible();
   await expect.element(screen.getByRole("link", { name: "Piece 8" })).not.toBeInTheDocument();
+});
+
+it("gives a kind a page of its own on a phone, and goes to one further down without leaving", async () => {
+  await page.viewport(390, 800);
+  withNotes(
+    ...Array.from({ length: 9 }, (_, n) => piano(id(n), `facts/piano-${n}.md`, `Piece ${n}`)),
+    ...Array.from({ length: 9 }, (_, n) => {
+      const role = `01M6AR00000000000000000${String(n).padStart(2, "0")}R`;
+      return {
+        id: role,
+        path: `facts/role-${n}.md`,
+        raw: `---\nid: ${role}\ntype: Role\ntitle: Pianist ${n}\n---\n`,
+      };
+    }),
+  );
+  await using screen = await render(<Overview />);
+  const kinds = screen.getByRole("navigation", { name: "Kinds of data" });
+  const facts = kinds.getByRole("button", { name: "Facts 9" });
+  await expect.element(kinds.getByRole("button", { name: "Work 9" })).toHaveAttribute("aria-current");
+  await facts.click();
+  await expect.element(facts).toHaveAttribute("aria-current");
+  await expect.poll(() => scrollY).toBeGreaterThan(100);
+  await expect.element(screen.getByRole("link", { name: "Pianist 0" })).toBeInTheDocument();
+  await screen.getByRole("link", { name: "Show all 9: Facts" }).click();
+  await expect.element(screen.getByRole("heading", { level: 1, name: "Facts" })).toBeVisible();
+  await expect.element(screen.getByRole("link", { name: "Piece 8" })).toBeVisible();
+  await expect.element(kinds).not.toBeInTheDocument();
+  await screen.getByRole("link", { name: "Your data" }).click();
+  await expect.element(kinds).toBeVisible();
 });
 
 it("cuts a long name to one line, and opens it over the rows below without moving them", async () => {
@@ -232,20 +262,19 @@ it("turns the years of a phone's timeline, and comes back to the one a note was 
     const years = screen.getByRole("region", { name: "Your years" });
     const hall = years.getByRole("link", { name: /^Pianist, Northvale Hall/ });
     await expect.element(hall).toBeVisible();
-    await expect
-      .element(years.getByRole("button", { name: "2024" }))
-      .toHaveAttribute("aria-pressed", "false");
-    await years.getByRole("button", { name: "2024" }).click();
-    await expect.element(years.getByRole("link", { name: "2 Jul Grade 6 piano" })).toBeVisible();
+    await years.getByRole("button", { name: "The year before" }).click();
+    await expect.element(years.getByRole("heading", { name: "2024" })).toBeVisible();
+    await expect.element(years.getByRole("button", { name: "The year before" })).toBeDisabled();
     await expect.element(hall).not.toBeInTheDocument();
-    await expect.element(years.getByRole("link", { name: /Grade 0/ })).not.toBeInTheDocument();
-    await years.getByRole("button", { name: "Show 2 more" }).click();
+    await years.getByRole("button", { name: "Name all 7" }).click();
+    await expect.element(years.getByRole("link", { name: "2 Jul Grade 6 piano" })).toBeVisible();
     await expect.element(years.getByRole("link", { name: "2 Jan Grade 0 piano" })).toBeVisible();
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
   }
   await using screen = await render(<Overview />);
   const years = screen.getByRole("region", { name: "Your years" });
-  await expect.element(years.getByRole("button", { name: "2024" })).toHaveAttribute("aria-pressed", "true");
+  await expect.element(years.getByRole("heading", { name: "2024" })).toBeVisible();
+  await expect.element(years.getByRole("link", { name: "2 Jan Grade 0 piano" })).toBeVisible();
   // A swipe is a scroll: the year it lands on is the one that opens.
   years.element().querySelector(".year-turn")?.scrollBy({ left: 9999, behavior: "instant" });
   await expect.element(years.getByRole("link", { name: /^Pianist, Northvale Hall/ })).toBeVisible();

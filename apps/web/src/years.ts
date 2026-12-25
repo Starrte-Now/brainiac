@@ -408,17 +408,6 @@ export function layOut(
   };
 }
 
-/** What a page keeps clear at its left edge, where names stay as the bars under them go by. */
-const EDGE = 24;
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-/** The months of a year something took: "Feb to Mar". */
-function monthsIn({ from, to }: Moment, year: number): string {
-  const first = MONTHS[Math.floor((Math.max(from, year) - year) * 12 + 1e-6)];
-  const last = MONTHS[Math.ceil((Math.min(to, year + 1) - year) * 12 - 1e-6) - 1];
-  return first === last || last === undefined ? `${first}` : `${first} to ${last}`;
-}
-
 /** A date whose year is already said: "18 November 2026" is "18 Nov". */
 export const dayIn = ({ when, loose }: Moment) =>
   when
@@ -432,15 +421,8 @@ export interface Listed {
 }
 
 export interface Paged {
-  readonly now: number;
-  readonly places: ReadonlyArray<
-    Laid & {
-      /** Someone was there in the open year. */
-      readonly here: boolean;
-      /** The jobs whose bars have no room for their names. */
-      readonly unsaid: string;
-    }
-  >;
+  /** Each with what someone did there in the open year, which is nothing if they weren't there. */
+  readonly places: ReadonlyArray<Laid & { readonly here: ReadonlyArray<Moment> }>;
   /** Every year's dots, so the next year's are there as it is swiped in. */
   readonly dots: ReadonlyArray<Drawn>;
   /** How high the open year's dots stack. None, if nothing happened. */
@@ -451,9 +433,8 @@ export interface Paged {
 }
 
 /** The same record on a phone, where a year is a page as wide as the screen and a swipe turns it. */
-export function paged(years: Years, open: number, width: number, textWidth: (text: string) => number): Paged {
+export function paged(years: Years, open: number, width: number): Paged {
   const at = (t: number) => (t - years.from) * width;
-  const [pageLeft, pageRight] = [at(open), at(open + 1)];
   const inOpen = ({ from, to, kind }: Moment) =>
     kind === "span" ? from < open + 1 && to > open : Math.floor(from) === open;
   const things = years.rows.filter(({ of }) => of === "kind");
@@ -467,33 +448,12 @@ export function paged(years: Years, open: number, width: number, textWidth: (tex
   );
   const openDots = dots.filter((drawn) => drawn.as !== "pile" && inOpen(drawn.moment));
   return {
-    now: at(years.now),
     places: years.rows
       .filter(({ of }) => of === "place")
       .map((row) => {
-        const drawn = lasted(row, at, textWidth).map((one): Drawn => {
-          if (one.as !== "bar" || !inOpen(one.moment)) return one;
-          // Only the part of the bar on this page can say its name.
-          const room = Math.min(one.left + one.width, pageRight) - Math.max(one.left, pageLeft + EDGE);
-          return { ...one, text: nameIn(one.moment, room, textWidth) };
-        });
-        const here = drawn.flatMap((one) =>
-          one.as !== "pile" && inOpen(one.moment)
-            ? [{ moment: one.moment, named: "text" in one && one.text !== undefined }]
-            : [],
-        );
-        const unsaid = here.filter(({ named }) => !named).map(({ moment }) => moment);
-        return {
-          row,
-          drawn,
-          lanes: lanesOf(drawn),
-          here: here.length > 0,
-          unsaid: unsaid
-            .map((moment) =>
-              here.length === 1 ? moment.name : `${shortly(moment)}, ${monthsIn(moment, open)}`,
-            )
-            .join("; "),
-        };
+        // The names are written over the bars, never in them.
+        const drawn = lasted(row, at, () => Infinity);
+        return { row, drawn, lanes: lanesOf(drawn), here: row.moments.filter(inOpen) };
       }),
     dots,
     levels: openDots.length > 0 ? lanesOf(openDots) : 0,
@@ -505,21 +465,4 @@ export function paged(years: Years, open: number, width: number, textWidth: (tex
       .flatMap(({ each, moments }) => moments.filter(inOpen).map((moment) => ({ moment, each })))
       .toSorted((a, b) => b.moment.from - a.moment.from),
   };
-}
-
-const MOST_LINES = 6;
-
-/** Everything that lasted, in as few lines as hold it, for a picture of the whole record. */
-export function linesOf({ rows }: Years): ReadonlyArray<{ readonly moment: Moment; readonly line: number }> {
-  const lines: Array<number> = [];
-  return rows
-    .flatMap(({ moments }) => moments)
-    .filter(({ kind }) => kind === "span")
-    .toSorted((a, b) => a.from - b.from)
-    .map((moment) => {
-      const free = lines.findIndex((last) => last - moment.from <= SHARED);
-      const line = Math.min(free === -1 ? lines.length : free, MOST_LINES - 1);
-      lines[line] = Math.max(moment.to, lines[line] ?? 0);
-      return { moment, line };
-    });
 }
