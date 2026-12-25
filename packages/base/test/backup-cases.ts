@@ -280,6 +280,10 @@ export const backupCases: Record<string, Case> = {
       why({ notes: [note, { ...other, path: note.path.toUpperCase() }], versions: [] }),
       /two notes are at/,
     );
+    const [file] = backup.files;
+    ok(file);
+    for (const path of ["../../etc/passwd", "/etc/passwd", "a//b.pdf", String.raw`a\b.pdf`, "cafe\u0301.pdf"])
+      match(why({ files: [{ ...file, path }] }), /isn't a path a file can have/);
     match(why({ versions: [version, version] }), /history/);
     match(why({ versions: [{ ...version, rev: 99 }] }), /history/);
     match(why({ types: "types: [" }), /types/);

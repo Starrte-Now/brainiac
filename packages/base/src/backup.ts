@@ -212,6 +212,8 @@ function problemIn(backup: Backup): { readonly error: string } | undefined {
   if (new Set(backup.files.map(({ id }) => id)).size !== backup.files.length)
     return damaged("it names a file twice");
   const paths = backup.files.flatMap(({ path }) => (path === null ? [] : [path]));
+  const astray = paths.find((path) => !isPlace(path));
+  if (astray !== undefined) return damaged(`${astray} isn't a path a file can have`);
   if (clashIn(paths) !== undefined) return damaged("two files share a place");
   if (backup.types === null) return undefined;
   try {
@@ -220,6 +222,15 @@ function problemIn(backup: Backup): { readonly error: string } | undefined {
     return damaged("its types can't be read");
   }
   return undefined;
+}
+
+function isPlace(path: string): boolean {
+  try {
+    return normalizePath(path) === path;
+  } catch (error) {
+    if (error instanceof PathError) return false;
+    throw error;
+  }
 }
 
 /** The first path two things share, as a laptop that ignores case or accents sees them. */
