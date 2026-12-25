@@ -105,6 +105,16 @@ export {
   resolveRelation,
 } from "./paths.ts";
 export {
+  breachesOf,
+  broken,
+  brokenNear,
+  ruleIssues,
+  rulesIn,
+  ruleText,
+  type Breach,
+  type Rule,
+} from "./rules.ts";
+export {
   isSite,
   ownershipCode,
   paperTitle,

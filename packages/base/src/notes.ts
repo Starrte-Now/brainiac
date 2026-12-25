@@ -167,6 +167,12 @@ function takenPaths(sql: Sql): Array<string> {
   return [...usedPaths(sql), ...proposed];
 }
 
+/** The notes that hold the person's rules for their agents. */
+export const houseRules = (sql: Sql): Array<NoteRow> =>
+  sql.all<NoteRow>(
+    "SELECT * FROM notes WHERE type = 'Settings' AND deletedAt IS NULL AND fm ->> '$.kind' = 'agents' ORDER BY path",
+  );
+
 export function freePath(sql: Sql, type: string, name: string, id: string): string {
   const folder = manifestOf(sql)?.types[type]?.folder ?? BUILT_IN_TYPES[type]?.folder;
   return freeAt(sql, `${[folder, slug(name) || id.toLowerCase()].filter(Boolean).join("/")}.md`, id);

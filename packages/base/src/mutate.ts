@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 
 import {
   areaClass,
+  breachesOf,
   bodyVerified,
   BUILT_IN_TYPES,
   deepEqual,
@@ -24,13 +25,16 @@ import {
   pathKey,
   relationTo,
   resolveRelation,
+  ruleIssues,
+  rulesIn,
+  ruleText,
   splitNote,
   str,
   ulid,
   validate,
   valueAt,
 } from "@kipi/core";
-import type { Diff, Fields, Issue, Path, PatchOp, PlanItem, YamlValue } from "@kipi/core";
+import type { Breach, Diff, Fields, Issue, Path, PatchOp, PlanItem, Rule, YamlValue } from "@kipi/core";
 
 import { pend, planOf, relationResolver, relationTarget, settle } from "./approvals.ts";
 import type { Effect, Grant, NeedsApproval, Unsigned } from "./approvals.ts";
@@ -48,6 +52,7 @@ import {
   fieldsOf,
   filePaths,
   getNote,
+  houseRules,
   notePaths,
   otherSidecars,
   putNote,
@@ -227,6 +232,39 @@ function frozenBy(
   return followed ? undefined : application;
 }
 
+const rulesOf = (note: NoteRow | undefined): Array<Rule> =>
+  note && note.deletedAt === null ? rulesIn(fieldsOf(note)) : [];
+
+/** Where a change writes what the person's rules never allow, and the note didn't already say it there. */
+function newBreaches(sql: Sql, { before, after }: Effect): Array<Breach> {
+  if (after.deletedAt !== null) return [];
+  const rules = houseRules(sql).flatMap(rulesOf);
+  if (rules.length === 0) return [];
+  const manifest = manifestOf(sql);
+  const had =
+    before && before.deletedAt === null ? breachesOf(rules, fieldsOf(before), before.raw, manifest) : [];
+  return breachesOf(rules, fieldsOf(after), after.raw, manifest).filter(
+    (now) => !had.some((was) => was.field === now.field && was.rule.say === now.rule.say),
+  );
+}
+
+/** What an agent is told. Why the rule is there may be private, so only one that can read the rules hears it. */
+function refusalOf(sql: Sql, { rule, field }: Breach, reader: Principal): string {
+  const seen = houseRules(sql).some(
+    (note) => project(note, reader) && rulesOf(note).some(({ say }) => say === rule.say),
+  );
+  const why = seen && rule.because !== undefined ? ` (${rule.because})` : "";
+  return `${field === "body" ? "The text" : field} says ${ruleText(rule)}, which the person's rules never allow${why}. Nothing was written. Say it another way or leave it out.`;
+}
+
+/** Whether a change takes away or weakens a rule, which is the person's alone to do. */
+function loosensRules({ before, after }: Effect): boolean {
+  const kept = rulesOf(after);
+  return rulesOf(before).some(
+    (rule) => !kept.some((now) => now.say === rule.say && now.unless === rule.unless),
+  );
+}
+
 function judged<T extends { readonly status: string }>(
   sql: Sql,
   ctx: Context,
@@ -315,6 +353,12 @@ function judged<T extends { readonly status: string }>(
               ],
             });
         }
+        // The person may write what they like about themselves, and review tells them. No agent may write it for them. A
+        // connector only passes on what GitHub or ORCID calls something.
+        if (connection && connection.kind !== "connector" && !released) {
+          const breach = effects.flatMap((effect) => newBreaches(sql, effect))[0];
+          if (breach) throw new Held(invalid(breach.field, refusalOf(sql, breach, reader)));
+        }
         if (reader !== PERSON && effects.some((effect) => blindEdge(sql, reader, effect)))
           throw new Held({
             status: "invalid",
@@ -337,7 +381,10 @@ function judged<T extends { readonly status: string }>(
           if (typeof verdict === "object") throw new Held(verdict);
           return result;
         }
-        if (connection.level === "propose" || effects.some((effect) => forOwner(sql, effect)))
+        if (
+          connection.level === "propose" ||
+          effects.some((effect) => forOwner(sql, effect) || loosensRules(effect))
+        )
           throw new Held({ autoApplyAt: null, effects });
         if (verdict) throw new Held(verdict);
         if (connection.holdDays > 0) {
@@ -431,9 +478,12 @@ function check(
     return [{ field: "id", message: "A note's id never changes." }];
   const parsed =
     manifest === undefined ? manifestOf(sql) : manifest === null ? undefined : parseManifest(manifest);
-  const issues = validate(parsed ?? NO_MANIFEST, data, {
-    undeclared: !parsed || (was !== undefined && (was.type ?? undefined) === data["type"]),
-  });
+  const issues = [
+    ...validate(parsed ?? NO_MANIFEST, data, {
+      undeclared: !parsed || (was !== undefined && (was.type ?? undefined) === data["type"]),
+    }),
+    ...ruleIssues(data).map((message) => ({ field: "never", message })),
+  ];
   return issues.length > 0 ? issues : data;
 }
 

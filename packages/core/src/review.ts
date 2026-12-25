@@ -10,7 +10,9 @@ import type { Manifest } from "./schema.ts";
 import { isUlid } from "./ids.ts";
 import { empty, sameValue, valueAt } from "./question-value.ts";
 import { sectionsOf } from "./sections.ts";
-import { driftChecks } from "./profiles.ts";
+import { driftChecks, labelOfSite, siteSays } from "./profiles.ts";
+import { breaches, rulesIn, ruleText } from "./rules.ts";
+import type { Rule } from "./rules.ts";
 
 export interface ReviewNote {
   readonly rev?: number;
@@ -36,6 +38,7 @@ export type Detector =
   | "drift"
   | "dead"
   | "misfiled"
+  | "rule"
   | "unchecked";
 
 export interface Check {
@@ -353,11 +356,44 @@ export function detect(
   expiries(notes, current, resolve, now, add);
   deadLinks(notes, current, resolve, now, add);
   for (const check of driftChecks(notes, now)) add(check);
+  houseRules(current, manifest, add);
   const order = new Map(notes.map((note, i) => [note.id, i]));
   return checks.toSorted((a, b) => (order.get(a.noteId) ?? 0) - (order.get(b.noteId) ?? 0));
 }
 
 type Add = (check: Check) => void;
+
+/** An agent's write that breaks a rule is refused. This finds what was there before the rule, or the person wrote. */
+function houseRules(notes: ReadonlyArray<ReviewNote>, manifest: Manifest | null, add: Add) {
+  for (const settings of notes) {
+    const rules = rulesIn(settings.data);
+    if (rules.length === 0) continue;
+    for (const note of notes) {
+      for (const { rule, field } of breaches(rules, note.data, note.body ?? "", manifest))
+        add({
+          noteId: note.id,
+          detector: "rule",
+          field,
+          evidence: `Says ${ruleText(rule)}, which your rules never allow${because(rule)}`,
+          related: [settings.id],
+        });
+      const synced = note.data["synced"];
+      if (note.data["type"] !== "Profile" || !isFields(synced) || synced["url"] !== note.data["url"])
+        continue;
+      const site = labelOfSite(note.data["site"]);
+      for (const rule of rules)
+        if (siteSays(synced, rule))
+          add({
+            noteId: note.id,
+            detector: "rule",
+            evidence: `${site} says ${ruleText(rule)}, which your rules never allow${because(rule)}`,
+            related: [settings.id],
+          });
+    }
+  }
+}
+
+const because = (rule: Rule) => (rule.because === undefined ? "" : `: ${rule.because}`);
 type Resolve = ReturnType<typeof resolver>;
 
 /** Marking the note correct says a Fact is what it is, so that ends the flag. */
@@ -1102,6 +1138,7 @@ const WRONG = new Set<Detector>([
   "drift",
   "dead",
   "misfiled",
+  "rule",
 ]);
 
 const DATED = new Set<Detector>(["stale", "expiring"]);

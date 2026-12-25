@@ -166,6 +166,10 @@ export const BUILT_IN_TYPES: Manifest["types"] = {
     fields: {
       kind: { values: ["agents", "glossary", "views", "review", "outputs", "diary"], required: true },
       terms: { kind: "mapping", example: "{CGPA: GPA, NTU: Northvale Technical University}" },
+      never: {
+        kind: "list",
+        example: "[CEH, {say: Certified Ethical Hacker, unless: Team Matrix, because: it is a course}]",
+      },
     },
   },
   Document: {

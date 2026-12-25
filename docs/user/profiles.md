@@ -55,6 +55,8 @@ An ORCID profile is also checked for every paper in your record except sensitive
 
 Use `page` for your own website, your page on a company's site, or a CV hosted somewhere public. Kipi looks for each value in the page's text, whatever its spacing or punctuation, and flags the ones the page doesn't show. Give it only values that should be there word for word.
 
+Kipi also flags a page that says something your [`never` list](./customization.md#words-never-to-write-about-you) rules out, such as an old certification claim.
+
 A page that is empty until its scripts run can't be read, and says so. Nothing is flagged as wrong from it.
 
 ## Sites Kipi can't read

@@ -1,6 +1,6 @@
 import { bareDoi, bareOrcid } from "@kipi/base";
 import type { ProfileSeen, ProfileWork } from "@kipi/base";
-import { showsText, titleKey } from "@kipi/core";
+import { brokenNear, showsText, titleKey } from "@kipi/core";
 import type { PaperSays } from "@kipi/core";
 import { type } from "arktype";
 
@@ -256,7 +256,7 @@ function wordsOf(html: string): string {
     });
 }
 
-async function page(web: Web, { url, texts }: Work<"page">): Promise<ProfileSeen> {
+async function page(web: Web, { url, texts, never }: Work<"page">): Promise<ProfileSeen> {
   if (!/^https?:\/\/\S+$/i.test(url.trim())) return { unchecked: "that isn't a web link" };
   const got = await fetchText(web, url.trim(), "text/html");
   if ("unchecked" in got) return got;
@@ -267,6 +267,7 @@ async function page(web: Web, { url, texts }: Work<"page">): Promise<ProfileSeen
     shows: Object.fromEntries(
       Object.entries(texts).map(([field, value]) => [field, { text: value, there: showsText(words, value) }]),
     ),
+    breaks: never.filter((rule) => brokenNear(rule, words)),
   };
 }
 

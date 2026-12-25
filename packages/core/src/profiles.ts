@@ -1,6 +1,8 @@
-import { isFields } from "./note.ts";
+import { isFields, isYamlList } from "./note.ts";
 import type { Fields } from "./note.ts";
 import type { Check, ReviewNote } from "./review.ts";
+import { broken, ruleText } from "./rules.ts";
+import type { Rule } from "./rules.ts";
 
 export const SITES = {
   linkedin: "LinkedIn",
@@ -35,6 +37,18 @@ const LOOK_AGAIN_MS = 90 * 24 * 60 * 60_000;
 const nonEmpty = (value: unknown) => (typeof value === "string" && value.trim() !== "" ? value : undefined);
 export const isSite = (value: unknown): value is Site =>
   typeof value === "string" && Object.hasOwn(SITES, value);
+
+export const labelOfSite = (site: unknown) => (isSite(site) ? SITES[site] : "This profile");
+
+/** Whether a site was seen to say what a rule forbids: in the words it shows, or by name for a page whose text isn't kept. */
+export function siteSays(synced: Fields, rule: Rule): boolean {
+  const { says, never } = synced;
+  const shown = isFields(says) ? Object.values(says).flatMap((text) => nonEmpty(text) ?? []) : [];
+  return (
+    shown.some((text) => broken([rule], text).length > 0) ||
+    (isYamlList(never) && never.includes(titleHash(ruleText(rule))))
+  );
+}
 
 const plain = (text: string, code: string) => text.replaceAll(code, "").replaceAll(/\s+/g, " ").trim();
 const clip = (text: string) => (text.length > 80 ? `${text.slice(0, 79)}…` : text);
