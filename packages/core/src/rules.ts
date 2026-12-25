@@ -14,7 +14,10 @@ export interface Rule {
   readonly because?: string;
 }
 
-const Phrase = type("string").narrow((text) => text.trim() !== "" && text.length <= 200);
+/** Letters as a reader sees them: full-width and styled ones are the plain ones, and invisible ones aren't there. */
+const seen = (text: string) => text.normalize("NFKC").replaceAll(/\p{Default_Ignorable_Code_Point}/gu, "");
+
+const Phrase = type("string").narrow((text) => seen(text).trim() !== "" && text.length <= 200);
 const Entry = Phrase.pipe((say): Rule => ({ say })).or({
   "+": "reject",
   say: Phrase,
@@ -61,27 +64,55 @@ function matcher(words: string): RegExp {
   return new RegExp(`${starts}${escaped}${ends}`, "iu");
 }
 
-/** Letters as a reader sees them: full-width and styled ones are the plain ones, and invisible ones aren't there. */
-const seen = (text: string) => text.normalize("NFKC").replaceAll(/\p{Default_Ignorable_Code_Point}/gu, "");
+/** Comments out, in one pass: a text made of openings with no close must not be scanned once for each. */
+function uncommented(text: string): string {
+  let shown = "";
+  let at = 0;
+  for (;;) {
+    const open = text.indexOf("<!--", at);
+    const close = open === -1 ? -1 : text.indexOf("-->", open + 4);
+    if (close === -1) return shown + text.slice(at);
+    shown += text.slice(at, open);
+    at = close + 3;
+  }
+}
 
-/** Markdown as it reads once shown: a link's words, and no marks around or inside a word. */
+const NAMED: Readonly<Record<string, string>> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  nbsp: " ",
+};
+
+/** `&#67;`, `&#x43;` and `&amp;` as the letters they stand for. */
+export const unescaped = (text: string) =>
+  text.replaceAll(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|([a-z]{2,8}));/gi, (whole, decimal, hex, name) => {
+    if (typeof name === "string") return NAMED[name.toLowerCase()] ?? whole;
+    const code = typeof decimal === "string" ? Number(decimal) : Number.parseInt(String(hex), 16);
+    return code <= 0x10ffff ? String.fromCodePoint(code) : whole;
+  });
+
+/** Markdown as it reads once shown: a link's words, and no marks around or inside a word. Each part is bounded. */
 const shownAs = (text: string) =>
   text
-    .replaceAll(/<!--.*?-->|<\/?[a-z][^<>]*>/gis, "")
-    .replaceAll(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replaceAll(/<\/?[a-z][^<>]{0,2000}>/gi, "")
+    .replaceAll(/!?\[([^[\]]{0,2000})\](?:\([^()]{0,2000}\)|\[[^[\]]{0,200}\])/g, "$1")
     .replaceAll(/\\(?=[^\p{L}\p{N}\s])|[*_~`]/gu, "");
 
 /** The rules this text breaks. Each paragraph answers for itself, so an `unless` at the top excuses nothing below. */
 export function broken(rules: ReadonlyArray<Rule>, text: string): Array<Rule> {
   if (rules.length === 0) return [];
-  const paragraphs = seen(text)
-    .split(/\n\s*\n/)
-    .map((paragraph) => [paragraph, shownAs(paragraph)]);
+  const paragraphs = seen(unescaped(uncommented(text)))
+    .split(/\n[^\S\n]*\n/)
+    .map((paragraph) => ({ written: paragraph, shown: shownAs(paragraph) }));
   return rules.filter(({ say, unless }) => {
     const said = matcher(say);
     const excused = unless === undefined ? undefined : matcher(unless);
     return paragraphs.some(
-      (forms) => forms.some((form) => said.test(form)) && !forms.some((form) => excused?.test(form)),
+      // What excuses the words has to be there for whoever reads it, not in a link's address or a tag.
+      ({ written, shown }) => (said.test(shown) || said.test(written)) && !excused?.test(shown),
     );
   });
 }

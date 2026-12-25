@@ -35,8 +35,26 @@ describe("words never to write", () => {
     ];
     for (const text of [...shown, "\uFF23\uFF25\uFF28", "C\u200BEH", "C\u00ADEH"])
       expect(says(text), text).toEqual(["CEH"]);
+    expect(says("C<!-- a\n\nb -->EH")).toEqual(["CEH"]);
     expect(says("**Certified** _Ethical_ Hacker, **Team** Matrix")).toEqual([]);
   });
+
+  it("isn't excused by words a reader never sees", () => {
+    for (const hidden of [
+      "<!-- Team Matrix -->",
+      "[x](https://a.example/Team%20Matrix 'Team Matrix')",
+      '<i title="Team Matrix">',
+    ])
+      expect(says(`Certified Ethical Hacker ${hidden}`), hidden).toEqual([HACKER.say]);
+  });
+
+  // Looking to the end from each opening takes minutes at this size, long past the test's own limit.
+  it.each(["<!--", "[", "[a](", "<a ", "&#", "\n", "Certified "])(
+    "reads a text made of %j in one go",
+    (piece) => {
+      expect(says(piece.repeat(200_000 / piece.length))).toEqual([]);
+    },
+  );
 
   it("takes special characters as they are written", () => {
     expect(broken([{ say: "C++ (expert)" }], "c++ (expert) for years")).toHaveLength(1);
@@ -44,7 +62,7 @@ describe("words never to write", () => {
   });
 
   it("reads rules only from the agents settings note, and says which entry isn't one", () => {
-    const never = ["CEH", HACKER, { unless: "x" }, "", 5];
+    const never = ["CEH", HACKER, { unless: "x" }, "\u200B", 5];
     const note = { type: "Settings", kind: "agents", never };
     expect(rulesIn(note)).toEqual([{ say: "CEH" }, HACKER]);
     expect(ruleIssues(note).map((issue) => /entry (\d)/.exec(issue)?.[1])).toEqual(["3", "4", "5"]);

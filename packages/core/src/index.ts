@@ -111,6 +111,7 @@ export {
   ruleIssues,
   rulesIn,
   ruleText,
+  unescaped,
   type Breach,
   type Rule,
 } from "./rules.ts";
