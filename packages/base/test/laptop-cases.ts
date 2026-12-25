@@ -1,5 +1,5 @@
 import { MIGRATIONS } from "../src/schema.ts";
-import { lockIdentityFiles } from "../src/vault.ts";
+import { lockIdentityFiles, readWordFiles } from "../src/vault.ts";
 import { deepStrictEqual as same, equal, notEqual, ok } from "node:assert/strict";
 
 import {
@@ -8,6 +8,7 @@ import {
   chunkFile,
   connect,
   dataKey,
+  dueJobs,
   getConnection,
   getFile,
   getNote,
@@ -26,7 +27,7 @@ import {
   sealFile,
 } from "../src/index.ts";
 import type { Connection, Context, Sql } from "../src/index.ts";
-import { PIPELINE } from "../src/pages.ts";
+import { PIPELINE, WORD } from "../src/pages.ts";
 import type { Case } from "./cases.ts";
 
 const T0 = Date.UTC(2026, 10, 15);
@@ -299,6 +300,28 @@ export const laptopCases: Record<string, Case> = {
     migrate(sql);
     same([getFile(sql, card)?.class, getFile(sql, transcript)?.class], ["vault", "sensitive"]);
     same(sql.all("SELECT fileSha FROM chunks"), [{ fileSha: transcript }]);
+  },
+
+  "a Word file added before Kipi could read one is read, and nothing else is": (sql) => {
+    migrate(sql, { to: MIGRATIONS.findIndex((steps) => steps.includes(readWordFiles)) });
+    const [cv, notes] = ["9".repeat(64), "a".repeat(64)];
+    for (const [id, mime] of [
+      [cv, WORD],
+      [notes, "text/plain"],
+    ] as const)
+      sql.all(
+        "INSERT INTO files (sha256, r2Key, mime, bytes, encrypted, pipelineVersion) VALUES (?, ?, ?, 1, 1, ?)",
+        id,
+        id,
+        mime,
+        PIPELINE,
+      );
+    migrate(sql);
+    same(
+      dueJobs(sql, T0).map(({ kind, noteId }) => [kind, noteId]),
+      [["file", `file:${cv}`]],
+    );
+    same([getFile(sql, cv)?.pipelineVersion, getFile(sql, notes)?.pipelineVersion], [0, PIPELINE]);
   },
 
   "a cleared class alone gives a laptop nothing until the checks have run and the person has confirmed": (

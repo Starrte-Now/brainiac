@@ -3,9 +3,9 @@ import {
   chunkNote,
   EMBED_MODEL,
   embedText,
-  extracts,
   inRows,
   isImage,
+  isPdf,
   needsReading,
   pdfHidesText,
   pdfJpegs,
@@ -15,6 +15,7 @@ import {
   readText,
   SLOW,
   splitPages,
+  WORD,
 } from "@kipi/base";
 import type { ChunkInput, Extracted, OcrReading } from "@kipi/base";
 
@@ -117,7 +118,7 @@ export async function consume<Id>(
         await base.projectTold(message.body.jobId);
       } else if (work?.kind === "file") {
         const extracted: Extracted = await extract(env.AI, ocr, env.READER, work);
-        const unread = extracts(work.mime) && extracted.pages?.some(needsReading);
+        const unread = isPdf(work.mime) && extracted.pages?.some(needsReading);
         const found =
           (extracted.text !== undefined && scan(extracted.text).length > 0) ||
           (extracted.ocr ?? []).some((image) => scan(image.text, "ocr").length > 0);
@@ -161,9 +162,33 @@ async function extract(
   file: FileInput,
 ): Promise<Extraction> {
   if (isImage(file.mime)) return readImage(ocr, file.bytes);
-  if (mediaType(file.mime) === "application/pdf") return readPdf(ai, ocr, reader, file);
+  if (isPdf(file.mime)) return readPdf(ai, ocr, reader, file);
+  if (mediaType(file.mime) === WORD) return readDocument(ocr, file);
   const text = readText(file.bytes, file.mime);
   return text === undefined ? { text: undefined, pages: undefined } : { text, pages: [text] };
+}
+
+async function readDocument(ocr: Ocr, file: FileInput): Promise<ImageOnly | TextLayer> {
+  const { readWord } = await import("@kipi/base/word");
+  const word = readWord(file.bytes);
+  if (!word) return { text: undefined, pages: undefined };
+  const { pages, all, more } = word;
+  const readings = await readAll(ocr, word.pictures);
+  return {
+    text: [...pages, all].join("\n"),
+    pages,
+    ...(more && { more }),
+    ...(readings.length > 0 && { ocr: readings }),
+  };
+}
+
+async function readAll(ocr: Ocr, images: ReadonlyArray<Uint8Array>): Promise<Array<OcrReading>> {
+  const readings: Array<OcrReading> = [];
+  for (const image of images) {
+    const reading = await ocr.read(image);
+    if (reading) readings.push(reading);
+  }
+  return readings;
 }
 
 async function readPdf(
@@ -179,11 +204,7 @@ async function readPdf(
     // Metadata (title, keywords) comes before `## Contents`: the checks read it, search never holds it.
     { conversionOptions: { pdf: { metadata: true } } },
   );
-  const readings: Array<OcrReading> = [];
-  for (const jpeg of jpegs) {
-    const reading = await ocr.read(jpeg);
-    if (reading) readings.push(reading);
-  }
+  const readings = await readAll(ocr, jpegs);
   if (result.format === "error")
     return {
       text: undefined,

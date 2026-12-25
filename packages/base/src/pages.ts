@@ -16,7 +16,12 @@ const IMAGES: ReadonlySet<string> = new Set([
 
 export const isImage = (mime: string) => IMAGES.has(mediaType(mime));
 
-export const extracts = (mime: string) => mediaType(mime) === "application/pdf" || isImage(mime);
+export const isPdf = (mime: string) => mediaType(mime) === "application/pdf";
+
+export const WORD = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+
+/** Files whose words a job reads before any check can speak for them. */
+export const extracts = (mime: string) => isPdf(mime) || mediaType(mime) === WORD || isImage(mime);
 
 /**
  * A PDF's pages from `toMarkdown`'s output (`## Contents`, then `### Page 1`, `### Page 2`, ...), or `undefined`

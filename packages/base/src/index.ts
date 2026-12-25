@@ -247,8 +247,8 @@ export {
 export { PERSON, project, type Principal } from "./project.ts";
 export { migrate, SCHEMA_VERSION, schemaVersion } from "./schema.ts";
 export {
-  extracts,
   isImage,
+  isPdf,
   mediaType,
   inRows,
   needsReading,
@@ -257,6 +257,7 @@ export {
   pdfTextUnseen,
   PIPELINE,
   splitPages,
+  WORD,
 } from "./pages.ts";
 export { overLimit, planOf, setBilling, setPlan, type PlanState, type PlanView } from "./plan.ts";
 export {

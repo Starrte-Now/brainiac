@@ -129,7 +129,7 @@ describe("the Your Claude checklist", () => {
       [false, "Its text never reaches agents", null],
     ]);
     expect(shown({ via: "none", why: "unsupported" }, false).steps).toEqual([
-      [false, "Kipi can't read this kind of file", null],
+      [false, "Kipi can't read this file", null],
     ]);
   });
 });

@@ -55,6 +55,7 @@ const SHIPPED: ReadonlyArray<string> = [
   "8bb2cc3f4169ad8d",
   "c745ecd64142ec75",
   "ff57c6fce3adcbb6",
+  "0e5062300f58be00",
 ];
 
 const hash = (steps: ReadonlyArray<unknown>) =>

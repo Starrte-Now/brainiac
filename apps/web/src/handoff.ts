@@ -44,7 +44,7 @@ function fileSteps(reach: Reach): Array<Step> {
           : {
               done: true,
               title: "Text in search",
-              detail: `${pages(reach.pages)}. Your Claude finds it by searching; the picture stays with you.`,
+              detail: `${pages(reach.pages)}. Your Claude finds it by searching; the file itself stays with you.`,
             },
       ];
     }
@@ -115,7 +115,7 @@ function fileSteps(reach: Reach): Array<Step> {
             }
           : {
               done: false,
-              title: "Kipi can't read this kind of file",
+              title: "Kipi can't read this file",
               detail: "Tell your Claude what it says, or upload it as a PDF.",
             },
       ];
