@@ -1,6 +1,6 @@
 import { join } from "node:path";
 
-import type { Page } from "playwright";
+import type { Locator, Page } from "playwright";
 
 import type { Scenario } from "./scenario.ts";
 
@@ -21,6 +21,10 @@ const FILES = [
   { path: "grace/02_Licences/02_BLS.svg", shows: "iframe" },
 ] as const;
 
+/** What a preview says in a file's place: it has no second domain to serve files from. */
+const noFiles = (view: Locator) =>
+  view.getByRole("alert").filter({ hasText: "This stage has no usercontent domain" });
+
 async function add(page: Page, path: string) {
   await page.goto(new URL("/record", page.url()).href);
   await page.locator('input[type="file"]').first().setInputFiles(join(PEOPLE, path));
@@ -39,10 +43,7 @@ export default {
           const view = page.locator(".file-view");
           // One passkey check opens every private file for ten minutes.
           const unlock = view.getByRole("button", { name: "Check with your passkey" });
-          // A preview has no second domain to serve files from, so there the page says so and shows nothing.
-          const unavailable = view
-            .getByRole("alert")
-            .filter({ hasText: "This stage has no usercontent domain" });
+          const unavailable = noFiles(view);
           await unlock.or(view.locator(shows).first()).or(unavailable).waitFor();
           if (new URL(page.url()).hostname.endsWith(".workers.dev") && (await unavailable.isVisible()))
             continue;
@@ -75,9 +76,10 @@ export default {
         await page.getByRole("combobox", { name: "Find anything" }).fill("two evenings");
         await page.getByRole("option", { name: /Community clinic, two evenings/ }).click();
         await page.waitForURL(/\/files\//);
-        await page.getByText("1 of 1", { exact: true }).waitFor();
         if (page.url() === cv || page.url().includes("evenings"))
           throw new Error("The search opened the wrong page, or left her words in its address");
+        const places = page.getByText("1 of 1", { exact: true });
+        await places.or(noFiles(page.locator(".file-view"))).waitFor();
       },
     },
     {
