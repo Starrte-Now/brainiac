@@ -191,18 +191,22 @@ export const fileFormat = (file: Pick<FileItem, "name" | "mime">) =>
 
 const TESTS = /\b(?:ielts|toefl|gre|gmat|sat|ibt|jlpt|pte)\b/gi;
 
+/** Made once: a page writes thousands of dates, and making the format costs far more than using it. */
+const MONTH = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+const DAY = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
 /** A stored value as a person would say it: "2026-11-02" is 2 November 2026, and "ielts-academic" is IELTS Academic. */
 export function plainly(value: string): string {
   const date = /^(\d{4})-(\d{2})(?:-(\d{2}))?$/.exec(value);
   if (date) {
     const at = new Date(`${value.length === 7 ? `${value}-01` : value}T00:00:00Z`);
     if (Number.isNaN(at.getTime())) return value;
-    return at.toLocaleDateString("en-GB", {
-      ...(date[3] && { day: "numeric" as const }),
-      month: "long",
-      year: "numeric",
-      timeZone: "UTC",
-    });
+    return (date[3] ? DAY : MONTH).format(at);
   }
   // Only a slug that names a test: a file name or an address is shown as it is.
   if (!/^[a-z]+(?:-[a-z]+)*$/.test(value) || value.search(TESTS) === -1) return value;

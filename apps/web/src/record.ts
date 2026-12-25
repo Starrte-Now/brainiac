@@ -7,7 +7,7 @@ import {
   isUlid,
   resolveRelation,
 } from "@kipi/core";
-import type { DeletedNote, Manifest } from "@kipi/core";
+import type { DeletedNote, Fields, Manifest } from "@kipi/core";
 import { SyncClient } from "@kipi/sync";
 import { openTabStore } from "@kipi/sync/browser";
 import { useSyncExternalStore } from "react";
@@ -38,6 +38,8 @@ export interface NoteView {
   readonly path: string;
   readonly raw: string;
   readonly class: "normal" | "sensitive";
+  /** Its fields, or undefined when its front-matter can't be read. */
+  readonly data: Fields | undefined;
 }
 
 export type { FileItem, ProposalItem } from "./decode.ts";
@@ -417,6 +419,65 @@ export function useRecord() {
   return { status, client, manifest, files, filesLoaded, schemaLoaded, proposals };
 }
 
+/** What was worked out of a tab's notes. Pages ask for it on every draw, and reading YAML costs more than drawing. */
+interface Read {
+  readonly fields: Map<string, { readonly raw: string; readonly data: Fields | undefined }>;
+  /** Each note's id by the key of its path, until a note changes. */
+  ids: ReadonlyMap<string, string> | undefined;
+}
+const reads = new WeakMap<SyncClient, Read>();
+
+function readOf(sync: SyncClient): Read {
+  const known = reads.get(sync);
+  if (known) return known;
+  const read: Read = { fields: new Map(), ids: undefined };
+  reads.set(sync, read);
+  sync.subscribe((changed) => {
+    read.ids = undefined;
+    for (const id of changed) if (!sync.state.remote.has(id)) read.fields.delete(id);
+  });
+  return read;
+}
+
+/** The fields of a note whose text is `raw`, read once for each text. Undefined when they can't be read. */
+export function fieldsIn(sync: SyncClient, noteId: string, raw: string): Fields | undefined {
+  const { fields } = readOf(sync);
+  const known = fields.get(noteId);
+  if (known?.raw === raw) return known.data;
+  let data: Fields | undefined;
+  try {
+    data = parseNote(raw).data;
+  } catch {}
+  fields.set(noteId, { raw, data });
+  return data;
+}
+
+function idsByPath(sync: SyncClient): ReadonlyMap<string, string> {
+  const read = readOf(sync);
+  if (read.ids) return read.ids;
+  const ids = new Map<string, string>();
+  for (const [id, note] of sync.state.remote) {
+    const key = pathKey(note.path);
+    if (!ids.has(key)) ids.set(key, id);
+  }
+  read.ids = ids;
+  return ids;
+}
+
+const uploadsByPath = new WeakMap<ReadonlyArray<FileItem>, ReadonlyMap<string, FileItem>>();
+
+function byPath(uploads: ReadonlyArray<FileItem>): ReadonlyMap<string, FileItem> {
+  const known = uploadsByPath.get(uploads);
+  if (known) return known;
+  const found = new Map<string, FileItem>();
+  for (const file of uploads) {
+    const key = file.path === null ? undefined : pathKey(file.path);
+    if (key !== undefined && !found.has(key)) found.set(key, file);
+  }
+  uploadsByPath.set(uploads, found);
+  return found;
+}
+
 export function fileOf(uploads: ReadonlyArray<FileItem>, path: string, file: unknown): FileItem | undefined {
   if (typeof file !== "string") return undefined;
   let key: string;
@@ -426,7 +487,7 @@ export function fileOf(uploads: ReadonlyArray<FileItem>, path: string, file: unk
     if (error instanceof PathError) return undefined;
     throw error;
   }
-  return uploads.find((f) => f.path !== null && pathKey(f.path) === key);
+  return byPath(uploads).get(key);
 }
 
 /** The upload a note is about, if it's about one. */
@@ -436,12 +497,7 @@ export function fileOfNote(
   noteId: string,
 ): FileItem | undefined {
   const note = sync.state.remote.get(noteId);
-  if (!note) return undefined;
-  try {
-    return fileOf(uploads, note.path, parseNote(note.raw).data["file"]);
-  } catch {
-    return undefined;
-  }
+  return note && fileOf(uploads, note.path, fieldsIn(sync, noteId, note.raw)?.["file"]);
 }
 
 export function sidecarsOf(
@@ -452,7 +508,7 @@ export function sidecarsOf(
   const key = pathKey(path);
   const sidecars: Array<{ id: string; path: string }> = [];
   for (const [id, note] of sync.state.remote) {
-    const file = parseNote(note.raw).data["file"];
+    const file = fieldsIn(sync, id, note.raw)?.["file"];
     if (typeof file !== "string") continue;
     try {
       if (pathKey(resolveFile(note.path, file)) === key) sidecars.push({ id, path: note.path });
@@ -492,47 +548,17 @@ export async function loadDeleted(signal: AbortSignal): Promise<ReadonlyArray<De
   return answer.value;
 }
 
-const noteTypes = new WeakMap<
-  SyncClient,
-  Map<string, { readonly raw: string; readonly type: string | undefined }>
->();
-
-function typeOf(
-  cache: Map<string, { readonly raw: string; readonly type: string | undefined }>,
-  id: string,
-  raw: string,
-): string | undefined {
-  const cached = cache.get(id);
-  if (cached?.raw === raw) return cached.type;
-  let type: string | undefined;
-  try {
-    const value = parseNote(raw).data["type"];
-    type = typeof value === "string" ? value : undefined;
-  } catch {
-    type = undefined;
-  }
-  cache.set(id, { raw, type });
-  return type;
-}
-
 export function notesOf(sync: SyncClient | undefined, onlyType?: string): Array<NoteView> {
   if (!sync) return [];
-  let cache = noteTypes.get(sync);
-  if (!cache) {
-    cache = new Map();
-    noteTypes.set(sync, cache);
-  }
   const notes: Array<NoteView> = [];
-  const seen = new Set<string>();
   for (const [id, remote] of sync.state.remote) {
     const raw = sync.working(id);
     if (raw === undefined) continue;
-    seen.add(id);
-    const type = typeOf(cache, id, raw);
+    const data = fieldsIn(sync, id, raw);
+    const type = data?.["type"];
     if (type === "Question" || (onlyType !== undefined && type !== onlyType)) continue;
-    notes.push({ id, path: remote.path, raw, class: remote.class });
+    notes.push({ id, path: remote.path, raw, class: remote.class, data });
   }
-  for (const id of cache.keys()) if (!seen.has(id)) cache.delete(id);
   return notes.toSorted((a, b) => a.path.localeCompare(b.path));
 }
 
@@ -548,8 +574,7 @@ export function resolveNote(sync: SyncClient, noteId: string, target: string) {
 /** The note at a path written in the text or the fields of the one at `from`. */
 export function noteAt(sync: SyncClient, from: string, target: string) {
   try {
-    const key = pathKey(resolveRelation(from, target));
-    for (const [id, note] of sync.state.remote) if (pathKey(note.path) === key) return id;
+    return idsByPath(sync).get(pathKey(resolveRelation(from, target)));
   } catch {
     return;
   }

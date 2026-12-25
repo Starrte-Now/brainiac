@@ -1,8 +1,9 @@
-import { overview, parseNote, splitNote } from "@kipi/core";
-import type { Manifest, Overview, QuestionNote, ReviewNote } from "@kipi/core";
+import { overview, splitNote } from "@kipi/core";
+import type { Manifest, Overview, QuestionNote } from "@kipi/core";
 import type { SyncClient } from "@kipi/sync";
 
 import { sign } from "./approve.ts";
+import { fieldsIn } from "./record.ts";
 import type { ProposalItem } from "./record.ts";
 import { ask, errorOf, jsonPost } from "./ask.ts";
 import { stringField } from "./decode.ts";
@@ -35,34 +36,23 @@ export async function openSession(
   return nonce;
 }
 
-const parsed = new Map<string, { readonly raw: string; readonly data: ReviewNote["data"] }>();
-
 export function parsedNotes(
   client: SyncClient | undefined,
   proposals?: ReadonlyArray<ProposalItem> | null,
 ): Array<QuestionNote> {
+  if (!client) return [];
   const notes: Array<QuestionNote> = [];
-  const seen = new Set<string>();
-  for (const [id, remote] of client?.state.remote ?? []) {
-    const raw = client?.working(id);
-    if (raw === undefined) continue;
-    seen.add(id);
-    let entry = parsed.get(id);
-    if (entry?.raw !== raw) {
-      try {
-        entry = { raw, data: parseNote(raw).data };
-      } catch {
-        continue;
-      }
-      parsed.set(id, entry);
-    }
+  for (const [id, remote] of client.state.remote) {
+    const raw = client.working(id);
+    const data = raw === undefined ? undefined : fieldsIn(client, id, raw);
+    if (raw === undefined || !data) continue;
     notes.push({
       id,
       path: remote.path,
       rev: remote.rev,
-      data: entry.data,
+      data,
       class: remote.class,
-      ...(entry.data["type"] === "Project" && {
+      ...(data["type"] === "Project" && {
         body: splitNote(raw).body,
         pending: (proposals ?? []).flatMap((proposal) =>
           proposal.kind === "change"
@@ -76,7 +66,6 @@ export function parsedNotes(
       }),
     });
   }
-  for (const id of parsed.keys()) if (!seen.has(id)) parsed.delete(id);
   return notes.toSorted((a, b) => a.path.localeCompare(b.path));
 }
 
