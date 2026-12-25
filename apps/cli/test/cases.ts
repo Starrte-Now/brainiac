@@ -2366,7 +2366,8 @@ const cases: Record<string, () => Promise<void>> = {
   async "the model's threads start from a compiled kipi, as they do from its source"() {
     const cli = join(import.meta.dirname, "..");
     const binary = join(folder("kipi-threads-"), process.platform === "win32" ? "threads.exe" : "threads");
-    const build = ["build", "--compile", "--root", "src", "test/threads.ts", "src/embed-thread.ts"];
+    const flags = ["--compile", "--splitting", "--root", "src"];
+    const build = ["build", ...flags, "test/threads.ts", "src/embed-thread.ts"];
     for (const command of [
       [process.execPath, "test/threads.ts"],
       [process.execPath, ...build, "--outfile", binary],

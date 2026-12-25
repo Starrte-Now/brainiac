@@ -689,10 +689,10 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
   }
   if (command === "hook") {
     // Claude Code's PreToolUse hook: exit code 2 refuses the call, and the agent reads stderr. No vault, no rules.
-    const { refusal, ToolCall } = await import("./hook.ts");
+    const { refusal, toolCall } = await import("./hook.ts");
     const why =
       vault &&
-      refusal(ToolCall.assert(JSON.parse(await Bun.stdin.text())), vault, {
+      refusal(toolCall(await Bun.stdin.text()), vault, {
         keepSensitive: config.keepSensitive ?? false,
       });
     if (why) {
