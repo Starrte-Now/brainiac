@@ -54,6 +54,8 @@ export default {
       run: async (page) => {
         await page.keyboard.press("3");
         await page.getByRole("heading", { level: 1, name: "No files yet." }).waitFor();
+        const under = Number(await page.evaluate("document.documentElement.scrollHeight - innerHeight"));
+        if (under > 0) throw new Error(`the empty page scrolls ${under}px to nothing`);
         await page.keyboard.press("/");
         const search = page.getByRole("combobox", { name: "Find anything" });
         await search.waitFor();
