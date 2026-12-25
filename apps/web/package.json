@@ -20,7 +20,6 @@
     "@lezer/highlight": "1.2.5",
     "@number-flow/react": "0.6.2",
     "@phosphor-icons/react": "2.1.10",
-    "@pierre/trees": "1.0.0-beta.6",
     "@tanstack/react-router": "1.170.46",
     "@tanstack/react-start": "1.169.5",
     "@ui-sdk/core": "0.1.0-beta.26",

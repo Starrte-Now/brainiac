@@ -6,6 +6,7 @@ import type { BackupView, OpenBackup, Restored } from "../backup.ts";
 import { useLoad } from "../load.ts";
 import { fileSize } from "../names.ts";
 import { useRecord } from "../record.ts";
+import { Bar } from "./Bar.tsx";
 
 const count = (n: number) => n.toLocaleString();
 const many = (n: number, one: string) => `${count(n)} ${one}${n === 1 ? "" : "s"}`;
@@ -244,7 +245,7 @@ function Restore({
               </button>
             )}
           </div>
-          <progress value={step.sent} max={Math.max(1, total)} aria-label="Files sent" />
+          <Bar value={step.sent} max={Math.max(1, total)} label="Files sent" />
           <p className="muted small">
             Your notes appear together at the end. Stop now and this Kipi stays empty.
           </p>

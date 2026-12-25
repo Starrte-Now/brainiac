@@ -30,3 +30,44 @@ export function namedPaths(
   }
   return paths;
 }
+
+/** Every folder on the way to these paths. */
+export const foldersOf = (paths: ReadonlyArray<string>): Array<string> => [
+  ...new Set(
+    paths.flatMap((path) => {
+      const parts = path.split("/").slice(0, -1);
+      return parts.map((_, depth) => parts.slice(0, depth + 1).join("/"));
+    }),
+  ),
+];
+
+const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+
+export const inOrder = (paths: ReadonlyArray<string>) => paths.toSorted(byName.compare);
+
+/** Paths with every word looked for, in a note's name or in a folder's above it. */
+export function matching(paths: ReadonlyArray<string>, query: string): ReadonlyArray<string> {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  return words.length === 0
+    ? paths
+    : paths.filter((path) => words.every((word) => path.toLowerCase().includes(word)));
+}
+
+const SHORT = 20;
+
+/**
+ * The folders that stand open: the ones the person opened, less the ones they closed. Of the rest, a short record is
+ * seen whole; in a long one, one full folder would hide all the others, so only the top ones and the way to the note
+ * being read are open.
+ */
+export const openFolders = (
+  folders: ReadonlyArray<string>,
+  notes: number,
+  chosen: ReadonlyMap<string, boolean>,
+  current: string | undefined,
+): Array<string> =>
+  folders.filter(
+    (folder) =>
+      chosen.get(folder) ??
+      (notes <= SHORT || !folder.includes("/") || current?.startsWith(`${folder}/`) === true),
+  );
