@@ -109,7 +109,6 @@ export function FileText({ file, look }: { readonly file: FileItem; readonly loo
             key={page}
             text={text}
             pageOf={() => undefined}
-            images={false}
             open={() => {}}
             draw={(spot) => (spot.kind === "link" && spot.alone ? spot.label : null)}
           />
