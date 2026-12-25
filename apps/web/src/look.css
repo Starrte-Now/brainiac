@@ -438,6 +438,27 @@ select:focus {
   padding: 24px 24px 80px;
   text-align: center;
 }
+/* It fills what is left of the screen under whatever stands above it, so nobody scrolls to nothing. */
+.app:has(.main > .clear, .files-page > .clear) {
+  display: flex;
+  flex-direction: column;
+}
+.main:has(> .clear, > .files-page > .clear),
+.files-page:has(> .clear) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  width: 100%;
+}
+.main > .clear,
+.files-page > .clear {
+  flex: 1;
+  min-height: 0;
+  padding-bottom: 24px;
+}
+.files-page:has(> .clear) {
+  padding-bottom: 0;
+}
 .clear .mark {
   width: 88px;
   height: 88px;
