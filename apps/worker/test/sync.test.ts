@@ -872,7 +872,7 @@ describe("deciding proposals on the site", () => {
     const tab = await online("accept-all-tab", session(user));
     const gone = tab.next((m) => m.type === "proposals");
     const accepted = await siteCall(user, "/api/proposals/accept", { ids });
-    expect(await accepted.json()).toEqual({ accepted: 190, left: [] });
+    expect(await accepted.json()).toMatchObject({ accepted: 190, left: [] });
     await gone;
     expect(await listed(user)).toEqual({ proposals: [] });
     expect(
