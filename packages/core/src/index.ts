@@ -1,5 +1,4 @@
 export { parsePassport, scan, type Finding, type Passport } from "./checks.ts";
-export { CONTEXT, contextsOf } from "./contexts.ts";
 export { redact } from "./redact.ts";
 export { pageHost, placement, savedDomain, type Placement } from "./domains.ts";
 export { EXTENSION_ORIGIN } from "./extension.ts";
@@ -24,6 +23,7 @@ export { isVaultKind, likelyKind, namesPrivate } from "./file-kinds.ts";
 export type { FileKind } from "./file-kinds.ts";
 export { isUlid, ulid, ulidTime } from "./ids.ts";
 export { recordMap, type RecordMap } from "./map.ts";
+export { CONTEXT, contextsOf } from "./contexts.ts";
 export {
   fromCv,
   fromLinkedIn,
