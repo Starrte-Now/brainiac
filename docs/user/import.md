@@ -29,7 +29,7 @@ kipi import --vault ~/notes                # import an OKF vault folder
 
 ## Accept an import
 
-**Proposals** lists what waits by where it came from, one line each. Press a line to see all of it and accept or reject it alone. **Accept all** takes in everything from that one place, and nothing another agent suggested.
+**Proposals** lists what waits by where it came from, one line each. Press a line to see all of it and accept or reject it alone. **Accept all** takes in everything from that one place, and nothing another agent suggested. **Undo** then takes all of it back with one press, as long as nothing changed since. It deletes at most 5 notes, so a larger import stays. A line that moves a note says where from and where to.
 
 Some changes stay on the page with the reason, for you to decide alone:
 

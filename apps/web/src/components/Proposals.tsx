@@ -8,7 +8,7 @@ import { useState } from "react";
 import { approvePlan } from "../approve.ts";
 import { LIST } from "../motion.ts";
 import { ask, errorOf, jsonPost } from "../ask.ts";
-import { acceptedOf } from "../decode.ts";
+import { acceptedOf, undoneOf } from "../decode.ts";
 import { wordsOf } from "../fields.ts";
 import { loadProposals, useRecord } from "../record.ts";
 import type { ProposalItem } from "../record.ts";
@@ -197,7 +197,7 @@ function lineOf({ items }: ProposalItem, client: ReturnType<typeof useRecord>["c
       title: noteTitle(client, lead.noteId, lead.path) + more,
       value: [
         ...(privacy ? ["Privacy"] : []),
-        ...(path ? ["Moves"] : []),
+        ...(path?.before && path.after ? [`${placeOf(path.before)} \u2192 ${placeOf(path.after)}`] : []),
         ...Object.keys(fields).map((field) => fieldLabel(field)),
         ...(body ? ["Text"] : []),
       ].join(", "),
@@ -241,6 +241,31 @@ function Row({
   );
 }
 
+/** Takes back everything one press accepted. */
+async function undo(runs: ReadonlyArray<string>) {
+  const answer = await ask("/api/proposals/undo", jsonPost({ runs }), undoneOf);
+  if (answer.kind !== "ok")
+    return toast.error(
+      answer.kind === "offline"
+        ? "You're offline, so nothing was undone."
+        : errorOf(answer, "That couldn't be undone."),
+    );
+  const { undone, left } = answer.value;
+  if (left === 0) return toast.success("Undone. Everything is as it was.");
+  return toast.error(
+    `${undone} undone, ${left} stayed: something changed since, or undoing would delete too many notes at once.`,
+  );
+}
+
+/** Where a note goes, as the person knows its folders. */
+const placeOf = (path: string) => {
+  const [area = "", ...rest] = path.split("/").slice(0, -1);
+  if (area === "unorganized") return "Just arrived";
+  if (area === "") return "The top";
+  const name = (rest.at(-1) ?? area).replaceAll("-", " ");
+  return name.charAt(0).toUpperCase() + name.slice(1);
+};
+
 /** What one agent, laptop or connector suggests. Accepting it all together never takes in what another one did. */
 function Group({
   by,
@@ -255,6 +280,7 @@ function Group({
   const [error, setError] = useState<string>();
   const [left, setLeft] = useState<ReadonlyMap<string, string>>(new Map());
   const [only] = proposals;
+  const files = proposals.every(({ items }) => items.some((item) => item.patch.path !== undefined));
   if (only && proposals.length === 1)
     return (
       <li>
@@ -275,7 +301,7 @@ function Group({
           : errorOf(answer, "That didn't go through, so these still wait."),
       );
     }
-    const { accepted } = answer.value;
+    const { accepted, runs } = answer.value;
     const kept = new Map(answer.value.left.map(({ id, why }) => [id, why]));
     setLeft(kept);
     await loadProposals();
@@ -283,6 +309,7 @@ function Group({
     if (accepted > 0 || kept.size > 0)
       toast.success(
         kept.size === 0 ? `${accepted} accepted` : `${accepted} accepted, ${kept.size} still need you`,
+        runs.length > 0 ? { action: { label: "Undo", onClick: () => void undo(runs) } } : undefined,
       );
   };
   return (
@@ -290,7 +317,9 @@ function Group({
       <header>
         <div>
           <h2>{by}</h2>
-          <p className="muted small">{proposals.length} changes</p>
+          <p className="muted small">
+            {files ? `Wants to file ${proposals.length} things` : `${proposals.length} changes`}
+          </p>
         </div>
         <button
           type="button"

@@ -208,8 +208,9 @@ const Fills = type({ fills: Fill.array() });
 export const filesListOf = (body: unknown) => (Files.allows(body) ? body.files : undefined);
 export const proposalsListOf = (body: unknown) => (Proposals.allows(body) ? body.proposals : undefined);
 export const acceptedOf = decode(
-  type({ accepted: "number", left: type({ id: "string", why: "string" }).array() }),
+  type({ accepted: "number", left: type({ id: "string", why: "string" }).array(), runs: "string[]" }),
 );
+export const undoneOf = decode(type({ undone: "number", left: "number" }));
 export const deletedListOf = (body: unknown) => (DeletedNotes.allows(body) ? body.deleted : undefined);
 export const waitingListOf = (body: unknown) => (Approvals.allows(body) ? body.approvals : undefined);
 export const fillsOf = (body: unknown) => (Fills.allows(body) ? body.fills : undefined);

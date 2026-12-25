@@ -21,7 +21,7 @@ import { MANIFEST, manifestVersion } from "./organize.ts";
 import { fromJson, toJson } from "./sql.ts";
 import type { Json, Sql } from "./sql.ts";
 
-const BULK_DELETE = 5;
+export const BULK_DELETE = 5;
 export const BULK_UPDATE = 20;
 const DELETES_MS = 24 * 60 * 60_000;
 

@@ -22,7 +22,7 @@ const ROUTE_WORDS = new Set(
     "feedback files fill fills finish github handoff health install installations invites join kind leave level link login logout look mcp me members move n notes " +
     "oauth-consent oauth-protected-resource onboarding open opensFiles options orcid packet passkey passkeys pdf portal privacy " +
     "profiles proposals questions record reindex remove repositories restore retry review revisions role schema search-sharing secrets seed " +
-    "selection sensitive session setup share sign-in sign-out sync token unindexed unlink usage usage-sharing vault " +
+    "selection sensitive session setup share sign-in sign-out sync token undo unindexed unlink usage usage-sharing vault " +
     "wait-for-index webhook withdraw .well-known"
   ).split(" "),
 );

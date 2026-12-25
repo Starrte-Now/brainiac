@@ -159,6 +159,7 @@ import {
   setBilling,
   setPlan,
   SLOW,
+  undoAccepted,
   undoRun,
   installReminders,
   returnReminders,
@@ -201,6 +202,7 @@ import type {
   Answer,
   Observed,
   AcceptedAll,
+  UndoneAll,
   Approved,
   BackupView,
   Restored,
@@ -1170,6 +1172,15 @@ export class Base extends DurableObject<Env> {
     if ("status" in ctx) return ctx;
     const before = currentSeq(this.sql);
     const result = acceptAll(this.sql, ids, ctx);
+    this.changed(before);
+    return result;
+  }
+
+  undoAccepted(runs: ReadonlyArray<string>, caller: Caller): UndoneAll | Forbidden {
+    const ctx = this.context(caller);
+    if ("status" in ctx) return ctx;
+    const before = currentSeq(this.sql);
+    const result = undoAccepted(this.sql, runs, ctx);
     this.changed(before);
     return result;
   }
