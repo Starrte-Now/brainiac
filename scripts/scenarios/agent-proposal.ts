@@ -31,7 +31,7 @@ export default {
       run: async (page, { agent }) => {
         await page.getByRole("button", { name: "Accept" }).click();
         await page.getByText("Robotics intern", { exact: true }).waitFor({ state: "detached" });
-        await page.getByRole("button", { name: "Folders" }).click();
+        await page.getByRole("button", { name: "Folders", exact: true }).click();
         await page.getByRole("treeitem", { name: "Software Engineering Intern, Acme Robotics" }).click();
         await page.waitForURL(new RegExp(`/n/${ROLE}$`));
         const short = page.getByRole("textbox", { name: /^Title short/ });

@@ -9,7 +9,7 @@ export default {
       name: "agent setup stays reachable after onboarding is dismissed",
       run: async (page) => {
         await page.getByRole("button", { name: "Hide getting started" }).click();
-        await page.getByRole("button", { name: "Folders" }).click();
+        await page.getByRole("button", { name: "Folders", exact: true }).click();
         await page.getByRole("button", { name: "Getting started", exact: true }).waitFor();
         await page
           .locator(".deleted-link")
@@ -108,7 +108,7 @@ export default {
         const overview = new URL("/", page.url()).href;
         const account = page.url();
         await page.goto(overview);
-        await page.getByRole("button", { name: "Folders" }).click();
+        await page.getByRole("button", { name: "Folders", exact: true }).click();
         await page.getByRole("button", { name: "Getting started", exact: true }).click();
         await page.getByText("Waiting for a successful read.").waitFor();
         const result = await agent.call("describe", {});

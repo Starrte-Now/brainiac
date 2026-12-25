@@ -42,7 +42,7 @@ export default {
     {
       name: "she starts a company from the sidebar, and it opens beside her own record",
       run: async (page) => {
-        await page.getByRole("button", { name: "Folders" }).first().click();
+        await page.getByRole("button", { name: "Folders", exact: true }).click();
         await page.getByRole("link", { name: "Start a company" }).click();
         await page.getByLabel("company name *").fill(COMPANY);
         await page.getByLabel("your name *").fill("Priya Nair");

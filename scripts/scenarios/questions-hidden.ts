@@ -52,7 +52,7 @@ export default {
         const relocated = await agent.call("update", { id: movedId, rev: movedRev, move: MOVED_PATH });
         if (!relocated.ok) throw new Error(`move question answered ${JSON.stringify(relocated)}`);
 
-        await page.getByRole("button", { name: "Folders" }).click();
+        await page.getByRole("button", { name: "Folders", exact: true }).click();
         await page.getByRole("treeitem", { name: ORDINARY_TITLE }).waitFor();
         await page.getByRole("treeitem", { name: IN_QUESTIONS_TITLE }).waitFor();
 
@@ -118,7 +118,7 @@ export default {
         const { openId, movedId } = idsOf(tag);
         runs.delete(tag);
 
-        await page.getByRole("button", { name: "Folders" }).click();
+        await page.getByRole("button", { name: "Folders", exact: true }).click();
         await page.getByRole("treeitem", { name: ORDINARY_TITLE }).waitFor();
         await page.getByRole("treeitem", { name: IN_QUESTIONS_TITLE }).waitFor();
         if ((await page.getByRole("treeitem", { name: OPEN_QUESTION }).count()) !== 0)
@@ -136,7 +136,7 @@ export default {
         await page.keyboard.press("Escape");
 
         await page.setViewportSize({ width: 390, height: 844 });
-        await page.getByRole("button", { name: "Folders" }).click();
+        await page.getByRole("button", { name: "Folders", exact: true }).click();
         await page.getByRole("treeitem", { name: ORDINARY_TITLE }).waitFor();
         await page.getByRole("treeitem", { name: IN_QUESTIONS_TITLE }).waitFor();
         if ((await page.getByRole("treeitem", { name: OPEN_QUESTION }).count()) !== 0)
