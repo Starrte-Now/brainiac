@@ -4,13 +4,13 @@ import type { Backup, BackupDraft } from "@kipi/base";
 
 import type { ZipFile } from "./zip.ts";
 
-export const INDEX = "kipi-backup.json";
-export const SEAL = "kipi-backup.seal";
+const INDEX = "kipi-backup.json";
+const SEAL = "kipi-backup.seal";
 
 export const digestOf = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 
 /** Kipi's own mark on an index it wrote. Whoever holds the file can read it, and change it, but can't make this. */
-export const sealOf = (secret: string, digest: string) =>
+const sealOf = (secret: string, digest: string) =>
   createHmac("sha256", secret).update(`kipi-backup:${digest}`).digest("hex");
 
 export function isSealed(secret: string, digest: string, seal: string): boolean {
