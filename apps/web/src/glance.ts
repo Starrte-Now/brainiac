@@ -23,6 +23,25 @@ export function glance(headline: string): Glance {
   return { name, detail, ...(value !== undefined && { value }) };
 }
 
+const ORDINALS = new Intl.PluralRules("en", { type: "ordinal" });
+const ENDINGS: Readonly<Record<string, string>> = { one: "st", two: "nd", few: "rd" };
+const LONG = 30;
+
+/** A detail as a list has room for it: "author 2" said as people do, and a long venue by the short name it ends with. */
+export const shortDetail = (detail: string) =>
+  detail
+    .split(" · ")
+    .map((part) => {
+      const place = /^author (\d+)$/.exec(part)?.[1];
+      if (place) return `${place}${ENDINGS[ORDINALS.select(Number(place))] ?? "th"} author`;
+      const code = /\(([A-Z][\w-]*[A-Z][\w-]*)\)$/.exec(part)?.[1];
+      return code && part.length > LONG ? code : part;
+    })
+    .join(" · ");
+
+/** A year says when, where a score says how well, so a list sets it small. */
+export const isYear = (value: string) => /^(?:19|20)\d\d$/.test(value);
+
 /** The same in as few words as name it: "IELTS Academic 8.0". */
 export function nameAndValue(headline: string): string {
   const { name, value } = glance(headline);

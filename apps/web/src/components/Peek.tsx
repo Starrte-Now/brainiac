@@ -4,7 +4,7 @@ import type { SyncClient } from "@kipi/sync";
 import { CheckCircle, Circle } from "@phosphor-icons/react";
 
 import { fieldsOf, inputOf, typeLabel, typeSpec, wordsOf } from "../fields.ts";
-import { glance, SCORES, scoreOf } from "../glance.ts";
+import { glance, isYear, SCORES, scoreOf } from "../glance.ts";
 import { fieldLabel, nameOf, plainLine } from "../names.ts";
 import { fileOfNote } from "../record.ts";
 import type { FileItem } from "../record.ts";
@@ -32,7 +32,8 @@ export function Peek({
   const note = notes.find(({ id }) => id === item.noteId);
   if (!note) return null;
   const { name, ...glanced } = glance(item.headline);
-  const value = glanced.value ?? scoreOf(note.data);
+  // A paper's year is no score to set large.
+  const value = glanced.value && !isYear(glanced.value) ? glanced.value : scoreOf(note.data);
   const proof = proofOf(client, files, note.id, note.data);
   if (proof) return <Proof proof={proof} value={value} />;
   const file = fileOfNote(client, files, note.id);

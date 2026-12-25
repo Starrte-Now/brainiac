@@ -19,11 +19,11 @@ On a wide screen, the page that proves an item shows beside the list as you poin
 
 **Data** opens with a few items of each kind, anything that looks wrong first. Press a kind at the top, or **Show all**, to see every item of it.
 
-Each line is the item's name, its details and its value, with a mark:
+Each line is the item's name, its details and its value. A long name is cut to one line: point at it to read the whole of it. Only what needs you has a mark. When a kind has nothing left to check, its heading says **all checked**.
 
 | Mark                                          | Meaning                                                        |
 | --------------------------------------------- | -------------------------------------------------------------- |
-| **Checked**                                   | You marked the shown values correct at this version.           |
+| **No mark**                                   | You marked the shown values correct at this version.           |
 | **Looks wrong**                               | A check found something that disagrees. It names the evidence. |
 | **Not checked or not proven**                 | Nobody checked it yet, or nothing in your record backs it.     |
 | **Checked over a year ago, or expiring soon** | Check it again.                                                |

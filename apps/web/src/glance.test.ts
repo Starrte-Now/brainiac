@@ -1,7 +1,7 @@
 import type { Item } from "@kipi/core";
 import { describe, expect, it } from "vite-plus/test";
 
-import { focusOf, glance } from "./glance.ts";
+import { focusOf, glance, isYear, shortDetail } from "./glance.ts";
 
 it("writes a band with its decimal and a whole score without one", () => {
   expect(glance("ielts-academic · 8.0 · 2026-11-02").value).toBe("8.0");
@@ -26,6 +26,20 @@ describe("glance", () => {
     expect(glance("Swahili NER · author 1").value).toBeUndefined();
     expect(glance("LinkedIn")).toEqual({ name: "LinkedIn", detail: "" });
   });
+});
+
+it("says a detail in the words a list has room for", () => {
+  expect(shortDetail("author 2")).toBe("2nd author");
+  expect(shortDetail("author 11")).toBe("11th author");
+  expect(shortDetail("2023 International Conference on Machine Learning (NCIM) · author 1")).toBe(
+    "NCIM · 1st author",
+  );
+  expect(shortDetail("Northvale (NVU) · 2026-11-02")).toBe("Northvale (NVU) · 2026-11-02");
+});
+
+it("knows a year from a score", () => {
+  expect(["2023", "1998"].every(isYear)).toBe(true);
+  expect(["104", "3.71", "2400", "20235"].some(isYear)).toBe(false);
 });
 
 describe("focusOf", () => {

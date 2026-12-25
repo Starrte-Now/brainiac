@@ -385,7 +385,7 @@ const STOPS = [
   {
     target: "marks",
     title: "What's been checked",
-    body: "A tick means you checked the value yourself. Everything else says it hasn't been.",
+    body: "No mark means you checked the value yourself. A circle means nobody has yet, and a warning means something disagrees.",
   },
   {
     target: "find",
