@@ -44,7 +44,7 @@ interface KipiAuth {
   }>;
   use: (session: string) => Promise<boolean>;
   leave: (user?: string) => Promise<string>;
-  signIn: (element: object, landsOn: string) => boolean;
+  signIn: (element: object, landsOn: string, adding?: boolean) => boolean;
   passkeySignIn: () => Promise<boolean>;
 }
 
@@ -61,10 +61,12 @@ async function signInBrowser() {
     return { toJSON: () => ({ id: "passkey-1" }) };
   };
   const sessions: Array<string> = [];
+  const asked: Array<string | undefined> = [];
   const Clerk = {
     __internal_isWebAuthnAutofillSupported: async () => true,
     load: async () => {},
-    mountSignIn: () => {
+    mountSignIn: (_element: object, { oidcPrompt }: { oidcPrompt?: string }) => {
+      asked.push(oidcPrompt);
       shown = Clerk.__internal_isWebAuthnAutofillSupported().then((supported) => {
         if (supported) get({ mediation: "conditional" }).catch(() => {});
       });
@@ -99,7 +101,7 @@ async function signInBrowser() {
       Response.json(path.endsWith("/options") ? { options: {} } : { ticket: "ticket-1" }),
   });
   if (!window.kipiAuth) throw new Error("auth.js set no kipiAuth");
-  return { auth: window.kipiAuth, sessions, formShown: () => shown };
+  return { auth: window.kipiAuth, sessions, asked, formShown: () => shown };
 }
 
 describe("signing in with a passkey", () => {
@@ -111,6 +113,14 @@ describe("signing in with a passkey", () => {
     expect(await auth.passkeySignIn()).toBe(true);
     expect(sessions).toEqual(["session for ticket-1"]);
   });
+});
+
+it("asks Google which account only when one is being added", async () => {
+  const { auth, asked } = await signInBrowser();
+  await auth.ready;
+  auth.signIn({}, "/");
+  auth.signIn({}, "/", true);
+  expect(asked).toEqual([undefined, "select_account"]);
 });
 
 /** `/auth.js` with these people signed in, and what it does to the sessions and to this browser's copies. */

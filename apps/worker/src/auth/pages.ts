@@ -149,7 +149,7 @@ run(async () => {
     // A second time without the site opening in between goes to the page that can say so and stop.
     kipiAuth.go(again ? location.origin + "/" : landsOn);
   }
-  else if (!kipiAuth.signIn(document.getElementById("clerk"), landsOn)) document.getElementById("no-clerk").hidden = false;
+  else if (!kipiAuth.signIn(document.getElementById("clerk"), landsOn, adding)) document.getElementById("no-clerk").hidden = false;
   else if (window.PublicKeyCredential) document.getElementById("passkeys").hidden = false;
 })();
 // A password manager can hold the request for seconds before any prompt shows, so the button says it's working.
@@ -508,11 +508,12 @@ export function authScript(mode: {
         await forget(here.user);
         return "/";
       },
-      signIn: (element, landsOn) => {
+      signIn: (element, landsOn, adding) => {
         // It lands on landsOn (from landing), never on a redirect_url in the address, which Clerk would follow itself.
+        // Adding an account, Google has to ask which: left alone, it signs in the one it used last without a word.
         // Without Clerk's own "Use passkey instead": "Use an older passkey on this browser" above is that, and points a
         // Kipi passkey to the right button.
-        form = { element, props: { forceRedirectUrl: landsOn, signUpForceRedirectUrl: landsOn, withSignUp: true, appearance: skin({ rootBox: { width: "100%" }, ...FLAT, footerAction__usePasskey: { display: "none" } }) } };
+        form = { element, props: { forceRedirectUrl: landsOn, signUpForceRedirectUrl: landsOn, withSignUp: true, ...(adding && { oidcPrompt: "select_account" }), appearance: skin({ rootBox: { width: "100%" }, ...FLAT, footerAction__usePasskey: { display: "none" } }) } };
         showForm();
         return true;
       },
