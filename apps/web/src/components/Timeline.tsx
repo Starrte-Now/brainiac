@@ -177,7 +177,8 @@ export function Timeline({
                     const text = "text" in thing ? thing.text : undefined;
                     return (
                       <Hint
-                        key={moment.noteId}
+                        // A band and a dot are two things: one stretched into the other is an oval on the way.
+                        key={`${moment.noteId} ${thing.as}`}
                         hint={said(moment.name, moment.when)}
                         render={
                           <NoteLink

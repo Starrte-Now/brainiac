@@ -167,13 +167,21 @@ it("opens a year of the timeline, and shows a dot's note beside it", async () =>
     },
     piano(id(1), "facts/one.md", "Grade 6 piano", "date: 2024-03-02\n"),
     piano(id(2), "facts/two.md", "Grade 7 piano", "date: 2024-06-02\n"),
+    piano(id(3), "facts/three.md", "Northvale Festival prize for young musicians", 'date: "2025"\n'),
   );
   await using screen = await render(<Overview />);
   const years = screen.getByRole("region", { name: "Your years" });
   await expect.element(years.getByRole("link", { name: /^Pianist, Northvale Hall/ })).toBeVisible();
   // A folded year is a pile, and pressing it is a way in.
   await expect.element(years.getByRole("link", { name: /^Grade 7/ })).not.toBeInTheDocument();
+  const prize = years.getByRole("link", {
+    name: "Northvale Festival prize for young musicians, Facts, 2025",
+  });
+  await expect.element(prize).toHaveAttribute("data-as", "year");
   await years.getByRole("button", { name: "Facts in 2024: 2" }).click();
+  // A band that becomes a dot is swapped for it. Shrinking into it drew a squashed oval on the way.
+  await expect.element(prize).toHaveAttribute("data-as", "dot");
+  expect(prize.element().getBoundingClientRect().width).toBeLessThan(20);
   await expect
     .element(years.getByRole("button", { name: "2024", exact: true }))
     .toHaveAttribute("aria-pressed", "true");
