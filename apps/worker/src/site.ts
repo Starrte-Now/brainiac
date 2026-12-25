@@ -30,6 +30,7 @@ export type Session = () => Promise<
 const SHA = /^[0-9a-f]{64}$/;
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 const REVIEW_ITEMS = 200;
+const ACCEPT_ITEMS = 500;
 const MIME = /^[a-z0-9][\w.+-]*\/[\w.+-]+$/;
 interface RequestFields {
   readonly approvalId?: unknown;
@@ -43,6 +44,7 @@ interface RequestFields {
   readonly email?: unknown;
   readonly forget?: unknown;
   readonly holdDays?: unknown;
+  readonly ids?: unknown;
   readonly items?: unknown;
   readonly kind?: unknown;
   readonly level?: unknown;
@@ -63,7 +65,7 @@ interface RequestFields {
 
 const isRequestFields = (input: unknown): input is RequestFields =>
   typeof input === "object" && input !== null && !Array.isArray(input);
-const ReviewIds = type(ULID).array();
+const Ulids = type(ULID).array();
 const ApprovalItems = type("unknown").narrow(isPlanItem).array();
 const PERSON: Caller = { actor: "human" };
 
@@ -188,11 +190,18 @@ export async function serveApi(
     const proposals = await record.listProposals(caller);
     return "status" in proposals ? refusal(proposals) : json({ proposals });
   }
+  if (pathname === "/api/proposals/accept" && post) {
+    const ids = body.ids;
+    if (!Ulids.allows(ids) || ids.length === 0 || ids.length > ACCEPT_ITEMS)
+      return failed(400, `Send the ids of the proposals to accept, up to ${ACCEPT_ITEMS}.`);
+    const result = await record.acceptProposals(ids, caller);
+    return "status" in result ? refusal(result) : json(result);
+  }
   const proposal = /^\/api\/proposals\/([0-9A-HJKMNP-TV-Z]{26})$/.exec(pathname)?.[1];
   if (proposal !== undefined && post) return decideProposal(body, record, caller, proposal);
   if (pathname === "/api/review" && post) {
     const ids = body.noteIds;
-    if (!ReviewIds.allows(ids) || ids.length === 0 || ids.length > REVIEW_ITEMS)
+    if (!Ulids.allows(ids) || ids.length === 0 || ids.length > REVIEW_ITEMS)
       return failed(400, `Send the ids of the notes to review, up to ${REVIEW_ITEMS}.`);
     return json({ nonce: await record.startReview(ids, caller) });
   }

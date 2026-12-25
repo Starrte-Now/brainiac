@@ -2,6 +2,7 @@ import { purgeFiles } from "./jobs.ts";
 import { deepEqual, holdsGrades, NoteParseError, parseNote, patch, PatchError, splitNote } from "@kipi/core";
 import type { Diff, Fields, PatchOp, PlanItem } from "@kipi/core";
 
+import { BULK_UPDATE } from "./approvals.ts";
 import type { NeedsApproval } from "./approvals.ts";
 import { memberName } from "./company.ts";
 import { connectionName, connectionOf, isSeat, principalOf } from "./connections.ts";
@@ -191,6 +192,74 @@ export function decide(sql: Sql, proposalId: string, decision: "accept" | "rejec
   return refused("Schema proposals are decided in organize.");
 }
 
+export interface AcceptedAll {
+  readonly accepted: number;
+  readonly left: ReadonlyArray<{ readonly id: string; readonly why: string }>;
+}
+
+function whyLeft(result: Exclude<Decided, { readonly status: "applied" }>): string {
+  switch (result.status) {
+    case "needsApproval":
+      return "This changes a value you verified, so accept it on its own with your passkey.";
+    case "conflict":
+      return "The note changed since this was proposed, so it's now a conflict for you to pick.";
+    case "invalid":
+      return result.issues.map((issue) => issue.message).join(" ");
+    case "forbidden":
+      return result.reason;
+    case "proposed":
+    case "rejected":
+    case "withdrawn":
+      return "This change is still waiting.";
+  }
+}
+
+/**
+ * Accepts each change on its own, so one that can't go in leaves the rest accepted. A conflict is the person's pick.
+ * One press takes in any number of new notes, but it never deletes one, and it changes no more of the notes already
+ * there than one change may without a passkey.
+ */
+export function acceptAll(sql: Sql, ids: ReadonlyArray<string>, ctx: Context): AcceptedAll | Forbidden {
+  if (ctx.connection) return { status: "forbidden", reason: "Only you decide proposals." };
+  let accepted = 0;
+  let changed = 0;
+  const left: Array<{ id: string; why: string }> = [];
+  for (const id of new Set(ids)) {
+    const proposal = openProposal(sql, id);
+    // Decided or withdrawn since the page showed it: nothing is left to say about it.
+    if (!proposal) continue;
+    if (proposal.kind !== "change") {
+      left.push({ id, why: "Two versions disagree, so this one is yours to pick." });
+      continue;
+    }
+    const items = fromJson(proposal.patch);
+    if (items.some((item) => item.patch.live?.after === false)) {
+      left.push({ id, why: "This deletes a note, so accept it on its own." });
+      continue;
+    }
+    const existing = items.filter((item) => item.baseRev > 0).length;
+    if (existing > 0 && changed + existing > BULK_UPDATE) {
+      left.push({
+        id,
+        why: `Up to ${BULK_UPDATE} of the notes you have change at once. Look at what changed, then accept the rest.`,
+      });
+      continue;
+    }
+    try {
+      const result = decide(sql, id, "accept", ctx);
+      if (result.status === "applied") {
+        accepted++;
+        changed += existing;
+      } else left.push({ id, why: whyLeft(result) });
+    } catch (error) {
+      // oxlint-disable-next-line no-console -- the record's error log: Workers Logs.
+      console.error("proposal failed to apply", id, error);
+      left.push({ id, why: "This one didn't go through. Try it on its own." });
+    }
+  }
+  return { accepted, left };
+}
+
 export function proposalNotes(
   sql: Sql,
   proposal:
@@ -234,6 +303,8 @@ export interface Pending {
   readonly id: string;
   readonly kind: "change" | "conflict";
   readonly by: string;
+  /** Who sent it, whatever name they go by: two can share one. */
+  readonly from: string;
   readonly items: ReadonlyArray<PlanItem>;
   readonly autoApplyAt: number | null;
 }
@@ -279,6 +350,7 @@ export function pending(sql: Sql, reader: Principal): Array<Pending> {
           id: proposal.id,
           kind: proposal.kind,
           by: proposer(sql, proposal.actor),
+          from: proposal.actor,
           items,
           autoApplyAt: proposal.autoApplyAt,
         },
