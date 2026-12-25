@@ -21,6 +21,8 @@ kipi daemon run [--vault <dir>] [--server <url>] [--repair]
 kipi daemon install [--vault <dir>] [--server <url>]
 kipi daemon uninstall
 kipi mcp serve [--server <url>] [--background]
+kipi ask <question> [--json]
+kipi tell <text> [--sensitive]
 kipi scan <file or folder>...
 kipi import [<file or folder>...] [--vault <folder>]
 kipi questions [--all] [--json]
@@ -81,6 +83,7 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
       undo: { type: "boolean" },
       all: { type: "boolean" },
       json: { type: "boolean" },
+      sensitive: { type: "boolean" },
       background: { type: "boolean" },
       "offline-model": { type: "string" },
     },
@@ -363,6 +366,56 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
       if (values.json) return console.log(JSON.stringify(answer, null, 2));
       for (const line of questionsReport(answer, config.server, Date.now(), values.all ?? false))
         console.log(line);
+    } catch (error) {
+      fail(error instanceof Error ? error.message : String(error));
+    }
+    return;
+  }
+  if (command === "ask") {
+    const question = [sub, ...rest].filter((word) => word !== undefined).join(" ");
+    if (question.trim() === "") fail('kipi ask "<question>"');
+    if (!config.server || !token) fail("kipi ask needs kipi login first.");
+    const [{ callRecord, Unreachable }, { askReport }] = await Promise.all([
+      import("./record.ts"),
+      import("./ask.ts"),
+    ]);
+    const args = { mode: "context", question };
+    try {
+      let from: "record" | "copy" = "record";
+      const answer = await callRecord(config.server, token, "ask", args).catch(async (error: unknown) => {
+        if (!(error instanceof Unreachable)) throw error;
+        const { localCopy } = await import("./offline.ts");
+        const copy = await localCopy({
+          vault,
+          deviceId: config.deviceId,
+          token,
+          keepSensitive: config.keepSensitive ?? false,
+          files: config.files !== false,
+        }).call("ask", args);
+        if (!copy.ok) throw new Error(copy.error);
+        from = "copy";
+        return copy.value;
+      });
+      if (values.json) return console.log(JSON.stringify(answer, null, 2));
+      for (const line of askReport(answer, from)) console.log(line);
+    } catch (error) {
+      fail(error instanceof Error ? error.message : String(error));
+    }
+    return;
+  }
+  if (command === "tell") {
+    const said = [sub, ...rest].filter((word) => word !== undefined).join(" ");
+    const text = said !== "" || process.stdin.isTTY ? said : await Bun.stdin.text();
+    if (text.trim() === "") fail('kipi tell "<text>", or pipe the text in.');
+    if (!config.server || !token) fail("kipi tell needs kipi login first.");
+    const [{ callRecord }, { tell }] = await Promise.all([import("./record.ts"), import("./tell.ts")]);
+    const { server } = config;
+    try {
+      console.log(
+        await tell(text, { sensitive: values.sensitive ?? false }, (args) =>
+          callRecord(server, token, "add", args),
+        ),
+      );
     } catch (error) {
       fail(error instanceof Error ? error.message : String(error));
     }

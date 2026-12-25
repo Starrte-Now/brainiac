@@ -58,7 +58,7 @@ The notes and the files beside them come at the next sync. Passports, IDs, visas
 
 | Feature                      | Cloud (nothing on disk)                                     | Local copy                                                                           |
 | ---------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| Capture text, files, links   | Site upload, your agent's `add`, `kipi import`              | Same                                                                                 |
+| Capture text, files, links   | Site upload, your agent's `add`, `kipi tell`, `kipi import` | Same                                                                                 |
 | Filing your inbox            | Your agent ("file my inbox")                                | Same, or [background filing](#background-filing) on your subscription                |
 | Files                        | Upload and open on the site                                 | Also sync with the folder, except [vault documents](#files)                          |
 | Editing                      | Site editor, live                                           | Any editor or Obsidian, live                                                         |
