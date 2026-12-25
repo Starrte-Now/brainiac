@@ -15,7 +15,7 @@ const SHOWN = 8;
 
 const FONT = '500 14px "Funnel Sans Variable", system-ui, sans-serif';
 let ruler: CanvasRenderingContext2D | null | undefined;
-function textWidth(text: string) {
+export function textWidth(text: string) {
   ruler ??= document.createElement("canvas").getContext("2d");
   if (!ruler) return text.length * 8;
   ruler.font = FONT;
@@ -63,13 +63,11 @@ const said = (name: string, when: string) => (
 /** The record laid out in years: what lasted as bars, what happened as dots, and what's still to come. */
 export function Timeline({
   years,
-  beside,
   open,
   onPoint,
 }: {
   readonly years: Years;
-  /** Whether a note opens beside the record, and the one that is open there. */
-  readonly beside: boolean;
+  /** The note open beside the record. */
   readonly open: string | undefined;
   readonly onPoint: (noteId: string) => void;
 }) {
@@ -92,7 +90,7 @@ export function Timeline({
 
   const link = (moment: Moment, label: string) => ({
     noteId: moment.noteId,
-    beside,
+    beside: true,
     open,
     className: "moment",
     "data-going": moment.going || undefined,

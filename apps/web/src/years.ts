@@ -2,7 +2,7 @@ import { isFields, isUlid, str, ulidTime } from "@kipi/core";
 import type { Fields, Item, YamlValue } from "@kipi/core";
 
 import { nameAndValue } from "./glance.ts";
-import { groupLabel, groupRank, plainly } from "./names.ts";
+import { fieldLabel, groupLabel, groupRank, plainly } from "./names.ts";
 
 /** One thing on the timeline: something that lasted, something that happened, or a deadline still to come. */
 export interface Moment {
@@ -26,6 +26,8 @@ export interface Moment {
 export interface Row {
   readonly label: string;
   readonly of: "place" | "kind";
+  /** What one thing on it is: "Paper" on the row of papers. */
+  readonly each: string;
   /** What the row comes to, where its dots can't say it. */
   readonly sum: string;
   readonly moments: ReadonlyArray<Moment>;
@@ -88,6 +90,7 @@ const isSnapshot = (noteId: string, at: number) =>
 
 interface Found {
   readonly label: string;
+  readonly each: string;
   readonly of: Row["of"];
   readonly rank: number;
   readonly first: boolean;
@@ -109,7 +112,7 @@ function found(item: Item, data: Fields, today: number): Found | undefined {
   const first = data["position"] === 1;
   const from = yearOf(data["start"]);
   if (from !== undefined) {
-    const row = { label: place ?? name, of: "place", rank: 0, first } as const;
+    const row = { label: place ?? name, each: "", of: "place", rank: 0, first } as const;
     const going = data["current"] === true;
     const end = going ? today : endOf(data["end"]);
     const start = said(data["start"]);
@@ -140,7 +143,13 @@ function found(item: Item, data: Fields, today: number): Found | undefined {
     };
   }
   const deadline = type === "Application" ? yearOf(data["deadline"]) : undefined;
-  const kind = { label: groupLabel(type), of: "kind", rank: groupRank(type), first } as const;
+  const kind = {
+    label: groupLabel(type),
+    each: fieldLabel(type.replaceAll(/(?<=[a-z])(?=[A-Z])/g, " ").toLowerCase()),
+    of: "kind",
+    rank: groupRank(type),
+    first,
+  } as const;
   if (deadline !== undefined)
     return deadline < today
       ? undefined
@@ -164,7 +173,7 @@ function found(item: Item, data: Fields, today: number): Found | undefined {
   if (type === "Fact" && !award && isSnapshot(noteId, at)) return undefined;
   return {
     ...kind,
-    ...(award && { label: groupLabel("Award"), rank: groupRank("Award") }),
+    ...(award && { label: groupLabel("Award"), each: "Award", rank: groupRank("Award") }),
     moment: { ...base, kind: "day", from: at, to: at, when: said(day), loose: yearOnly(day) },
   };
 }
@@ -200,7 +209,15 @@ export function yearsOf(
     .flatMap((row): Array<Row> => {
       const [one] = row;
       return one
-        ? [{ label: one.label, of: one.of, sum: sumOf(row), moments: row.map(({ moment }) => moment) }]
+        ? [
+            {
+              label: one.label,
+              each: one.each,
+              of: one.of,
+              sum: sumOf(row),
+              moments: row.map(({ moment }) => moment),
+            },
+          ]
         : [];
     });
   const thisYear = Math.floor(now);
@@ -282,6 +299,13 @@ const TIGHT = 4;
 /** Two jobs a month apart share that month: one is written as ending in it, the next as starting in it. */
 const SHARED = 1.05 / 12;
 
+/** The name of a job, or its first words, if its bar has room. */
+function nameIn(moment: Moment, width: number, textWidth: (text: string) => number) {
+  const names = [moment.name, shortly(moment)];
+  return fitting(names, width - 2 * PAD, textWidth) ?? fitting(names, width - 2 * TIGHT, textWidth);
+}
+const shortly = ({ name }: Moment) => name.split(",")[0] ?? name;
+
 function lasted(row: Row, at: (t: number) => number, textWidth: (text: string) => number): Array<Drawn> {
   const lanes: Array<{
     last: number;
@@ -306,9 +330,7 @@ function lasted(row: Row, at: (t: number) => number, textWidth: (text: string) =
       const left = at(from);
       if (moment.kind !== "span") return { as: "dot", moment, lane, left };
       const width = Math.max(at(to) - left - (moment.going ? 0 : 2), 6);
-      const names = [moment.name, moment.name.split(",")[0] ?? moment.name];
-      const text = fitting(names, width - 2 * PAD, textWidth) ?? fitting(names, width - 2 * TIGHT, textWidth);
-      return { as: "bar", moment, lane, left, width, text };
+      return { as: "bar", moment, lane, left, width, text: nameIn(moment, width, textWidth) };
     }),
   );
 }
@@ -331,20 +353,31 @@ function happened(
     const room = width - 12;
     if (only?.loose && inside.length === 1 && textWidth(only.name) <= room - 2 * PAD)
       return [{ as: "year", moment: only, left: left + 6, width: room, lane: 0, text: only.name }];
-    // Where each level is free again: things too close to stand side by side stack up.
-    const levels: Array<number> = [];
-    return inside
-      .map((moment) => ({ moment, x: at(moment.loose ? year + 0.5 : moment.from) }))
-      .toSorted((a, b) => a.x - b.x)
-      .map(({ moment, x }): Drawn => {
-        const middle = Math.min(Math.max(x, left + DOT / 2 + 2), left + width - DOT / 2 - 2);
-        const level = levels.findIndex((free) => middle >= free);
-        const lane = level === -1 ? levels.length : level;
-        levels[lane] = middle + DOT + 2;
-        return { as: moment.kind === "deadline" ? "flag" : "dot", moment, left: middle, lane };
-      });
+    return stacked(inside, { year, left, width }, at);
   });
 }
+
+/** The dots of a year. Things too close to stand side by side stack up. */
+function stacked(
+  moments: ReadonlyArray<Moment>,
+  { year, left, width }: Pick<Year, "year" | "left" | "width">,
+  at: (t: number) => number,
+): Array<Drawn> {
+  // Where each level is free again.
+  const levels: Array<number> = [];
+  return moments
+    .map((moment) => ({ moment, x: at(moment.loose ? year + 0.5 : moment.from) }))
+    .toSorted((a, b) => a.x - b.x)
+    .map(({ moment, x }): Drawn => {
+      const middle = Math.min(Math.max(x, left + DOT / 2 + 2), left + width - DOT / 2 - 2);
+      const level = levels.findIndex((free) => middle >= free);
+      const lane = level === -1 ? levels.length : level;
+      levels[lane] = middle + DOT + 2;
+      return { as: moment.kind === "deadline" ? "flag" : "dot", moment, left: middle, lane };
+    });
+}
+
+const lanesOf = (drawn: ReadonlyArray<Drawn>) => Math.max(...drawn.map(({ lane }) => lane + 1), 1);
 
 export interface Laid {
   readonly row: Row;
@@ -370,7 +403,123 @@ export function layOut(
     rows: years.rows.map((row) => {
       const drawn =
         row.of === "place" ? lasted(row, at, textWidth) : happened(row, widths, open, at, textWidth);
-      return { row, drawn, lanes: Math.max(...drawn.map(({ lane }) => lane + 1), 1) };
+      return { row, drawn, lanes: lanesOf(drawn) };
     }),
   };
+}
+
+/** What a page keeps clear at its left edge, where names stay as the bars under them go by. */
+const EDGE = 24;
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** The months of a year something took: "Feb to Mar". */
+function monthsIn({ from, to }: Moment, year: number): string {
+  const first = MONTHS[Math.floor((Math.max(from, year) - year) * 12 + 1e-6)];
+  const last = MONTHS[Math.ceil((Math.min(to, year + 1) - year) * 12 - 1e-6) - 1];
+  return first === last || last === undefined ? `${first}` : `${first} to ${last}`;
+}
+
+/** A date whose year is already said: "18 November 2026" is "18 Nov". */
+export const dayIn = ({ when, loose }: Moment) =>
+  when
+    .replace(/^due /, "")
+    .replace(/(?<=\D) \d{4}$/, "")
+    .replace(/([A-Z][a-z]{2})[a-z]+/, loose ? "$&" : "$1");
+
+export interface Listed {
+  readonly moment: Moment;
+  readonly each: string;
+}
+
+export interface Paged {
+  readonly now: number;
+  readonly places: ReadonlyArray<
+    Laid & {
+      /** Someone was there in the open year. */
+      readonly here: boolean;
+      /** The jobs whose bars have no room for their names. */
+      readonly unsaid: string;
+    }
+  >;
+  /** Every year's dots, so the next year's are there as it is swiped in. */
+  readonly dots: ReadonlyArray<Drawn>;
+  /** How high the open year's dots stack. None, if nothing happened. */
+  readonly levels: number;
+  /** What happened in the open year, the most of a kind first, and all of it from the latest. */
+  readonly counts: ReadonlyArray<readonly [label: string, each: string, many: number]>;
+  readonly listed: ReadonlyArray<Listed>;
+}
+
+/** The same record on a phone, where a year is a page as wide as the screen and a swipe turns it. */
+export function paged(years: Years, open: number, width: number, textWidth: (text: string) => number): Paged {
+  const at = (t: number) => (t - years.from) * width;
+  const [pageLeft, pageRight] = [at(open), at(open + 1)];
+  const inOpen = ({ from, to, kind }: Moment) =>
+    kind === "span" ? from < open + 1 && to > open : Math.floor(from) === open;
+  const things = years.rows.filter(({ of }) => of === "kind");
+  const happening = things.flatMap(({ moments }) => moments);
+  const dots = Array.from({ length: years.to - years.from }, (_, i) => years.from + i).flatMap((year) =>
+    stacked(
+      happening.filter(({ from }) => Math.floor(from) === year),
+      { year, left: at(year), width },
+      at,
+    ),
+  );
+  const openDots = dots.filter((drawn) => drawn.as !== "pile" && inOpen(drawn.moment));
+  return {
+    now: at(years.now),
+    places: years.rows
+      .filter(({ of }) => of === "place")
+      .map((row) => {
+        const drawn = lasted(row, at, textWidth).map((one): Drawn => {
+          if (one.as !== "bar" || !inOpen(one.moment)) return one;
+          // Only the part of the bar on this page can say its name.
+          const room = Math.min(one.left + one.width, pageRight) - Math.max(one.left, pageLeft + EDGE);
+          return { ...one, text: nameIn(one.moment, room, textWidth) };
+        });
+        const here = drawn.flatMap((one) =>
+          one.as !== "pile" && inOpen(one.moment)
+            ? [{ moment: one.moment, named: "text" in one && one.text !== undefined }]
+            : [],
+        );
+        const unsaid = here.filter(({ named }) => !named).map(({ moment }) => moment);
+        return {
+          row,
+          drawn,
+          lanes: lanesOf(drawn),
+          here: here.length > 0,
+          unsaid: unsaid
+            .map((moment) =>
+              here.length === 1 ? moment.name : `${shortly(moment)}, ${monthsIn(moment, open)}`,
+            )
+            .join("; "),
+        };
+      }),
+    dots,
+    levels: openDots.length > 0 ? lanesOf(openDots) : 0,
+    counts: things
+      .map(({ label, each, moments }) => [label, each, moments.filter(inOpen).length] as const)
+      .filter(([, , many]) => many > 0)
+      .toSorted(([, , a], [, , b]) => b - a),
+    listed: things
+      .flatMap(({ each, moments }) => moments.filter(inOpen).map((moment) => ({ moment, each })))
+      .toSorted((a, b) => b.moment.from - a.moment.from),
+  };
+}
+
+const MOST_LINES = 6;
+
+/** Everything that lasted, in as few lines as hold it, for a picture of the whole record. */
+export function linesOf({ rows }: Years): ReadonlyArray<{ readonly moment: Moment; readonly line: number }> {
+  const lines: Array<number> = [];
+  return rows
+    .flatMap(({ moments }) => moments)
+    .filter(({ kind }) => kind === "span")
+    .toSorted((a, b) => a.from - b.from)
+    .map((moment) => {
+      const free = lines.findIndex((last) => last - moment.from <= SHARED);
+      const line = Math.min(free === -1 ? lines.length : free, MOST_LINES - 1);
+      lines[line] = Math.max(moment.to, lines[line] ?? 0);
+      return { moment, line };
+    });
 }

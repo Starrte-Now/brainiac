@@ -3060,7 +3060,7 @@ button.year:not(.ghost)[aria-pressed="true"] {
   border-radius: 9px;
   line-height: 34px;
   text-align: left;
-  overflow: hidden;
+  overflow: clip;
 }
 .moment[data-as="bar"] {
   background: var(--border-strong);
@@ -3174,21 +3174,192 @@ button.pile-of:not(.ghost)[data-size="count"] {
   font-weight: 400;
   opacity: 0.8;
 }
-@media (max-width: 760px) {
-  .timeline {
-    --names: 0px;
-  }
-  .timeline li {
-    display: block;
-    padding: 5px 0;
-  }
-  .whose {
-    display: flex;
-    gap: 8px;
-    align-items: baseline;
-    padding: 0 0 5px 2px;
-    white-space: nowrap;
-  }
+
+/* The same on a phone, where a year is a page as wide as the screen */
+.year-pages {
+  --edge: 24px;
+  margin: 0 0 26px;
+}
+/* The whole record in small, with the open year behind it sliding as the pages turn. */
+.year-map {
+  position: relative;
+}
+.year-map-open {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 11px;
+  background: var(--bg-input);
+  transform: translateX(calc(var(--at, 0) * 100%));
+}
+.year-map :is(i, b) {
+  position: absolute;
+  background: var(--fg);
+  pointer-events: none;
+}
+.year-map i {
+  min-width: 3px;
+  height: 4px;
+  border-radius: 4px;
+}
+.year-map i:not([data-going]) {
+  background: var(--border-strong);
+}
+.year-map b {
+  width: 5px;
+  height: 5px;
+  margin-left: -2.5px;
+  border-radius: 50%;
+}
+.year-map button:not(.ghost) {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  min-height: 0;
+  padding: 0 0 7px;
+  border: 0;
+  border-radius: 11px;
+  background: none;
+  color: var(--fg-faint);
+  font-size: var(--small);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.year-map button:not(.ghost):is(:hover, :active) {
+  background: none;
+  transform: none;
+  scale: none;
+}
+.year-map button:not(.ghost)[aria-pressed="true"] {
+  color: var(--fg);
+  font-weight: 600;
+}
+.year-turn {
+  margin: 14px calc(-1 * var(--edge)) 0;
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+.year-reel {
+  position: relative;
+}
+.year-months {
+  display: flex;
+}
+.year-months > span {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(12, 1fr);
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+.year-months small {
+  color: var(--fg-faint);
+  font-size: 14px;
+  text-align: center;
+}
+.year-reel > ul,
+.year-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* A place nobody was at that year closes up, and opens again on the way back. */
+.year-reel li {
+  height: auto;
+  padding-top: 8px;
+  overflow: clip;
+  transition:
+    height 260ms var(--ease),
+    padding 260ms var(--ease),
+    opacity 200ms ease,
+    visibility 260ms;
+}
+.year-reel li[data-away] {
+  visibility: hidden;
+  height: 0;
+  padding-top: 0;
+  opacity: 0;
+}
+/* Names stay at the edge while their bars go by. */
+.year-pages :is(.whose, .year-dots p) {
+  position: sticky;
+  left: var(--edge);
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  width: calc(100vw - 2 * var(--edge));
+  margin: 0;
+  padding: 0 0 5px;
+  font-size: var(--small);
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.year-pages .whose > span {
+  flex: none;
+}
+.year-dots p {
+  gap: 14px;
+}
+.year-dots small {
+  color: var(--fg-muted);
+  font-size: var(--small);
+  font-weight: 400;
+}
+.year-pages .moment > span {
+  position: sticky;
+  left: var(--edge);
+  display: inline-block;
+}
+.year-dots {
+  position: relative;
+  margin-top: 8px;
+  overflow: clip;
+  transition: height 260ms var(--ease);
+}
+.year-now {
+  position: absolute;
+  inset: 24px auto 0;
+  border-left: 2px solid var(--fg);
+  pointer-events: none;
+}
+.year-list {
+  padding-top: 6px;
+}
+.year-list li + li {
+  border-top: 1px solid var(--border);
+}
+.year-list a {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr) auto;
+  gap: 4px;
+  align-items: center;
+  min-height: 46px;
+  color: var(--fg);
+  text-decoration: none;
+}
+.year-list time,
+.year-list small {
+  color: var(--fg-muted);
+  font-size: var(--small);
+  font-variant-numeric: tabular-nums;
+}
+.year-list span {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.year-pages > .ghost {
+  margin-left: -18px;
+}
+.year-empty {
+  margin: 14px 0 0;
+  color: var(--fg-muted);
 }
 
 /* Folders, by name */
