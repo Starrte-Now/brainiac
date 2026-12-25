@@ -48,6 +48,9 @@ const PLACES = [
   { to: "/diary", label: "Diary", icon: CalendarBlank },
 ] as const;
 
+/** Where Account's own bar sends Find (apps/worker/src/auth/pages.ts): that page has nothing to look through. */
+const FIND = "#find";
+
 /** By now the last part of a page has come in. */
 const WAVE_MS = 700;
 
@@ -124,7 +127,7 @@ export function Shell({
 }) {
   const { status, client, files } = useRecord();
   const [drawer, setDrawer] = useState(false);
-  const [palette, setPalette] = useState(false);
+  const [palette, setPalette] = useState(() => location.hash === FIND);
   const [help, setHelp] = useState(false);
   useHotkeys({
     find: () => setPalette(true),
@@ -158,6 +161,10 @@ export function Shell({
   }, [pathname, status]);
   useEffect(() => void start(), []);
   useEffect(followDevice, []);
+  // Found once: coming back to this page later isn't asking again.
+  useEffect(() => {
+    if (location.hash === FIND) history.replaceState(history.state, "", location.pathname + location.search);
+  }, []);
   useEffect(() => {
     // A field saves when it's left, and closing the page is leaving it.
     const leave = () => document.activeElement instanceof HTMLElement && document.activeElement.blur();

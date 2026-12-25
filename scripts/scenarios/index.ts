@@ -1,3 +1,4 @@
+import accountPhone from "./account-phone.ts";
 import reviewConflict from "./review-conflict.ts";
 import agentApproval from "./agent-approval.ts";
 import agentLevel from "./agent-level.ts";
@@ -24,6 +25,7 @@ import signInAddress from "./sign-in-address.ts";
 import uploadHandoff from "./upload-handoff.ts";
 
 export const SCENARIOS = {
+  "account-phone": accountPhone,
   "agent-approval": agentApproval,
   "agent-level": agentLevel,
   "agent-proposal": agentProposal,

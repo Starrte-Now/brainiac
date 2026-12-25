@@ -18,6 +18,38 @@ export const landing = (next: string | null, origin: string, clerk?: string) => 
 
 const MARK = `<svg viewBox="0 0 100 100" aria-hidden="true"><path fill-rule="evenodd" fill="currentColor" d="M16 50a34 34 0 1 0 68 0a34 34 0 1 0 -68 0zM32.5 37a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0zM45.5 37a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0zM58.5 37a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0zM32.5 50a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0zM45.5 50a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0zM32.5 63a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0zM56.5 63a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0 -13 0z"/></svg>`;
 
+const icon = (path: string) =>
+  `<svg viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="${path}"/></svg>`;
+
+/** The site's places, as its own bars have them (apps/web/src/components/Shell.tsx): in words on top, and on a phone
+ * in a bar at the bottom, with Find beside it. Finding is the site's to do, so it opens there. */
+const PLACES = [
+  {
+    to: "/today",
+    label: "Needs you",
+    icon: "M208,32H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32Zm0,16V152h-28.7A15.86,15.86,0,0,0,168,156.69L148.69,176H107.31L88,156.69A15.86,15.86,0,0,0,76.69,152H48V48Zm0,160H48V168H76.69L96,187.31A15.86,15.86,0,0,0,107.31,192h41.38A15.86,15.86,0,0,0,160,187.31L179.31,168H208v40Z",
+  },
+  {
+    to: "/",
+    label: "Data",
+    icon: "M230.91,172A8,8,0,0,1,228,182.91l-96,56a8,8,0,0,1-8.06,0l-96-56A8,8,0,0,1,36,169.09l92,53.65,92-53.65A8,8,0,0,1,230.91,172ZM220,121.09l-92,53.65L36,121.09A8,8,0,0,0,28,134.91l96,56a8,8,0,0,0,8.06,0l96-56A8,8,0,1,0,220,121.09ZM24,80a8,8,0,0,1,4-6.91l96-56a8,8,0,0,1,8.06,0l96,56a8,8,0,0,1,0,13.82l-96,56a8,8,0,0,1-8.06,0l-96-56A8,8,0,0,1,24,80Zm23.88,0L128,126.74,208.12,80,128,33.26Z",
+  },
+  {
+    to: "/files",
+    label: "Files",
+    icon: "M213.66,66.34l-40-40A8,8,0,0,0,168,24H88A16,16,0,0,0,72,40V56H56A16,16,0,0,0,40,72V216a16,16,0,0,0,16,16H168a16,16,0,0,0,16-16V200h16a16,16,0,0,0,16-16V72A8,8,0,0,0,213.66,66.34ZM168,216H56V72h76.69L168,107.31v84.53c0,.06,0,.11,0,.16s0,.1,0,.16V216Zm32-32H184V104a8,8,0,0,0-2.34-5.66l-40-40A8,8,0,0,0,136,56H88V40h76.69L200,75.31Zm-56-32a8,8,0,0,1-8,8H88a8,8,0,0,1,0-16h48A8,8,0,0,1,144,152Zm0,32a8,8,0,0,1-8,8H88a8,8,0,0,1,0-16h48A8,8,0,0,1,144,184Z",
+  },
+  {
+    to: "/diary",
+    label: "Diary",
+    icon: "M208,32H184V24a8,8,0,0,0-16,0v8H88V24a8,8,0,0,0-16,0v8H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32ZM72,48v8a8,8,0,0,0,16,0V48h80v8a8,8,0,0,0,16,0V48h24V80H48V48ZM208,208H48V96H208V208Z",
+  },
+] as const;
+const FIND =
+  "M232.49,215.51,185,168a92.12,92.12,0,1,0-17,17l47.53,47.54a12,12,0,0,0,17-17ZM44,112a68,68,0,1,1,68,68A68.07,68.07,0,0,1,44,112Z";
+const HEADER = `<nav aria-label="Main">${PLACES.map(({ to, label }) => `<a href="${to}">${label}</a>`).join("")}</nav><a class="me" href="/account" aria-current="page">Account</a>`;
+const TABS = `<nav class="tabs" aria-label="Main, at the bottom"><div>${PLACES.map(({ to, label, icon: path }) => `<a href="${to}">${icon(path)}${label}</a>`).join("")}</div><a class="find" href="/#find" aria-label="Find">${icon(FIND)}</a></nav>`;
+
 interface Page {
   readonly title: string;
   readonly body: string;
@@ -42,8 +74,8 @@ export const page = ({
     `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${title} · Kipi</title><meta name="theme-color" content="#000000"><script src="/theme.js"></script><link rel="stylesheet" href="/fonts.css">${head}
 <style>
-:root{--bg:#000;--raised:#131313;--input:#1c1c1c;--hover:#262626;--line:#262626;--line-2:#3a3a3a;--fg:#fff;--muted:#a3a3a3;--faint:#949494;--accent:#fff;--on-accent:#000;--danger:#ff9a8c;--ink:#000;--ease:cubic-bezier(.23,1,.32,1);--mono:ui-monospace,"SF Mono","JetBrains Mono",Menlo,monospace;--display:"Funnel Display Variable",system-ui,sans-serif;color-scheme:dark}
-[data-theme=white]{--bg:#f6f1e6;--raised:#fffaf0;--input:#ebe3d2;--hover:#e1d7c2;--line:#ddd3be;--line-2:#bfb39a;--fg:#211c14;--muted:#5e5546;--faint:#6a604f;--accent:#211c14;--on-accent:#fffaf0;--danger:#a62b1f;color-scheme:light}
+:root{--bg:#000;--raised:#131313;--input:#1c1c1c;--hover:#262626;--line:#262626;--line-2:#3a3a3a;--fg:#fff;--muted:#a3a3a3;--faint:#949494;--accent:#fff;--on-accent:#000;--danger:#ff9a8c;--ink:#000;--shadow:rgb(0 0 0/.5);--ease:cubic-bezier(.23,1,.32,1);--mono:ui-monospace,"SF Mono","JetBrains Mono",Menlo,monospace;--display:"Funnel Display Variable",system-ui,sans-serif;color-scheme:dark}
+[data-theme=white]{--bg:#f6f1e6;--raised:#fffaf0;--input:#ebe3d2;--hover:#e1d7c2;--line:#ddd3be;--line-2:#bfb39a;--fg:#211c14;--muted:#5e5546;--faint:#6a604f;--accent:#211c14;--on-accent:#fffaf0;--danger:#a62b1f;--shadow:rgb(66 50 20/.18);color-scheme:light}
 *{box-sizing:border-box}[hidden],input[type=hidden]{display:none!important}
 body{margin:0;min-height:100dvh;display:flex;flex-direction:column;font:16px/1.5 "Funnel Sans Variable",system-ui,sans-serif;color:var(--fg);background:var(--bg);-webkit-font-smoothing:antialiased}
 [data-theme=white] body{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .27 0 0 0 0 .12 0 0 0 .055 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E")}
@@ -72,10 +104,17 @@ details{padding:.5rem 0;border-bottom:1px solid var(--line)}summary{min-height:4
 .can{border-top:1px solid var(--line);margin-bottom:18px}.can li{justify-content:flex-start;align-items:flex-start;gap:10px}.can svg{flex:none;width:16px;height:16px;margin-top:3px;color:var(--muted)}
 @keyframes fade{from{opacity:0}}
 @keyframes arrive{from{opacity:0;translate:0 10px}}@keyframes no{20%{translate:-5px}45%{translate:4px}70%{translate:-2px}}main>*{animation:arrive .32s var(--ease) .12s backwards}main>:nth-child(1){animation-delay:0s}main>:nth-child(2){animation-delay:.05s}main>:nth-child(3){animation-delay:.09s}main>#error:not(:empty){animation:no .34s ease}
-@media (max-width:600px){header,footer{padding:16px}header:has(nav){flex-wrap:wrap}header nav{order:1;flex:1 0 100%;justify-content:space-between;margin:8px 0 0;white-space:nowrap}header nav a:first-child{padding-left:0}header nav a:last-child{padding-right:0}main{margin-top:2.25rem}}@media (prefers-reduced-motion:reduce){button,summary::before{transition:none}main>*,main>#error:not(:empty){animation:fade .18s ease backwards}}
-${styles}</style></head><body><header><a href="/">${MARK}Kipi</a>${places ? '<nav aria-label="Main"><a href="/today">Needs you</a><a href="/">Data</a><a href="/files">Files</a><a href="/diary">Diary</a></nav><a class="me" href="/account" aria-current="page">Account</a>' : ""}</header>
+.tabs{display:none}
+@media (max-width:760px){header nav{display:none}body:has(.tabs){--tabs-h:calc(62px + max(14px,env(safe-area-inset-bottom)));padding-bottom:var(--tabs-h)}
+.tabs{position:fixed;inset:auto 0 0;z-index:10;display:flex;gap:10px;height:var(--tabs-h);padding:0 14px max(14px,env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--bg) 70%);pointer-events:none}
+.tabs>*{background:var(--input);box-shadow:0 0 0 1px var(--line-2),0 10px 30px var(--shadow);pointer-events:auto}.tabs>div{display:flex;flex:1;min-width:0;padding:4px;border-radius:99px}
+.tabs a{display:flex;align-items:center;justify-content:center;text-decoration:none}.tabs div a{flex:1;flex-direction:column;gap:4px;min-width:0;border-radius:99px;color:var(--muted);font-size:12px;font-weight:600;line-height:1}.tabs svg{width:23px;height:23px}
+.tabs .find{flex:none;width:62px;border-radius:50%;color:var(--fg)}.tabs .find svg{width:25px;height:25px}}
+@media (max-width:359px){.tabs div a{font-size:11px}}
+@media (max-width:600px){header,footer{padding:16px}main{margin-top:2.25rem}}@media (prefers-reduced-motion:reduce){button,summary::before{transition:none}main>*,main>#error:not(:empty){animation:fade .18s ease backwards}}
+${styles}</style></head><body><header><a href="/">${MARK}Kipi</a>${places ? HEADER : ""}</header>
 <main><h1>${heading}</h1>${body}<p id="error" role="alert"></p></main>
-<footer><a href="https://github.com/Starrte-Now/kipi">GitHub</a></footer>
+<footer><a href="https://github.com/Starrte-Now/kipi">GitHub</a></footer>${places ? TABS : ""}
 <script src="/auth.js"></script>
 <script>
 const run = (fn) => async (event) => {
