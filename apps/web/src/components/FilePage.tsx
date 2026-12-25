@@ -93,7 +93,7 @@ function Walk({
   }, []);
   return (
     <nav className="walk" aria-label="Your files">
-      <button type="button" onClick={before} disabled={!before}>
+      <button type="button" aria-label="Previous" onClick={before} disabled={!before}>
         <ArrowLeft size={18} aria-hidden />
         <span>Previous</span>
       </button>

@@ -98,14 +98,14 @@ export default {
         await movedCard.waitFor();
         await movedCard.getByRole("button", { name: "Not applicable" }).click();
         await movedCard.waitFor({ state: "detached" });
-        await page.getByText("Nothing missing that Kipi can find.").waitFor();
+        await page.getByText("When your record has a gap, Kipi asks about it here.").waitFor();
 
         for (const id of [openId, movedId]) {
           await page.goto(new URL(`/n/${id}`, page.url()).toString());
           await page.getByRole("status").filter({ hasText: "Saved" }).waitFor();
         }
         await page.goto(new URL("/questions", page.url()).toString());
-        await page.getByText("Nothing missing that Kipi can find.").waitFor();
+        await page.getByText("When your record has a gap, Kipi asks about it here.").waitFor();
       },
     },
     {
