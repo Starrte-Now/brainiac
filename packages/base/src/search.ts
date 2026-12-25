@@ -373,6 +373,7 @@ export function search(sql: Sql, principal: Principal, text: string, query: Quer
         { rank: i + 1, ...(one.z !== undefined && { z: round2(one.z) }) },
       ]),
     ));
+  let linked: Array<Neighbor> | undefined;
   let whys: Array<Why> | undefined;
   const whysOf = () => {
     if (whys) return whys;
@@ -400,7 +401,6 @@ export function search(sql: Sql, principal: Principal, text: string, query: Quer
     mode: nearest.length > 0 ? "hybrid" : "keyword",
     hits,
     totalHits: kept.length - gone.size,
-    neighbors: neighbors(sql, principal, noteHits, limit, query.now),
     trace: {
       words: slots.length,
       scored: keyword.scored,
@@ -413,6 +413,10 @@ export function search(sql: Sql, principal: Principal, text: string, query: Quer
       near: nearest.filter((n) => n.near).length,
       far: fused.size - kept.length,
       reads: keyword.reads(),
+    },
+    // Worked out when asked for: finding them reads every note's fields, and `draft` searches four times without them.
+    get neighbors() {
+      return (linked ??= neighbors(sql, principal, noteHits, limit, query.now));
     },
     get whys() {
       return whysOf();
