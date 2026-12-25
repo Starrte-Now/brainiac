@@ -17,6 +17,7 @@ const FILES = [
   { path: "tomas/2025/applications.xlsx", shows: ".office-grid" },
   { path: "tomas/2025/lön.csv", shows: '[role="table"]' },
   { path: "leila/index.json", shows: "pre" },
+  { path: "tomas/notes/senior-engineer-fjordlast.md", shows: ".markdown p" },
   { path: "grace/02_Licences/02_BLS.svg", shows: "iframe" },
 ] as const;
 

@@ -235,6 +235,41 @@ const inArea = (path: string, areas: ReadonlyArray<string>) =>
 
 const PERIOD: ReadonlySet<string> = new Set(["start", "end", "date", "issued"]);
 
+/** What other vaults call a field Kipi's own type needs. */
+const ALSO_CALLED: Readonly<Record<string, Readonly<Record<string, ReadonlyArray<string>>>>> = {
+  Role: { org: ["company", "employer", "organization", "organisation"] },
+  Education: { institution: ["school", "university"] },
+};
+const STILL = /^(?:present|current|now|ongoing|today)$/i;
+const GRADE = /^(\d{1,3}(?:\.\d+)?)(?:\s*(?:\/|out of)\s*(\d{1,3}(?:\.\d+)?))?$/i;
+
+const set = (field: string, value: YamlValue): PatchOp => ({ op: "set", path: [field], value });
+
+/**
+ * The same facts in the form Kipi's types take. A field under another name is copied and kept, so what else reads the
+ * vault still finds it. Nothing is worked out: a value with no one reading stays as written, and the record says why it
+ * can't take it.
+ */
+function inKipisTerms(type: string, data: Fields): Array<PatchOp> {
+  const filled = (field: string) => data[field] !== undefined && data[field] !== null && data[field] !== "";
+  // About the person, where Kipi's Profile is one site's page about them.
+  if (type === "Profile" && !filled("site") && !filled("url")) return [set("type", "Me")];
+  const ops: Array<PatchOp> = [];
+  for (const [field, names] of Object.entries(ALSO_CALLED[type] ?? {})) {
+    const name = filled(field)
+      ? undefined
+      : names.find((other) => typeof data[other] === "string" && filled(other));
+    if (name !== undefined) ops.push(set(field, data[name] ?? ""));
+  }
+  if (type !== "Role" && type !== "Education") return ops;
+  if (typeof data["end"] === "string" && STILL.test(data["end"].trim()))
+    ops.push({ op: "unset", path: ["end"] }, ...(filled("current") ? [] : [set("current", true)]));
+  const [, grade, scale] = typeof data["cgpa"] === "string" ? (GRADE.exec(data["cgpa"].trim()) ?? []) : [];
+  if (grade !== undefined) ops.push(set("cgpa", Number(grade)));
+  if (scale !== undefined && !filled("scale")) ops.push(set("scale", Number(scale)));
+  return ops;
+}
+
 export function fromVault(files: ReadonlyMap<string, string | undefined>): Plan {
   const notes: Array<Draft> = [];
   const left: Array<{ what: string; why: string }> = [];
@@ -271,6 +306,7 @@ export function fromVault(files: ReadonlyMap<string, string | undefined>): Plan 
     const kept = patch(raw, [
       ...("verified" in data ? [{ op: "unset" as const, path: ["verified"] }] : []),
       ...years,
+      ...inKipisTerms(type, data),
     ]);
     notes.push({ raw: kept, path, ...(sensitiveArea(path) && { sensitive: true }) });
   }

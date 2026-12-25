@@ -773,6 +773,98 @@ select:focus {
   padding: 60px 24px;
 }
 
+/* What came from one place, a line each: a hundred can be read down the page, and any one opened. */
+.proposals > ul > .group-by {
+  padding: 26px 0 8px;
+  border-top: 1px solid var(--border);
+}
+.group-by > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.group-by > header :is(h2, p) {
+  margin: 0;
+}
+.group-by h2 {
+  font: 600 23px / 1.25 var(--display);
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.group-by > header button {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lines > li {
+  border-top: 1px solid var(--border);
+  /* A long import draws only the lines on screen. */
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 48px;
+}
+button.line:not(.switch, .primary, .ghost, .image) {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 6px;
+  border-radius: 0;
+  background: none;
+  font-weight: 400;
+  text-align: start;
+}
+button.line:not(.switch, .primary, .ghost, .image):hover {
+  background: var(--bg-raised);
+}
+.line > :is(.type, .value) {
+  color: var(--fg-muted);
+  font-size: var(--small);
+}
+.line > .type {
+  flex: none;
+  width: 92px;
+}
+.line > .title {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.line > .value {
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.line > svg {
+  flex: none;
+  align-self: center;
+  color: var(--fg-faint);
+  transition: transform var(--fast) var(--ease);
+}
+.line[aria-expanded="true"] > svg {
+  transform: rotate(90deg);
+}
+.lines .proposal {
+  padding: 4px 6px 22px;
+  border-top: 0;
+}
+@media (max-width: 760px) {
+  .line > .value {
+    display: none;
+  }
+  .line > .type {
+    width: 76px;
+  }
+}
+
 /* Everything out, and everything back. */
 .backup {
   margin: 0 auto;

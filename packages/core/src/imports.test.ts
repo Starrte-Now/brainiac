@@ -120,6 +120,12 @@ describe("a LinkedIn role with only a year, or no start at all", () => {
   });
 });
 
+const readVault = (fields: string) => {
+  const [note] = fromVault(new Map([["facts/a.md", `---\n${fields}---\nBody.\n`]])).notes;
+  expect(note?.raw.endsWith("---\nBody.\n")).toBe(true);
+  return parseNote(note?.raw ?? "").data;
+};
+
 describe("reading an OKF vault", () => {
   const NADIA = join(import.meta.dirname, "../../../fixtures/nadia");
   const vault = new Map<string, string | undefined>(
@@ -139,6 +145,42 @@ describe("reading an OKF vault", () => {
       );
     }
     expect(plan.left).toEqual([]);
+  });
+
+  it("reads a job, a degree and a profile written in another vault's terms, and keeps what they said", () => {
+    expect(readVault("type: Role\ntitle: Engineer\ncompany: Acme\nstart: 2025-06\nend: present\n")).toEqual({
+      type: "Role",
+      title: "Engineer",
+      company: "Acme",
+      start: "2025-06",
+      org: "Acme",
+      current: true,
+    });
+    expect(
+      readVault('type: Education\nuniversity: Northvale\ndegree: BSc\ncgpa: "3.90/4.00"\n'),
+    ).toMatchObject({
+      institution: "Northvale",
+      cgpa: 3.9,
+      scale: 4,
+    });
+    expect(readVault('type: Education\ninstitution: A\nschool: B\ncgpa: "3.7"\nscale: 5\n')).toMatchObject({
+      institution: "A",
+      cgpa: 3.7,
+      scale: 5,
+    });
+    expect(readVault("type: Profile\nname: Nadia Karim\nheadline: Engineer\n")).toMatchObject({ type: "Me" });
+  });
+
+  it("leaves alone what is already in Kipi's terms, and what could be read two ways", () => {
+    for (const fields of [
+      "type: Role\norg: Acme\ncompany: Acme Ltd\nstart: 2025-06\nend: 2025-09\n",
+      'type: Education\ninstitution: Northvale\ncgpa: "First class"\nend: "soon"\n',
+      "type: Profile\nsite: linkedin\nurl: https://www.linkedin.com/in/nadia\n",
+      "type: Project\ncompany: Acme\nend: present\n",
+    ]) {
+      const raw = `---\n${fields}---\n`;
+      expect(fromVault(new Map([["facts/a.md", raw]])).notes[0]?.raw).toBe(raw);
+    }
   });
 
   it("leaves out untyped notes, ID and finance notes and files, and never changes what it read", () => {

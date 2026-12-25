@@ -23,6 +23,8 @@ export default defineConfig({
       },
       {
         extends: true,
+        // Found only once a test is running, it would reload the page under every test.
+        optimizeDeps: { include: ["@base-ui/react/preview-card"] },
         test: {
           name: "browser",
           include: ["src/**/*.browser.test.{ts,tsx}"],

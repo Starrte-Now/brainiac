@@ -16,7 +16,8 @@ export interface Problem {
  * `prod-watch.test.ts` fails when a route has a word that isn't here. */
 const ROUTE_WORDS = new Set(
   (
-    "api account add allow applications approvals apps approve auth.js backup billing c callback cancel check checkout classify cli delete " +
+    "accept account add allow api applications approvals approve apps auth.js backup billing c callback cancel check " +
+    "checkout classify cli delete " +
     "companies connections connectors db decline deep-link deleted dev diary directReads disconnect dismiss doctor drafts emails f " +
     "feedback files fill fills finish github handoff health install installations invites join kind leave level link login logout look mcp me members move n notes " +
     "oauth-consent oauth-protected-resource onboarding open opensFiles options orcid packet passkey passkeys pdf portal privacy " +

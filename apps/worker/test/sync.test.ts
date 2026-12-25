@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 import { tokenBase } from "@kipi/base";
 import type { Answer } from "@kipi/base";
-import { ServerMessage } from "@kipi/core";
+import { ServerMessage, ulid } from "@kipi/core";
 import { emptyState, SyncClient } from "@kipi/sync";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
@@ -846,6 +846,34 @@ describe("deciding proposals on the site", () => {
     });
     expect(await base.rev(id)).toBe(2);
     expect(await listed(user)).toEqual({ proposals: [] });
+  });
+
+  it("190 imported notes are accepted in one request, and each tab hears of it once", async () => {
+    const user = "accept-all";
+    const base = await record(user);
+    const { id: connectionId } = await cliToken(base);
+    await base.setGrants(connectionId, { level: "propose", sensitive: true, holdDays: 3 });
+    for (let n = 0; n < 190; n++) {
+      const role = `---\nid: ${ulid()}\ntype: Role\ntitle: Role ${n}\norg: Org ${n}\nstart: "2025-06"\n---\n${"What I did there. ".repeat(40)}\n`;
+      const made = await base.mutate(
+        { op: "create", path: `facts/roles/role-${n}.md`, raw: role, class: "normal" },
+        { actor: `connection:${connectionId}`, connectionId },
+      );
+      expect(made.status).toBe("proposed");
+    }
+    const ids = (await listed(user)).proposals.map((proposal) => proposal.id);
+    expect(ids).toHaveLength(190);
+    const tab = await online("accept-all-tab", session(user));
+    const gone = tab.next((m) => m.type === "proposals");
+    const accepted = await siteCall(user, "/api/proposals/accept", { ids });
+    expect(await accepted.json()).toEqual({ accepted: 190, left: [] });
+    await gone;
+    expect(await listed(user)).toEqual({ proposals: [] });
+    expect(
+      tab.received.filter((text) => ServerMessage.assert(JSON.parse(text)).type === "proposals"),
+    ).toHaveLength(1);
+    for (const body of [{}, { ids: [] }, { ids: ["nope"] }, { ids: Array(501).fill(ids[0]) }])
+      expect((await siteCall(user, "/api/proposals/accept", body)).status).toBe(400);
   });
 
   it("only the person's own origin decides, signed in", async () => {

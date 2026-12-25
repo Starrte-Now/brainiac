@@ -175,7 +175,7 @@ export function Questions() {
   if (open.length === 0)
     return (
       <Clear title="Nothing is missing." art="checked">
-        <Say>Nothing missing that Kipi can find.</Say>
+        <Say>When your record has a gap, Kipi asks about it here.</Say>
         {thanks}
         <WeeklyEmail />
       </Clear>
