@@ -20,7 +20,7 @@ const FTS = { normal: "chunks_fts_normal", sensitive: "chunks_fts_sensitive" } a
   string
 >;
 
-export const CHUNKS = "chunks-2";
+export const CHUNKS = "chunks-3";
 
 export const EMBED_MODEL = "@cf/google/embeddinggemma-2";
 

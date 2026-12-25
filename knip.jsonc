@@ -44,6 +44,11 @@
     "apps/ocr": { "ignoreDependencies": ["@cloudflare/workers-types"] },
     // The same for the Typst Worker (scripts/typst-worker.ts).
     "apps/typst": { "ignoreDependencies": ["@cloudflare/workers-types"] },
+    // And for the PDF reader (scripts/reader-worker.ts). The engine's types sit beside the module wasm-bindgen wrote.
+    "apps/reader": {
+      "entry": ["src/index.ts", "engine/reader.d.ts"],
+      "ignoreDependencies": ["@cloudflare/workers-types"],
+    },
     // test/harness.ts is bundled into workerd by base.test.ts, and bench/worker.ts by bench/bench.ts (`vp run bench`).
     "apps/worker": {
       "entry": ["src/index.ts", "test/harness.ts", "bench/*.ts"],

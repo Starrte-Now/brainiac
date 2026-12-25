@@ -22,7 +22,8 @@ function changedFiles(from: string): Array<string> {
   return [...new Set(files)].toSorted();
 }
 
-const REACHES_A_WORKER = /^(apps\/(worker|ocr|typst)\/|packages\/|scripts\/(bundle|ocr|typst)-worker\.ts$)/;
+const REACHES_A_WORKER =
+  /^(apps\/(worker|ocr|typst|reader)\/|packages\/|scripts\/(bundle|ocr|typst|reader)-worker\.ts$)/;
 const READ_BY_PATH = /^(fixtures\/|apps\/cli\/plugin\/|infra\/migrations\/)/;
 const REACHES_THE_SITE = /^(apps\/web\/|packages\/|fixtures\/)/;
 const LINTS_EVERYTHING = /^(oxlint-plugin-kipi\/|vite\.config\.ts$|package\.json$|pnpm-lock\.yaml$)/;
@@ -33,7 +34,7 @@ function bundledSuites(): Array<string> {
       .filter((path) => path.endsWith(".test.ts") && !path.includes("node_modules"))
       .map((path) => `${top}/${path}`)
       .filter((path) =>
-        /scripts\/(bundle|ocr|typst)-worker\.ts/.test(readFileSync(join(ROOT, path), "utf8")),
+        /scripts\/(bundle|ocr|typst|reader)-worker\.ts/.test(readFileSync(join(ROOT, path), "utf8")),
       ),
   );
 }

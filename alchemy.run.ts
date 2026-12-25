@@ -146,6 +146,16 @@ export default Alchemy.Stack(
         dev: { port: devPort + 2 },
       });
 
+      const reader = yield* Cloudflare.Worker("reader", {
+        name: name(stage, "reader"),
+        main: "apps/reader/src/index.ts",
+        assets: { directory: "apps/reader/assets" },
+        compatibility: { flags: ["nodejs_compat"] },
+        workersDev: false,
+        limits: { cpuMs: 30_000 },
+        dev: { port: devPort + 3 },
+      });
+
       const worker = yield* Cloudflare.Worker("worker", {
         name: name(stage, "worker"),
         ...(domain && usercontent && { domain: { name: domain, aliases: [usercontent] } }),
@@ -162,6 +172,7 @@ export default Alchemy.Stack(
           BROWSER: Cloudflare.Workers.Browser(),
           OCR: ocr,
           TYPST: typst,
+          READER: reader,
           VAULT_KEY: yield* vaultKey(generation),
           ...(previousKey && { VAULT_KEY_PREVIOUS: previousKey }),
           JOBS: jobs,
