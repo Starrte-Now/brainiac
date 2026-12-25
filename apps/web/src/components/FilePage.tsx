@@ -23,6 +23,7 @@ import { Say } from "./Say.tsx";
 import { SyncState } from "./SyncState.tsx";
 import { Thumb } from "./Thumb.tsx";
 import { TitleEdit } from "./TitleEdit.tsx";
+import { Pick } from "./Pick.tsx";
 
 const titleOf = (
   client: SyncClient | undefined,
@@ -203,18 +204,14 @@ export function FilePage({ fileId }: { readonly fileId: string }) {
             <>
               {shared && (
                 <div className="fields">
-                  <label>
+                  <label htmlFor="linked-note">
                     <span className="field-name">Linked note</span>
-                    <select
+                    <Pick
+                      id="linked-note"
                       value={sidecar.id}
-                      onChange={(event) => setSelectedNote(event.currentTarget.value)}
-                    >
-                      {sidecars.map((note) => (
-                        <option key={note.id} value={note.id}>
-                          {titleOf(client, note)}
-                        </option>
-                      ))}
-                    </select>
+                      options={sidecars.map((note) => ({ value: note.id, label: titleOf(client, note) }))}
+                      onPick={setSelectedNote}
+                    />
                   </label>
                 </div>
               )}

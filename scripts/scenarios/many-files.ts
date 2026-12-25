@@ -43,7 +43,8 @@ export default {
         await page.getByRole("button", { name: "Choose several" }).click();
         for (const name of ["passport-columbia-2025.jpg", "passport-qasreyn-2023.jpg"])
           await page.getByRole("button", { name }).click();
-        await page.getByLabel("Say what the chosen files are").selectOption({ label: "Passport" });
+        await page.getByLabel("Say what the chosen files are").click();
+        await page.getByRole("option", { name: "Passport", exact: true }).click();
         await page.getByText("2 files: Passport").first().waitFor();
       },
     },

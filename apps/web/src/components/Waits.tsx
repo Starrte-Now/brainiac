@@ -1,3 +1,4 @@
+import NumberFlow from "@number-flow/react";
 import { Link, useLocation } from "@tanstack/react-router";
 
 import { useCurrentInView } from "../tabrow.ts";
@@ -26,7 +27,9 @@ export function NeedsPlace({ here }: { readonly here: boolean }) {
     >
       Needs you
       {pressing > 0 ? (
-        <b>{pressing > MOST ? `${MOST}+` : pressing}</b>
+        <b>
+          <NumberFlow value={Math.min(pressing, MOST)} suffix={pressing > MOST ? "+" : ""} />
+        </b>
       ) : (
         waits.length > 0 && <i className="dot" aria-hidden />
       )}

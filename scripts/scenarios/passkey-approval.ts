@@ -48,7 +48,8 @@ export default {
         await page.getByLabel("Name").fill(SECRET);
         await page.getByLabel("Value").fill("a-fixture-password");
         await page.getByLabel("Address", { exact: true }).fill("https://portal.northvale.example/login");
-        await page.getByLabel("When").selectOption({ label: "Fill on its domain without asking" });
+        await page.getByLabel("When").click();
+        await page.getByRole("option", { name: "Fill on its domain without asking" }).click();
         await page.getByRole("button", { name: "Save secret" }).click();
         await page.getByRole("button", { name: "Approve with your passkey" }).waitFor();
         const res = await page.request.get(new URL("/api/secrets", page.url()).toString());

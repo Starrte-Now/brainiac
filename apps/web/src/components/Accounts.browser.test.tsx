@@ -37,18 +37,18 @@ afterEach(() => {
 
 it("shows one account's initial alone, and its name once there are two", async () => {
   signedIn([NADIA]);
-  await using screen = await render(<Accounts phone={false} />);
+  await using screen = await render(<Accounts />);
   const corner = screen.getByRole("button", { name: "Nadia Karim, account" });
   await expect.element(corner).toHaveTextContent("N");
   await expect.element(screen.getByText("Nadia Karim")).not.toBeInTheDocument();
   signedIn([NADIA, FAMILY]);
-  await using again = await render(<Accounts phone={false} />);
+  await using again = await render(<Accounts />);
   await expect.element(again.getByText("Nadia Karim")).toBeVisible();
 });
 
 it("lets go of the open record before it opens another", async () => {
   const { use } = signedIn([NADIA, FAMILY]);
-  await using screen = await render(<Accounts phone={false} />);
+  await using screen = await render(<Accounts />);
   await screen.getByRole("button", { name: "Nadia Karim, account" }).click();
   await expect.element(page.getByRole("menuitem", { name: "Add another account" })).toBeVisible();
   await page.getByRole("menuitem", { name: "karim@example.org" }).click();
@@ -58,7 +58,7 @@ it("lets go of the open record before it opens another", async () => {
 
 it("signs out of the open account by name, and offers no other where only one can be kept", async () => {
   const { leave } = signedIn([NADIA], false);
-  await using screen = await render(<Accounts phone={false} />);
+  await using screen = await render(<Accounts />);
   await screen.getByRole("button", { name: "Nadia Karim, account" }).click();
   await expect.element(page.getByRole("menuitem", { name: "Account settings" })).toBeVisible();
   await expect.element(page.getByRole("menuitem", { name: "Add another account" })).not.toBeInTheDocument();
@@ -67,13 +67,13 @@ it("signs out of the open account by name, and offers no other where only one ca
 });
 
 it("leads to the account page where nobody can be listed", async () => {
-  await using screen = await render(<Accounts phone={false} />);
+  await using screen = await render(<Accounts />);
   await expect.element(screen.getByRole("link", { name: "Account" })).toHaveAttribute("href", "/account");
 });
 
 it("still leads to the account page beside a sign-in script that can't list accounts", async () => {
   signedIn([NADIA]);
   Reflect.deleteProperty(globalThis.kipiAuth ?? {}, "accounts");
-  await using screen = await render(<Accounts phone={false} />);
+  await using screen = await render(<Accounts />);
   await expect.element(screen.getByRole("link", { name: "Account" })).toBeVisible();
 });

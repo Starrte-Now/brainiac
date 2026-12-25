@@ -1,7 +1,15 @@
-import { AlertDialog } from "@base-ui/react/alert-dialog";
+import {
+  AlertDialog,
+  AlertDialogBackdrop,
+  AlertDialogClose,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@ui-sdk/react/alert-dialog";
 import type { SyncClient } from "@kipi/sync";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
-import { toast } from "@yusufceng1z/ding-react";
+import { toast } from "../toast.tsx";
 import { useRef, useState } from "react";
 
 import { setLive } from "../onboarding.ts";
@@ -49,53 +57,51 @@ export function DeleteNote({
       ?.some((change) => change.change.kind === "delete" && change.needsApproval);
 
   return (
-    <AlertDialog.Root
+    <AlertDialog
       open={confirmation !== undefined}
       onOpenChange={(open) =>
         setConfirmation(open && remote ? { rev: remote.rev, title, ...details } : undefined)
       }
     >
-      <AlertDialog.Trigger disabled={disabled}>{label}</AlertDialog.Trigger>
-      <AlertDialog.Portal>
-        <AlertDialog.Backdrop className="palette-backdrop" />
-        <AlertDialog.Popup className="dialog delete-dialog" initialFocus={cancel}>
-          <AlertDialog.Title>Delete {confirmation?.title ?? title}?</AlertDialog.Title>
-          <AlertDialog.Description>
-            {confirmation?.alsoDeletes && <span>This also deletes {confirmation.alsoDeletes}. </span>}
-            {confirmation?.linkedFile && (
-              <span>{confirmation.linkedFile} is deleted when its last linked note is deleted. </span>
-            )}
-            You can restore it from Recently deleted for 30 days.
-          </AlertDialog.Description>
-          <div className="delete-dialog-actions">
-            <AlertDialog.Close ref={cancel}>Cancel</AlertDialog.Close>
-            <button
-              type="button"
-              className="danger"
-              disabled={disabled}
-              onClick={() => {
-                if (!confirmation) return;
-                const origin = router.state.location;
-                client.delete(noteId, confirmation.rev);
-                setConfirmation(undefined);
-                afterNoteChange(client, noteId, "delete", () => {
-                  if (router.state.location !== origin) return;
-                  setLive({ offered: true });
-                  if (onDeleted) onDeleted();
-                  else void navigate({ to: "/", viewTransition: false });
-                  toast.success(`Deleted ${confirmation.title}`, {
-                    duration: 6000,
-                    action: { label: "Recently deleted", onClick: () => void navigate({ to: "/deleted" }) },
-                  });
+      <AlertDialogTrigger disabled={disabled ?? false}>{label}</AlertDialogTrigger>
+      <AlertDialogBackdrop className="palette-backdrop" />
+      <AlertDialogContent className="dialog delete-dialog" initialFocus={() => cancel.current}>
+        <AlertDialogTitle>Delete {confirmation?.title ?? title}?</AlertDialogTitle>
+        <AlertDialogDescription>
+          {confirmation?.alsoDeletes && <span>This also deletes {confirmation.alsoDeletes}. </span>}
+          {confirmation?.linkedFile && (
+            <span>{confirmation.linkedFile} is deleted when its last linked note is deleted. </span>
+          )}
+          You can restore it from Recently deleted for 30 days.
+        </AlertDialogDescription>
+        <div className="delete-dialog-actions">
+          <AlertDialogClose ref={cancel}>Cancel</AlertDialogClose>
+          <button
+            type="button"
+            className="danger"
+            disabled={disabled}
+            onClick={() => {
+              if (!confirmation) return;
+              const origin = router.state.location;
+              client.delete(noteId, confirmation.rev);
+              setConfirmation(undefined);
+              afterNoteChange(client, noteId, "delete", () => {
+                if (router.state.location !== origin) return;
+                setLive({ offered: true });
+                if (onDeleted) onDeleted();
+                else void navigate({ to: "/", viewTransition: false });
+                toast.success(`Deleted ${confirmation.title}`, {
+                  duration: 6000,
+                  action: { label: "Recently deleted", onClick: () => void navigate({ to: "/deleted" }) },
                 });
-              }}
-            >
-              {label}
-            </button>
-          </div>
-        </AlertDialog.Popup>
-      </AlertDialog.Portal>
-    </AlertDialog.Root>
+              });
+            }}
+          >
+            {label}
+          </button>
+        </div>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 

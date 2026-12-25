@@ -12,6 +12,7 @@ import { useLoad } from "../load.ts";
 import { useRecord } from "../record.ts";
 import type { FileItem } from "../record.ts";
 import { ApproveButton } from "./Approval.tsx";
+import { Pick } from "./Pick.tsx";
 
 const DAY = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
 
@@ -169,28 +170,19 @@ export function AgentAccess({ noteId, file }: { readonly noteId: string; readonl
       </Section>
     );
   const picker = (
-    <label>
+    <label htmlFor="agent-connection">
       <span>Connection</span>
-      <select
-        value={connection?.id ?? ""}
-        onChange={(event) => {
-          setPicked(event.currentTarget.value);
+      <Pick
+        id="agent-connection"
+        {...(connection && { value: connection.id })}
+        options={view.connections.map((c) => ({ value: c.id, label: labels.get(c.id) ?? c.id }))}
+        onPick={(id) => {
+          setPicked(id);
           setAsked(undefined);
           setMessage(undefined);
           setCopied(false);
         }}
-      >
-        {!connection && (
-          <option value="" disabled>
-            Choose one
-          </option>
-        )}
-        {view.connections.map((c) => (
-          <option key={c.id} value={c.id}>
-            {labels.get(c.id)}
-          </option>
-        ))}
-      </select>
+      />
     </label>
   );
   if (!connection)

@@ -11,7 +11,8 @@ import {
 import type { YamlValue } from "@kipi/core";
 import type { SyncClient } from "@kipi/sync";
 import { Link } from "@tanstack/react-router";
-import { useRef, useState } from "react";
+import { Dialog, DialogBackdrop, DialogClose, DialogContent } from "@ui-sdk/react/dialog";
+import { useState } from "react";
 
 import { inputOf, shownOf } from "../fields.ts";
 import { ask } from "../ask.ts";
@@ -196,7 +197,6 @@ export function Sources({
 }) {
   const { files, manifest } = useRecord();
   const record = ownRecord(client, manifest, files);
-  const dialog = useRef<HTMLDialogElement>(null);
   const [opened, setOpened] = useState<{ id: string | undefined; source: Source; attempt: number }>();
   const occurrences = new Map<string, number>();
   return (
@@ -225,41 +225,35 @@ export function Sources({
             aria-haspopup="dialog"
             onClick={() => {
               setOpened({ id: resolveNote(client, noteId, source.target), source, attempt: 0 });
-              dialog.current?.showModal();
             }}
           >
             {sourceName(client, files, noteId, item, source)}
           </button>
         );
       })}
-      <dialog
-        className="evidence"
-        aria-label="Source evidence"
-        ref={dialog}
-        onClose={() => setOpened(undefined)}
-        onPointerDown={(event) => event.stopPropagation()}
-      >
-        <button type="button" className="close" onClick={() => dialog.current?.close()}>
-          Back
-        </button>
-        {opened && (
-          <>
-            <Evidence key={opened.attempt} client={client} id={opened.id} source={opened.source} />
-            <button
-              type="button"
-              onClick={() =>
-                setOpened({
-                  ...opened,
-                  id: opened.id ?? resolveNote(client, noteId, opened.source.target),
-                  attempt: opened.attempt + 1,
-                })
-              }
-            >
-              Reload source
-            </button>
-          </>
-        )}
-      </dialog>
+      <Dialog open={opened !== undefined} onOpenChange={(open) => !open && setOpened(undefined)}>
+        <DialogBackdrop className="palette-backdrop" />
+        <DialogContent className="evidence" aria-label="Source evidence">
+          <DialogClose className="close">Back</DialogClose>
+          {opened && (
+            <>
+              <Evidence key={opened.attempt} client={client} id={opened.id} source={opened.source} />
+              <button
+                type="button"
+                onClick={() =>
+                  setOpened({
+                    ...opened,
+                    id: opened.id ?? resolveNote(client, noteId, opened.source.target),
+                    attempt: opened.attempt + 1,
+                  })
+                }
+              >
+                Reload source
+              </button>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

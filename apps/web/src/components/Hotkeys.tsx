@@ -1,4 +1,4 @@
-import { Dialog } from "@base-ui/react/dialog";
+import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogTitle } from "@ui-sdk/react/dialog";
 import { X } from "@phosphor-icons/react";
 
 import { setKeysOn, useKeysOn } from "../keys.ts";
@@ -49,44 +49,42 @@ export function HotkeysHelp({
 }) {
   const on = useKeysOn();
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      <Dialog.Portal>
-        <Dialog.Backdrop className="palette-backdrop" />
-        <Dialog.Popup className="dialog hotkeys">
-          <header>
-            <Dialog.Title>Keyboard shortcuts</Dialog.Title>
-            <Dialog.Close className="ghost" aria-label="Close">
-              <X size={20} />
-            </Dialog.Close>
-          </header>
-          <div className="hotkeys-groups" data-off={!on || undefined}>
-            {GROUPS.map(({ title, keys }) => (
-              <section key={title}>
-                <h3>{title}</h3>
-                <dl>
-                  {keys.map(([caps, what]) => (
-                    <div key={what}>
-                      <dt>
-                        {caps.map((cap) => (
-                          <kbd key={cap}>{cap}</kbd>
-                        ))}
-                      </dt>
-                      <dd>{what}</dd>
-                    </div>
-                  ))}
-                </dl>
-              </section>
-            ))}
-          </div>
-          <footer>
-            <label htmlFor="hotkeys-on">
-              Single-key shortcuts
-              <small>⌘K works either way.</small>
-            </label>
-            <Switch id="hotkeys-on" checked={on} onCheckedChange={setKeysOn} />
-          </footer>
-        </Dialog.Popup>
-      </Dialog.Portal>
-    </Dialog.Root>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogBackdrop className="palette-backdrop" />
+      <DialogContent className="dialog hotkeys">
+        <header>
+          <DialogTitle>Keyboard shortcuts</DialogTitle>
+          <DialogClose className="ghost" aria-label="Close">
+            <X size={20} />
+          </DialogClose>
+        </header>
+        <div className="hotkeys-groups" data-off={!on || undefined}>
+          {GROUPS.map(({ title, keys }) => (
+            <section key={title}>
+              <h3>{title}</h3>
+              <dl>
+                {keys.map(([caps, what]) => (
+                  <div key={what}>
+                    <dt>
+                      {caps.map((cap) => (
+                        <kbd key={cap}>{cap}</kbd>
+                      ))}
+                    </dt>
+                    <dd>{what}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          ))}
+        </div>
+        <footer>
+          <label htmlFor="hotkeys-on">
+            Single-key shortcuts
+            <small>⌘K works either way.</small>
+          </label>
+          <Switch id="hotkeys-on" checked={on} onCheckedChange={setKeysOn} />
+        </footer>
+      </DialogContent>
+    </Dialog>
   );
 }

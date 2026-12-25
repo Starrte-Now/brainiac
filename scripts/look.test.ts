@@ -108,7 +108,7 @@ describe("the shared look", () => {
         ".drop-anywhere::before",
         ".figure .point",
         ".needs-place b",
-        ".palette [cmdk-input]",
+        '.palette [data-slot="command-input"]',
         ".requirements li[data-next] > svg",
         ".requirements li[data-next] > svg path",
         ".today .one > li::before",

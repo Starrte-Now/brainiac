@@ -1,6 +1,6 @@
 import type { DeletedNote } from "@kipi/core";
-import { Toaster } from "@yusufceng1z/ding-react";
-import { expect, it, vi } from "vite-plus/test";
+import { toast, Toasts } from "../toast.tsx";
+import { afterEach, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import { render } from "../../test/render.tsx";
@@ -17,6 +17,9 @@ vi.mock(import("../record.ts"), async (original) => ({
   loadDeleted: vi.fn(),
   useRecord: vi.fn(),
 }));
+
+// One stays while the pointer rests on it, as a test leaves it.
+afterEach(() => toast.clear());
 
 it("confirms the named note and attachment before queuing a sensitive delete by revision", async () => {
   const { client } = tab(IELTS_2026);
@@ -94,7 +97,8 @@ it("a shared upload lets the person choose which linked note to delete", async (
   vi.mocked(useRecord).mockReturnValue(record);
   await screen.rerender(<FilePage fileId={sha256} />);
   await expect.element(unlock).toBeEnabled();
-  await userEvent.selectOptions(screen.getByRole("combobox", { name: "Linked note" }), second.id);
+  await screen.getByRole("combobox", { name: "Linked note" }).click();
+  await screen.getByRole("option").nth(1).click();
   await userEvent.click(screen.getByRole("button", { name: "Delete note" }));
   const dialog = page.getByRole("alertdialog", { name: "Delete documents/b.md?" });
   await expect
@@ -108,7 +112,7 @@ it("a shared upload lets the person choose which linked note to delete", async (
 const deletedView = () => (
   <>
     <RecentlyDeleted />
-    <Toaster />
+    <Toasts />
   </>
 );
 

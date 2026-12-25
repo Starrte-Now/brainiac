@@ -1,7 +1,7 @@
 import { headline } from "@kipi/core";
 import type { Fields } from "@kipi/core";
 import { Link } from "@tanstack/react-router";
-import { toast } from "@yusufceng1z/ding-react";
+import { toast } from "../toast.tsx";
 import { useId, useState } from "react";
 import type { ReactNode, SubmitEvent } from "react";
 

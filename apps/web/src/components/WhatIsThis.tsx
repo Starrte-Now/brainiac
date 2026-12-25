@@ -1,4 +1,4 @@
-import { toast } from "@yusufceng1z/ding-react";
+import { toast } from "../toast.tsx";
 import { useState } from "react";
 
 import { sign } from "../approve.ts";

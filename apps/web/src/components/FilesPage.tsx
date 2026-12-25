@@ -1,6 +1,14 @@
-import { AlertDialog } from "@base-ui/react/alert-dialog";
+import {
+  AlertDialog,
+  AlertDialogBackdrop,
+  AlertDialogClose,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@ui-sdk/react/alert-dialog";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { toast } from "@yusufceng1z/ding-react";
+import { toast } from "../toast.tsx";
 import { LayoutGroup } from "motion/react";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 
@@ -34,6 +42,7 @@ import { Checklist } from "./Onboarding.tsx";
 import { Piles } from "./Piles.tsx";
 import { Say } from "./Say.tsx";
 import { PickedThumb } from "./Thumb.tsx";
+import { Pick } from "./Pick.tsx";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -132,24 +141,22 @@ function DeleteChosen({
     }
   };
   return (
-    <AlertDialog.Root open={open} onOpenChange={setOpen}>
-      <AlertDialog.Trigger disabled={doomed.length === 0}>Delete</AlertDialog.Trigger>
-      <AlertDialog.Portal>
-        <AlertDialog.Backdrop className="palette-backdrop" />
-        <AlertDialog.Popup className="dialog delete-dialog">
-          <AlertDialog.Title>Delete {plural(doomed.length, "file")}?</AlertDialog.Title>
-          <AlertDialog.Description>
-            Their notes go too. You can restore them from Recently deleted for 30 days.
-          </AlertDialog.Description>
-          <div className="delete-dialog-actions">
-            <AlertDialog.Close>Cancel</AlertDialog.Close>
-            <button type="button" className="danger" onClick={remove}>
-              Delete
-            </button>
-          </div>
-        </AlertDialog.Popup>
-      </AlertDialog.Portal>
-    </AlertDialog.Root>
+    <AlertDialog open={open} onOpenChange={setOpen}>
+      <AlertDialogTrigger disabled={doomed.length === 0}>Delete</AlertDialogTrigger>
+      <AlertDialogBackdrop className="palette-backdrop" />
+      <AlertDialogContent className="dialog delete-dialog">
+        <AlertDialogTitle>Delete {plural(doomed.length, "file")}?</AlertDialogTitle>
+        <AlertDialogDescription>
+          Their notes go too. You can restore them from Recently deleted for 30 days.
+        </AlertDialogDescription>
+        <div className="delete-dialog-actions">
+          <AlertDialogClose>Cancel</AlertDialogClose>
+          <button type="button" className="danger" onClick={remove}>
+            Delete
+          </button>
+        </div>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 
@@ -529,19 +536,14 @@ export function FilesPage() {
             >
               {chosen.size === shelf.all.length ? "None" : "All"}
             </button>
-            <select
-              aria-label="Say what the chosen files are"
+            <Pick
+              label="Say what the chosen files are"
               disabled={chosen.size === 0 || !online}
               value=""
-              onChange={(event) => void sayChosen(event.currentTarget.value)}
-            >
-              <option value="">They are…</option>
-              {KIND_CHOICES.map(([kind, label]) => (
-                <option key={kind} value={kind}>
-                  {label}
-                </option>
-              ))}
-            </select>
+              empty="They are…"
+              options={KIND_CHOICES.map(([value, label]) => ({ value, label }))}
+              onPick={(kind) => void sayChosen(kind)}
+            />
             {online && chosen.size > 0 && (
               <DeleteChosen
                 files={shelf.all.filter(({ file }) => chosen.has(file.sha256))}

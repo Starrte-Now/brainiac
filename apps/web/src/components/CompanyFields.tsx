@@ -4,6 +4,7 @@ import { useId } from "react";
 
 import { fieldsOf } from "../fields.ts";
 import type { Field } from "../fields.ts";
+import { Pick } from "./Pick.tsx";
 
 const kindOf = ({ spec }: Field) => (spec.values ? "choice" : (spec.kind ?? "text"));
 /** Set by Kipi or by an agent, never typed here. */
@@ -87,15 +88,21 @@ export function CompanyField({ field, disabled }: { readonly field: Field; reado
         {spec.required ? " *" : ""}
       </span>
       {choices ? (
-        <select id={id} name={name} defaultValue={text} disabled={disabled} required={spec.required}>
-          <option value="">{spec.required ? "Choose one" : "Not set"}</option>
-          {text && !choices.includes(text) && <option>{text}</option>}
-          {choices.map((choice) => (
-            <option key={choice} value={choice}>
-              {kind === "boolean" ? (choice === "true" ? "Yes" : "No") : choice}
-            </option>
-          ))}
-        </select>
+        <Pick
+          id={id}
+          name={name}
+          initial={text}
+          disabled={disabled}
+          required={spec.required ?? false}
+          options={[
+            { value: "", label: spec.required ? "Choose one" : "Not set" },
+            ...(text && !choices.includes(text) ? [text] : []).map((kept) => ({ value: kept, label: kept })),
+            ...choices.map((choice) => ({
+              value: choice,
+              label: kind === "boolean" ? (choice === "true" ? "Yes" : "No") : choice,
+            })),
+          ]}
+        />
       ) : (
         <input
           id={id}

@@ -1,7 +1,7 @@
 import type { DeletedNote } from "@kipi/core";
 import type { SyncClient } from "@kipi/sync";
 import { useNavigate } from "@tanstack/react-router";
-import { toast } from "@yusufceng1z/ding-react";
+import { toast } from "../toast.tsx";
 import { useEffect, useState } from "react";
 
 import { afterNoteChange, loadDeleted, useRecord } from "../record.ts";

@@ -194,10 +194,12 @@ claim: Built the map view
   await using screen = await render(form());
   await userEvent.click(screen.getByRole("button", { name: "Add a detail" }));
   const source = screen.getByRole("combobox", { name: /^Source/ });
-  await userEvent.selectOptions(source, log.id);
+  await source.click();
+  await screen.getByRole("option").nth(1).click();
   expect(client.working(id)).toContain("source: " + log.id);
   await screen.rerender(form());
-  await userEvent.selectOptions(source, "");
+  await source.click();
+  await screen.getByRole("option", { name: "No source" }).click();
   expect(client.working(id)).not.toContain("source:");
 });
 

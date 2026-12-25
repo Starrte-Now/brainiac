@@ -12,7 +12,10 @@ const add = async (page: Page, to: string, name: string, fields: Readonly<Record
   const form = group(page, to).locator("form");
   await form.getByLabel("name *", { exact: true }).fill(name);
   const { status, ...typed } = fields;
-  if (status) await form.getByRole("combobox", { name: "status" }).selectOption(status);
+  if (status) {
+    await form.getByRole("combobox", { name: "status" }).click();
+    await form.getByRole("option", { name: status, exact: true }).click();
+  }
   for (const [label, value] of Object.entries(typed))
     await form.getByLabel(label, { exact: true }).fill(value);
   await form.getByRole("button", { name: "Add", exact: true }).click();
@@ -42,7 +45,7 @@ export default {
     {
       name: "she starts a company from the sidebar, and it opens beside her own record",
       run: async (page) => {
-        await page.getByRole("button", { name: "Folders" }).first().click();
+        await page.getByRole("button", { name: "Folders", exact: true }).click();
         await page.getByRole("link", { name: "Start a company" }).click();
         await page.getByLabel("company name *").fill(COMPANY);
         await page.getByLabel("your name *").fill("Priya Nair");

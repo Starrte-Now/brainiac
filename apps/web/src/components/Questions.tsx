@@ -10,6 +10,7 @@ import { Clear } from "./Clear.tsx";
 import { useEmails } from "./Emails.tsx";
 import { noteTitle } from "./Palette.tsx";
 import { Say } from "./Say.tsx";
+import { Pick, Tickbox } from "./Pick.tsx";
 
 function valueOf(
   question: Question,
@@ -60,25 +61,17 @@ export function QuestionCard({
   let control;
   if (kind.kind === "choice")
     control = (
-      <select id={id} data-key="e" value={String(input)} onChange={(e) => setInput(e.currentTarget.value)}>
-        <option value="">Pick one</option>
-        {kind.values.map((value) => (
-          <option key={value} value={value}>
-            {choiceLabel(value)}
-          </option>
-        ))}
-      </select>
-    );
-  else if (kind.kind === "boolean")
-    control = (
-      <input
+      <Pick
         id={id}
-        data-key="e"
-        type="checkbox"
-        checked={input === true}
-        onChange={(e) => setInput(e.currentTarget.checked)}
+        hotkey="e"
+        value={String(input)}
+        empty="Pick one"
+        options={kind.values.map((value) => ({ value, label: choiceLabel(value) }))}
+        onPick={setInput}
       />
     );
+  else if (kind.kind === "boolean")
+    control = <Tickbox id={id} hotkey="e" checked={input === true} onTick={setInput} />;
   else
     control = (
       <input

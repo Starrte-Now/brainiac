@@ -12,6 +12,7 @@ import { gapOf } from "../gaps.ts";
 import { nameAndValue } from "../glance.ts";
 import { timeLeft } from "../names.ts";
 import { parsedNotes } from "../review.ts";
+import { Tickbox } from "./Pick.tsx";
 
 export function Requirements({
   client,
@@ -63,12 +64,11 @@ export function Requirements({
           return (
             <li key={i} className={isMet ? "met" : "missing"} data-next={i === next || undefined}>
               {manual ? (
-                <input
-                  type="checkbox"
+                <Tickbox
                   checked={isMet}
                   disabled={disabled}
-                  aria-label={`${requirement.need}: done`}
-                  onChange={(event) => void tick(i, requirement.need, event.currentTarget.checked)}
+                  label={`${requirement.need}: done`}
+                  onTick={(done) => void tick(i, requirement.need, done)}
                 />
               ) : isMet ? (
                 <CheckCircle size={15} weight="fill" aria-label="Met" />
