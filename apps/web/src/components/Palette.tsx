@@ -1,6 +1,7 @@
 import type { SyncClient } from "@kipi/sync";
 import { Dialog } from "@base-ui/react/dialog";
-import { headline, parseNote } from "@kipi/core";
+import { headline, str } from "@kipi/core";
+import type { Fields } from "@kipi/core";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "@yusufceng1z/ding-react";
 import { Command } from "cmdk";
@@ -11,7 +12,7 @@ import type { ReactNode } from "react";
 import { glance, scoreOf } from "../glance.ts";
 import { SPRING } from "../motion.ts";
 import { reopenChecklist, setLive } from "../onboarding.ts";
-import { arriving, fileOf, notesOf, useRecord } from "../record.ts";
+import { arriving, fieldsIn, fileOf, notesOf, useRecord } from "../record.ts";
 import { groupLabel, nameOf } from "../names.ts";
 import { parsedNotes } from "../review.ts";
 import { setTheme, useTheme } from "../theme.ts";
@@ -33,24 +34,17 @@ const PAGES = [
   { to: "/emails", label: "Emails" },
 ] as const satisfies ReadonlyArray<{ to: string; label: string }>;
 
-const summaryOf = (raw: string, path: string) => {
-  try {
-    const { title, type, file } = parseNote(raw).data;
-    return {
-      file,
-      title: typeof title === "string" ? title : path,
-      type: typeof type === "string" ? type : "",
-    };
-  } catch {
-    return { title: path, type: "" };
-  }
-};
+const summaryOf = (data: Fields | undefined, path: string) => ({
+  file: data?.["file"],
+  title: str(data?.["title"]) ?? path,
+  type: str(data?.["type"]) ?? "",
+});
 
 export function noteTitle(client: SyncClient | undefined, noteId: string, notePath: string) {
   const working = client?.working(noteId);
-  return working === undefined
+  return !client || working === undefined
     ? (notePath.split("/").at(-1) ?? notePath)
-    : summaryOf(working, notePath).title;
+    : summaryOf(fieldsIn(client, noteId, working), notePath).title;
 }
 
 function Row({
@@ -110,7 +104,7 @@ function Results({ close: shut }: { readonly close: () => void }) {
   const notes = useMemo(() => {
     const read = new Map(parsedNotes(client).map((note) => [note.id, note]));
     return notesOf(client).map((note) => {
-      const summary = summaryOf(note.raw, note.path);
+      const summary = summaryOf(note.data, note.path);
       const file = fileOf(files, note.path, summary.file);
       const name = file?.name;
       const known = read.get(note.id);

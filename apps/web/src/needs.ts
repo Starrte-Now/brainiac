@@ -22,6 +22,8 @@ const STARTS_WITH = new Set(["id", "type", "title", "file"]);
 
 /** A note just as an upload makes it: it claims nothing yet, so what its file is comes first (packages/base/vault.ts). */
 export function isUntouchedUpload(raw: string): boolean {
+  // Most notes were never uploads, and looking for the title costs far less than reading the fields.
+  if (!raw.includes(UNNAMED)) return false;
   try {
     const { data } = parseNote(raw);
     return (

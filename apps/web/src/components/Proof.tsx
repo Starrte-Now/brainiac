@@ -1,8 +1,8 @@
-import { isFields, isYamlList, parseNote, sourceReference } from "@kipi/core";
+import { isFields, isYamlList, sourceReference } from "@kipi/core";
 import type { Fields } from "@kipi/core";
 import type { SyncClient } from "@kipi/sync";
 
-import { fileOf, useRecord, resolveNote } from "../record.ts";
+import { fileOf, fileOfNote, useRecord, resolveNote } from "../record.ts";
 import type { FileItem } from "../record.ts";
 import { FileView } from "./FilePane.tsx";
 
@@ -36,10 +36,11 @@ export function proofOf(
     const covers = isFields(item) && isYamlList(item["fields"]) ? item["fields"] : undefined;
     if (!source || (field !== undefined && covers && !covers.includes(field))) return [];
     const id = resolveNote(client, noteId, source.target);
-    const note = id === undefined ? undefined : client.state.remote.get(id);
     const file = source.sha
       ? files.find((f) => f.sha256 === source.sha)
-      : note && fileOf(files, note.path, parseNote(note.raw).data["file"]);
+      : id === undefined
+        ? undefined
+        : fileOfNote(client, files, id);
     return opens(file) ? [{ file, page: source.page }] : [];
   });
   return cited[0];
