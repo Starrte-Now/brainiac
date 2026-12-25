@@ -1,5 +1,6 @@
-// Copied from T3 Code (apps/web/src/components/files/office/OfficePages.tsx), MIT License, Copyright (c) 2026 T3 Tools Inc. See packages/render/NOTICE.md.
+// Adapted from T3 Code (apps/web/src/components/files/office/OfficePages.tsx), MIT License, Copyright (c) 2026 T3 Tools Inc. See packages/render/NOTICE.md.
 /* oxlint-disable react/no-array-index-key -- A page keeps its ordinal throughout incremental layout. */
+import { scrollerOf } from "../use-find.ts";
 import { observeResize } from "./observe-resize.ts";
 import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type RefObject } from "react";
 
@@ -24,12 +25,18 @@ export function OfficePages(props: {
   scrollRef?: RefObject<((index: number, y?: number) => void) | null>;
   onPageChange?: (index: number) => void;
   onError: (error: unknown) => void;
+  /** Kipi: how wide the pages are beside the room there is, where they scroll with what is around them. */
+  zoom?: number | undefined;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   const rows = useRef(new Map<number, HTMLDivElement>());
   const [width, setWidth] = useState(0);
   const [settledWidth, setSettledWidth] = useState(0);
   const [mounted, setMounted] = useState(6);
+  const scaleIn = (room: number, page: PageSize) =>
+    props.zoom === undefined
+      ? Math.min(1, Math.max(0, room - 48) / page.width)
+      : (room * props.zoom) / page.width;
   // Observe the scroll container width and debounce raster resizing, releasing the observer and timer on unmount.
   useEffect(() => {
     const root = scroller.current;
@@ -95,13 +102,12 @@ export function OfficePages(props: {
             key={index}
             page={page}
             index={index}
-            root={scroller}
             register={(el) => {
               if (el) rows.current.set(index, el);
               else rows.current.delete(index);
             }}
-            scale={Math.min(1, Math.max(0, width - 48) / page.width)}
-            rasterScale={Math.min(1, Math.max(0, (settledWidth || width) - 48) / page.width)}
+            scale={scaleIn(width, page)}
+            rasterScale={scaleIn(settledWidth || width, page)}
             {...props}
           />
         ))}
@@ -113,7 +119,6 @@ export function OfficePages(props: {
 function OfficePage(props: {
   page: PageSize;
   index: number;
-  root: RefObject<HTMLDivElement | null>;
   register: (element: HTMLDivElement | null) => void;
   scale: number;
   rasterScale: number;
@@ -123,7 +128,7 @@ function OfficePage(props: {
   footer?: (index: number) => ReactNode;
   onError: (error: unknown) => void;
 }) {
-  const { root, rasterScale, index, onError, page, paint, scale, register, label, overlay, footer } = props;
+  const { rasterScale, index, onError, page, paint, scale, register, label, overlay, footer } = props;
   const row = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [near, setNear] = useState(false);
@@ -132,12 +137,12 @@ function OfficePage(props: {
   useEffect(() => {
     if (!row.current) return;
     const observer = new IntersectionObserver(([entry]) => setNear(entry?.isIntersecting ?? false), {
-      root: root.current,
+      root: scrollerOf(row.current),
       rootMargin: "100% 0px",
     });
     observer.observe(row.current);
     return () => observer.disconnect();
-  }, [root]);
+  }, []);
   // Subscribe to display density changes so canvas rasters match the current screen.
   useEffect(() => {
     const query = matchMedia(`(resolution: ${ratio}dppx)`);
@@ -173,6 +178,7 @@ function OfficePage(props: {
         role="group"
         aria-label={`${label} ${index + 1}`}
         className="office-page-sheet"
+        data-page={index}
         style={{
           width: page.width * scale,
           height: page.height * scale,

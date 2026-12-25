@@ -1,0 +1,8 @@
+/* What is looked for, and the one of them shown. */
+::highlight(kipi-find) {
+  background: #ffe7a8;
+}
+::highlight(kipi-found),
+::highlight(kipi-mark) {
+  background: #ffc53d;
+}

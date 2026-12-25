@@ -2,6 +2,7 @@
 // T3 Tools Inc. See packages/render/NOTICE.md.
 import { lazy, Suspense, useEffect, useState } from "react";
 
+import type { Find } from "../find.ts";
 import { Loading, Notice } from "./chrome.tsx";
 import "./office.css";
 import {
@@ -20,7 +21,14 @@ const Presentation = lazy(() => import("./Presentation.tsx"));
  * parts the engines read (no macros, ActiveX or embedded objects), then each format's engine lays it out and paints
  * it in a worker of its own.
  */
-export function OfficeViewer(props: { readonly bytes: Uint8Array; readonly kind: OfficeKind }) {
+export function OfficeViewer(props: {
+  readonly bytes: Uint8Array;
+  readonly kind: OfficeKind;
+  /** What to light and how wide to draw the pages, in a Word file. */
+  readonly find?: Find | undefined;
+  readonly mark?: ReadonlyArray<string> | undefined;
+  readonly zoom?: number | undefined;
+}) {
   const [error, setError] = useState<string | null>(null);
   const [prepared, setPrepared] = useState<Extract<OfficeWorkerResult, { bytes: ArrayBuffer }>>();
   const [details, setDetails] = useState("");
@@ -74,7 +82,21 @@ export function OfficeViewer(props: { readonly bytes: Uint8Array; readonly kind:
       </div>
     );
   if (!prepared) return <Loading />;
-  const Viewer = props.kind === "docx" ? WordDocument : Presentation;
+  if (props.kind === "docx")
+    return (
+      <>
+        {prepared.truncated ? <Notice>Preview limited. Download the file to read all of it.</Notice> : null}
+        <Suspense fallback={<Loading />}>
+          <WordDocument
+            bytes={prepared.bytes}
+            onError={fail}
+            find={props.find}
+            mark={props.mark}
+            zoom={props.zoom ?? 1}
+          />
+        </Suspense>
+      </>
+    );
   return (
     <div className="office">
       {details ? (
@@ -90,7 +112,7 @@ export function OfficeViewer(props: { readonly bytes: Uint8Array; readonly kind:
         {prepared.view ? (
           <Spreadsheet bytes={prepared.bytes} view={prepared.view} onDetails={setDetails} onError={fail} />
         ) : (
-          <Viewer bytes={prepared.bytes} onDetails={setDetails} onError={fail} />
+          <Presentation bytes={prepared.bytes} onDetails={setDetails} onError={fail} />
         )}
       </Suspense>
     </div>

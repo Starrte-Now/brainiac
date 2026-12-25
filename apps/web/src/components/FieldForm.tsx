@@ -36,8 +36,10 @@ function FieldInput({
   manifest,
   disabled,
   digits,
+  onPoint,
 }: {
   readonly disabled: boolean;
+  readonly onPoint: ((field: string, value: string) => void) | undefined;
   /** How many decimals the type writes this number with: a band of 7 is 7.0. */
   readonly digits: number;
   readonly field: Field;
@@ -219,6 +221,7 @@ function FieldInput({
     const shared = {
       id,
       readOnly: disabled,
+      onFocus: () => onPoint?.(field.name, text),
       value: text,
       "aria-labelledby": `${id}-name`,
       "aria-invalid": issue ? true : undefined,
@@ -365,8 +368,11 @@ export function FieldForm({
   schema,
   disabled,
   always,
+  onPoint,
 }: {
   readonly disabled: boolean;
+  /** Told which value someone is on, to show where its page prints it. */
+  readonly onPoint?: ((field: string, value: string) => void) | undefined;
   readonly schema: boolean;
   /** Fields shown even while they're empty: what this page is there to ask for. */
   readonly always?: ReadonlySet<string>;
@@ -397,6 +403,7 @@ export function FieldForm({
       noteId={noteId}
       manifest={manifest}
       disabled={disabled}
+      onPoint={onPoint}
       digits={field.part !== undefined || SCORES.includes(field.name) ? digits : 0}
     />
   );

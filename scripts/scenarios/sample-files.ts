@@ -53,6 +53,16 @@ export default {
       },
     },
     {
+      name: "she finds a word inside her Word CV, and the page lights it",
+      run: async (page) => {
+        await add(page, "aisha/final FINAL cv (2).docx");
+        await page.getByLabel("Find in this file").fill("community CLINIC");
+        await page.getByText("1 of 1", { exact: true }).waitFor();
+        await page.getByLabel("Find in this file").fill("surgery");
+        await page.getByText("Not in it", { exact: true }).waitFor();
+      },
+    },
+    {
       name: "a file nobody has sorted waits on her files, and any word she types is what it is",
       run: async (page) => {
         await page.goto(new URL("/", page.url()).href);

@@ -3,8 +3,8 @@
 Parts of this package are copied or adapted from [T3 Code](https://github.com/pingdotgg/t3code), under the MIT
 License (`LICENSE-t3code`), Copyright (c) 2026 T3 Tools Inc. Each such file says so at its top:
 
-- `src/pdf.tsx` and `src/pdf.css`: the pdf.js document and page glue and its text layer (`pdfDocument.ts`,
-  `PdfViewer.tsx`, `pdfViewer.css`)
+- `src/pdf.tsx` and `src/pdf.css`: the pdf.js document and page glue, its text layer, links and password prompt
+  (`pdfDocument.ts`, `PdfViewer.tsx`, `pdfViewer.css`)
 - `src/office/`: the Office Open XML viewer (`apps/web/src/components/files/OpenXmlOfficeViewer.tsx`,
   `officeArchive.ts`, `officePreview.worker.ts`, `officePreviewProtocol.ts`, `office/*`), with the helpers it
   needs from `packages/shared` (`imageDimensions.ts`), `packages/client-runtime` (`zip/zipDirectory.ts`) and

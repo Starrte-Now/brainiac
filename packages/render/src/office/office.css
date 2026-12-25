@@ -54,6 +54,16 @@
   gap: 16px;
   padding: 24px 0;
 }
+/* A Word file's pages lie one under another, as a PDF's do, in whatever scrolls around them. */
+.office-flow .office-pages {
+  overflow: visible;
+  background: none;
+}
+.office-flow .office-pages-column {
+  align-items: flex-start;
+  gap: 8px;
+  padding: 0;
+}
 .office-page {
   display: flex;
   flex-direction: column;
@@ -72,6 +82,7 @@
   height: 100%;
 }
 .office-text-layer {
+  mix-blend-mode: multiply;
   position: absolute;
   inset: 0;
   overflow: hidden;

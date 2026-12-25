@@ -11,6 +11,8 @@
   word-spacing: normal;
   text-size-adjust: none;
   forced-color-adjust: none;
+  /* A highlighter over the page, not a cover on it. */
+  mix-blend-mode: multiply;
   transform-origin: 0 0;
   --min-font-size: 1;
   --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
@@ -49,9 +51,10 @@
 [data-pdf-text-layer] ::selection {
   background: #4a90e266;
 }
-[data-pdf-text-layer] .marked {
-  border-radius: 0.35em;
-  background: #ffc53d;
-  box-shadow: 0 0 0 0.18em #ffc53d;
-  mix-blend-mode: multiply;
+.pdf-link {
+  position: absolute;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
 }
