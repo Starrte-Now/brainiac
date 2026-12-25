@@ -197,7 +197,7 @@ const indexed = (root: string) => {
   }
 };
 const inFolder = (root: string) =>
-  walkVault(root).filter((path) => !["AGENTS.md", "CLAUDE.md", "INDEX.md"].includes(path));
+  walkVault(root).filter((path) => !/^(?:AGENTS|CLAUDE|INDEX)\.md$|(?:^|\/)CONTEXT\.md$/.test(path));
 
 /** The two sides hold the same notes under the same names. */
 const agree = ({ record, root }: Room) => {

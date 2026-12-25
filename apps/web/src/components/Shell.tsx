@@ -7,7 +7,6 @@ import {
   PlugsConnected,
   SidebarSimple,
   Trash,
-  UserCircle,
   X,
 } from "@phosphor-icons/react";
 import { Link, useLocation } from "@tanstack/react-router";
@@ -27,6 +26,7 @@ import { followDevice, useTheme } from "../theme.ts";
 import { viewed } from "../usage.ts";
 import { AddingDock, DropAnywhere } from "./AddFile.tsx";
 import { CompanyPlaces, CompanySide } from "./CompanySide.tsx";
+import { Accounts } from "./Accounts.tsx";
 import { Background } from "./Background.tsx";
 import { Feedback } from "./Feedback.tsx";
 import { Files } from "./Files.tsx";
@@ -219,7 +219,11 @@ export function Shell({
           </nav>
           <div className="bar-end">
             {status !== "live" && status !== "loading" && (
-              <span className="status" role="status">
+              <span
+                className="status"
+                role="status"
+                title={status === "offline" ? "Your sensitive notes come in when you're online." : undefined}
+              >
                 {status === "offline" ? "Offline: this device's copy" : "Connecting…"}
               </span>
             )}
@@ -235,9 +239,7 @@ export function Shell({
               <kbd>⌘K</kbd>
             </button>
             <Feedback />
-            <a href="/account" className="account" aria-label="Account">
-              <UserCircle size={24} />
-            </a>
+            <Accounts phone={phone} />
           </div>
         </header>
         {/* handleOnly: dragging from anywhere captures the pointer, and then a click never reaches the tree's own rows. */}

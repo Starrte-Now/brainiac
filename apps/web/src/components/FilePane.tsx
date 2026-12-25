@@ -2,6 +2,7 @@ import { HeicViewer, ImageViewer, MediaPlayer, SandboxedFrame, TableViewer } fro
 import { splitNote } from "@kipi/core";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Skeleton } from "skullet/react";
+import { useLocation } from "@tanstack/react-router";
 
 import { pickedUrl } from "../adding.ts";
 import { sign } from "../approve.ts";
@@ -13,11 +14,15 @@ import { updateFile } from "../files.ts";
 import { useLoad } from "../load.ts";
 import { unlock, useUnlocked } from "../unlock.ts";
 import { fileFormat, fileSize, kindLabel, whoSees } from "../names.ts";
+import { printedAs } from "../printed.ts";
 import { useRecord } from "../record.ts";
 import type { FileItem } from "../record.ts";
 import { ApproveButton } from "./Approval.tsx";
 import { fileLabel } from "./Files.tsx";
 import { NoteText } from "./NoteText.tsx";
+import { FileText } from "./FileText.tsx";
+import { DRAWN, Reader, Words } from "./Reader.tsx";
+import type { Look } from "./Reader.tsx";
 import { WhatIsThis } from "./WhatIsThis.tsx";
 
 const PdfViewer = lazy(() => import("@kipi/render/pdf").then((m) => ({ default: m.PdfViewer })));
@@ -101,12 +106,12 @@ function Viewer({
   file,
   url,
   page,
-  mark,
+  look,
   company,
 }: {
   readonly company: CompanyRecord | undefined;
   readonly page?: number | undefined;
-  readonly mark?: string | undefined;
+  readonly look: Look;
   readonly file: FileItem;
   readonly url: string;
 }) {
@@ -116,7 +121,7 @@ function Viewer({
       <Bytes url={url} mime={mime}>
         {(bytes) => (
           <Suspense fallback={<FileLoading mime={mime} />}>
-            <PdfViewer bytes={bytes} page={page} mark={mark} />
+            <PdfViewer bytes={bytes} page={page} {...look} />
           </Suspense>
         )}
       </Bytes>
@@ -127,7 +132,7 @@ function Viewer({
       <Bytes url={url} mime={mime}>
         {(bytes) => (
           <Suspense fallback={<FileLoading mime={mime} />}>
-            <OfficeViewer bytes={bytes} kind={office} />
+            <OfficeViewer bytes={bytes} kind={office} {...look} />
           </Suspense>
         )}
       </Bytes>
@@ -161,10 +166,12 @@ function Viewer({
         {(bytes) => {
           const { yaml, body } = splitNote(new TextDecoder().decode(bytes));
           return (
-            <div className="paper" data-theme="white">
-              {yaml && <pre className="value">{yaml}</pre>}
-              <NoteText text={body} from={file.path ?? undefined} company={company} images={false} />
-            </div>
+            <Words look={look}>
+              <div className="paper" data-theme="white">
+                {yaml && <pre className="value">{yaml}</pre>}
+                <NoteText text={body} from={file.path ?? undefined} company={company} />
+              </div>
+            </Words>
           );
         }}
       </Bytes>
@@ -172,7 +179,11 @@ function Viewer({
   if (mime.startsWith("text/") || TEXT.test(mime))
     return (
       <Bytes url={url} mime={mime}>
-        {(bytes) => <pre className="value">{new TextDecoder().decode(bytes)}</pre>}
+        {(bytes) => (
+          <Words look={look}>
+            <pre className="value">{new TextDecoder().decode(bytes)}</pre>
+          </Words>
+        )}
       </Bytes>
     );
   return (
@@ -266,6 +277,10 @@ export function ShareForm({ file }: { readonly file: FileItem }) {
 /** Shown in a frame of its own, which only the files' separate address can give them. */
 const FRAMED = /^(?:text\/html|image\/svg\+xml)$/;
 
+const reads = (mime: string) =>
+  DRAWN.has(mime) ||
+  (!FRAMED.test(mime) && !TABLES.has(mime) && (mime.startsWith("text/") || TEXT.test(mime)));
+
 export function FileView({
   file,
   page,
@@ -280,6 +295,7 @@ export function FileView({
   readonly mark?: string | undefined;
 }) {
   const { status } = useRecord();
+  const asked = useLocation({ select: ({ state }) => state.asked });
   const unlocked = useUnlocked();
   const [checking, setChecking] = useState<string>();
   const picked = FRAMED.test(file.mime) ? undefined : pickedUrl(file.sha256);
@@ -298,6 +314,23 @@ export function FileView({
       setChecking(cause instanceof Error ? cause.message : "The passkey check failed.");
     }
   };
+  if (opened.state === "open" && page === undefined && reads(file.mime))
+    return (
+      <Reader
+        key={`${file.sha256} ${asked?.text ?? ""} ${asked?.page ?? ""}`}
+        file={file}
+        mark={mark}
+        asked={asked}
+        // A company's record gives its agents text as a person's does, but this page can't ask for it yet.
+        text={
+          DRAWN.has(file.mime) && company === undefined
+            ? (look) => <FileText file={file} look={look} />
+            : undefined
+        }
+      >
+        {(look) => <Viewer company={company} look={look} key={opened.url} file={file} url={opened.url} />}
+      </Reader>
+    );
   return (
     <div className="file-view">
       {opened.state === "loading" &&
@@ -314,7 +347,14 @@ export function FileView({
         </div>
       )}
       {opened.state === "open" && (
-        <Viewer company={company} page={page} mark={mark} key={opened.url} file={file} url={opened.url} />
+        <Viewer
+          company={company}
+          page={page}
+          look={{ find: undefined, mark: mark === undefined ? undefined : printedAs(mark), zoom: 1 }}
+          key={opened.url}
+          file={file}
+          url={opened.url}
+        />
       )}
     </div>
   );

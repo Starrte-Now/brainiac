@@ -306,3 +306,97 @@ describe("notesOf", () => {
     ]);
   });
 });
+
+const upload = (path: string): FileItem => ({
+  sha256: path,
+  path,
+  name: null,
+  mime: "application/pdf",
+  bytes: 1,
+  kind: null,
+  class: "sensitive",
+  confirmed: true,
+  shared: false,
+  text: "waiting",
+  checks: "clean",
+  findings: [],
+});
+
+describe("what a tab works out of its notes once", () => {
+  const PROOF = "01M6AFACT0PIAN0GRADE7NNNNN";
+  const CLAIM = "01M6AFACT0PIAN0GRADE8NNNNN";
+  const files = [upload("documents/files/a.pdf"), upload("documents/files/b.pdf")];
+  const doc = (file: string) =>
+    `---\nid: ${PROOF}\ntype: Document\ntitle: Certificate\nfile: files/${file}\n---\n`;
+
+  function tab() {
+    const state = emptyState("tab");
+    state.remote.set(PROOF, { rev: 1, path: "documents/proof.md", raw: doc("a.pdf"), class: "normal" });
+    state.remote.set(CLAIM, {
+      rev: 1,
+      path: "facts/claim.md",
+      raw: "---\ntype: Fact\n---\n",
+      class: "normal",
+    });
+    state.cursor = 1;
+    const client = new SyncClient(state, {
+      send: () => {},
+      newClientId: () => "tab-2",
+      schemaVersion: 0,
+      appVersion: "test",
+    });
+    client.receive({ type: "welcome", clientId: "tab", highWater: 0, ackedUpTo: 0 });
+    let seq = 1;
+    const push = (note: { path: string; raw: string } | undefined) => {
+      const from = seq++;
+      client.receive({
+        type: "changes",
+        from,
+        to: seq,
+        items: [
+          note
+            ? { noteId: PROOF, seq, deleted: false, rev: seq, class: "normal", ...note }
+            : { noteId: PROOF, seq, deleted: true },
+        ],
+      });
+    };
+    return { client, push };
+  }
+
+  it("follows a note that names another file, moves, can't be read, or goes", async () => {
+    const { fileOfNote, notesOf, resolveNote, sidecarsOf } = await import("./record.ts");
+    const { client, push } = tab();
+    const seen = () => ({
+      file: fileOfNote(client, files, PROOF)?.path,
+      cited: resolveNote(client, CLAIM, "../documents/proof.md"),
+      moved: resolveNote(client, CLAIM, "../documents/moved.md"),
+      beside: sidecarsOf(client, "documents/files/b.pdf").map(({ id }) => id),
+      listed: notesOf(client, "Document").map(({ id }) => id),
+    });
+    const first = {
+      file: "documents/files/a.pdf",
+      cited: PROOF,
+      moved: undefined,
+      beside: [],
+      listed: [PROOF],
+    };
+    expect(seen()).toEqual(first);
+    expect(seen()).toEqual(first);
+    push({ path: "documents/proof.md", raw: doc("b.pdf") });
+    expect(seen()).toEqual({ ...first, file: "documents/files/b.pdf", beside: [PROOF] });
+    push({ path: "documents/moved.md", raw: doc("b.pdf") });
+    expect(seen()).toMatchObject({ cited: undefined, moved: PROOF, beside: [PROOF] });
+    push({ path: "documents/moved.md", raw: "---\nfile: [\n---\n" });
+    expect(seen()).toEqual({ file: undefined, cited: undefined, moved: PROOF, beside: [], listed: [] });
+    push(undefined);
+    expect(seen()).toEqual({ file: undefined, cited: undefined, moved: undefined, beside: [], listed: [] });
+  });
+
+  it("reads an edit still waiting to go, not only what the record has", async () => {
+    const { notesOf } = await import("./record.ts");
+    const { client } = tab();
+    expect(notesOf(client).find(({ id }) => id === PROOF)?.data?.["title"]).toBe("Certificate");
+    client.edit(PROOF, doc("a.pdf").replace("Certificate", "Diploma"));
+    expect(notesOf(client).find(({ id }) => id === PROOF)?.data?.["title"]).toBe("Diploma");
+  });
+});

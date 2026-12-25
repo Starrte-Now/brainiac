@@ -167,6 +167,17 @@ const Access = type({
   "selected?": "boolean",
 });
 
+const FileText = type({
+  pages: type({ page: "number", text: "string" }).readonly().array().readonly(),
+  reach: Reach,
+});
+const FileHit = type({
+  sha256: "string",
+  page: "number",
+  line: type({ before: "string", said: "string", after: "string" }).readonly(),
+});
+const Found = type({ found: FileHit.readonly().array().readonly() });
+
 const Handoff = type({
   reach: Reach,
   "prompt?": "string",
@@ -191,6 +202,7 @@ export type ProposalItem = Readonly<typeof Proposal.infer>;
 export type Waiting = Readonly<typeof Waiting.infer>;
 export type NotePrivacyView = Readonly<typeof Privacy.infer>;
 export type PrivacyNoteRef = NotePrivacyView["quotes"][number];
+export type FileHit = Readonly<typeof FileHit.infer>;
 export type HandoffView = Readonly<typeof Handoff.infer>;
 export type Activity = Readonly<typeof Activity.infer>;
 export type Fill = Readonly<typeof Fill.infer>;
@@ -208,8 +220,9 @@ const Fills = type({ fills: Fill.array() });
 export const filesListOf = (body: unknown) => (Files.allows(body) ? body.files : undefined);
 export const proposalsListOf = (body: unknown) => (Proposals.allows(body) ? body.proposals : undefined);
 export const acceptedOf = decode(
-  type({ accepted: "number", left: type({ id: "string", why: "string" }).array() }),
+  type({ accepted: "number", left: type({ id: "string", why: "string" }).array(), runs: "string[]" }),
 );
+export const undoneOf = decode(type({ undone: "number", left: "number" }));
 export const deletedListOf = (body: unknown) => (DeletedNotes.allows(body) ? body.deleted : undefined);
 export const waitingListOf = (body: unknown) => (Approvals.allows(body) ? body.approvals : undefined);
 export const fillsOf = (body: unknown) => (Fills.allows(body) ? body.fills : undefined);
@@ -217,5 +230,7 @@ export const uploadedOf = decode(type({ "sidecar?": "string", file: { sha256: "s
 export const privacyViewOf = decode(Privacy);
 export const unindexedOf = decode(Unindexed);
 export const handoffViewOf = decode(Handoff);
+export const fileTextOf = decode(FileText);
+export const foundOf = decode(Found);
 export const activityOf = decode(Activity);
 export const profileCheckOf = decode(type({ checking: "number", cached: "number" }));

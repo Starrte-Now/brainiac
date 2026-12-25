@@ -247,7 +247,7 @@ export function fileCases(folder: (prefix: string) => string): Record<string, ()
         const last = "01M6AAAAAAAAAAAAAAAAAAAAF2";
         site.create(last, "notes/last.md", `---\nid: ${last}\ntype: Note\ntitle: Last\n---\n`, "normal");
         const guide = () =>
-          ["AGENTS.md", "CLAUDE.md", "INDEX.md"].map((name) => v.read(name) ?? "").join("\n");
+          ["AGENTS.md", "CLAUDE.md", "INDEX.md", "CONTEXT.md"].map((name) => v.read(name) ?? "").join("\n");
         const named = () => uploads.filter(({ sidecar }) => guide().includes(sidecar));
         await v.until(() => guide().includes("notes/last.md"), "the map");
         await v.until(() => v.files().length === (keepSensitive ? 2 : 0), "the files");

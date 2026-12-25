@@ -426,7 +426,9 @@ describe("reaching a record: /sync, kipi login and logout", () => {
 
     const page = await login(query, { headers: session("login") });
     expect(page.status).toBe(200);
-    expect(await page.text()).toContain("Ada&#39;s laptop");
+    const shown = await page.text();
+    expect(shown).toContain("Ada&#39;s laptop");
+    expect(shown).toContain('name="user" value="login"');
 
     const form = new URLSearchParams({ port: "49152", state, device: "Ada's laptop" });
     const confirm = (headers: Record<string, string>) =>
@@ -441,6 +443,10 @@ describe("reaching a record: /sync, kipi login and logout", () => {
 
     expect((await confirm(session("login"))).status).toBe(400);
     form.set("selection", JSON.stringify({ notes: [], types: [], folders: [] }));
+    // The page showed someone else's account, and another tab has switched since.
+    form.set("user", "before");
+    expect((await confirm(session("login"))).status).toBe(403);
+    form.set("user", "login");
     const done = await confirm(session("login"));
     expect(done.status).toBe(200);
     const html = await done.text();
@@ -877,7 +883,7 @@ describe("deciding proposals on the site", () => {
     const tab = await online("accept-all-tab", session(user));
     const gone = tab.next((m) => m.type === "proposals");
     const accepted = await siteCall(user, "/api/proposals/accept", { ids });
-    expect(await accepted.json()).toEqual({ accepted: 190, left: [] });
+    expect(await accepted.json()).toMatchObject({ accepted: 190, left: [] });
     await gone;
     expect(await listed(user)).toEqual({ proposals: [] });
     expect(

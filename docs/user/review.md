@@ -29,7 +29,7 @@ Each line is the item's name, its details and its value, with a mark:
 | **Checked over a year ago, or expiring soon** | Check it again.                                                |
 | **Conflicts with another note**               | Two notes about the same item say different things.            |
 
-The line under the title says what to look at first.
+When something looks wrong or two notes disagree, a line under the title says so and leads to it.
 
 Kipi runs these checks itself, with no model, and each flag names the stored values it compared:
 
@@ -45,7 +45,7 @@ Where your record itself says what a value should be, the flag offers that fix.
 
 ## Review items
 
-Choose **Check them, worst first** on **Data**, or carry on from **Needs you**. Review shows conflicts and items that look wrong first, then items an open application uses, then the rest. Items you already checked, and older versions another note replaced, stay out.
+Open **Needs you**: **One at a time** for the cards, or **values to check** for the list. Review shows conflicts and items that look wrong first, then items an open application uses, then the rest. Items you already checked, and older versions another note replaced, stay out.
 
 | Key | Action            | Effect                                          |
 | --- | ----------------- | ----------------------------------------------- |

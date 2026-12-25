@@ -1,8 +1,9 @@
-import { isUlid, parseNote, pathKey, PathError, resolveFile, str, ulidTime } from "@kipi/core";
+import { isUlid, pathKey, PathError, resolveFile, str, ulidTime } from "@kipi/core";
 import type { SyncClient } from "@kipi/sync";
 
 import { guessKinds, kindLabel, typedKind, UNNAMED } from "./names.ts";
 import type { Kind } from "./names.ts";
+import { fieldsIn } from "./record.ts";
 import type { FileItem } from "./record.ts";
 
 export interface Shelved {
@@ -50,10 +51,11 @@ function notesByFile(client: SyncClient | undefined) {
       readonly kind: string | undefined;
     }
   >();
-  for (const [id, note] of client?.state.remote ?? []) {
+  if (!client) return found;
+  for (const [id, note] of client.state.remote) {
+    const { file, title, kind } = fieldsIn(client, id, client.working(id) ?? note.raw) ?? {};
+    if (typeof file !== "string") continue;
     try {
-      const { file, title, kind } = parseNote(client?.working(id) ?? note.raw).data;
-      if (typeof file !== "string") continue;
       const key = pathKey(resolveFile(note.path, file));
       if (!found.has(key)) found.set(key, { id, path: note.path, title: str(title), kind: str(kind) });
     } catch (error) {

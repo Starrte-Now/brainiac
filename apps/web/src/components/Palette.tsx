@@ -1,24 +1,31 @@
 import type { SyncClient } from "@kipi/sync";
 import { Dialog } from "@base-ui/react/dialog";
-import { headline, parseNote, ulidTime } from "@kipi/core";
+import { foldText, headline, placesIn, splitNote, str, ulidTime } from "@kipi/core";
+import type { Fields } from "@kipi/core";
 import { X } from "@phosphor-icons/react";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "@yusufceng1z/ding-react";
 import { Command } from "cmdk";
 import { motion } from "motion/react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
+import { ask, jsonPost } from "../ask.ts";
 import { useCompanies } from "../companies.ts";
+import { foundOf } from "../decode.ts";
+import type { FileHit } from "../decode.ts";
 import { glance, scoreOf } from "../glance.ts";
+import { useLoad } from "../load.ts";
 import { SPRING } from "../motion.ts";
 import { reopenChecklist, setLive } from "../onboarding.ts";
-import { arriving, fileOf, notesOf, useRecord } from "../record.ts";
+import { arriving, fieldsIn, fileOf, notesOf, useRecord } from "../record.ts";
 import { groupLabel, groupRank, nameOf } from "../names.ts";
 import { parsedNotes } from "../review.ts";
 import { setTheme, useTheme } from "../theme.ts";
+import { unlock, useUnlocked } from "../unlock.ts";
 import { track } from "../usage.ts";
-import { Proof, proofOf } from "./Proof.tsx";
+import { fileLabel } from "./Files.tsx";
+import { pageOf, Proof, proofOf } from "./Proof.tsx";
 
 const PAGES = [
   { to: "/", label: "Data" },
@@ -55,24 +62,17 @@ const COMPANIES = "companies";
 const PAGES_ONLY = "pages";
 const kindKey = (type: string) => `kind ${type}`;
 
-const summaryOf = (raw: string, path: string) => {
-  try {
-    const { title, type, file } = parseNote(raw).data;
-    return {
-      file,
-      title: typeof title === "string" ? title : path,
-      type: typeof type === "string" ? type : "",
-    };
-  } catch {
-    return { title: path, type: "" };
-  }
-};
+const summaryOf = (data: Fields | undefined, path: string) => ({
+  file: data?.["file"],
+  title: str(data?.["title"]) ?? path,
+  type: str(data?.["type"]) ?? "",
+});
 
 export function noteTitle(client: SyncClient | undefined, noteId: string, notePath: string) {
   const working = client?.working(noteId);
-  return working === undefined
+  return !client || working === undefined
     ? (notePath.split("/").at(-1) ?? notePath)
-    : summaryOf(working, notePath).title;
+    : summaryOf(fieldsIn(client, noteId, working), notePath).title;
 }
 
 interface Chip {
@@ -121,8 +121,11 @@ function Row({
   selected,
   index,
   onSelect,
+  always,
   children,
 }: {
+  /** Found by what is inside it, which its own name may not say. */
+  readonly always?: boolean;
   readonly value: string;
   readonly selected: boolean;
   readonly index: number;
@@ -130,7 +133,12 @@ function Row({
   readonly children: ReactNode;
 }) {
   return (
-    <Command.Item value={value} onSelect={onSelect} style={{ "--i": Math.min(index, 10) }}>
+    <Command.Item
+      value={value}
+      forceMount={always ?? false}
+      onSelect={onSelect}
+      style={{ "--i": Math.min(index, 10) }}
+    >
       {selected && <motion.span layoutId="palette-hl" className="palette-hl" transition={SPRING} />}
       {children}
     </Command.Item>
@@ -154,6 +162,45 @@ const rowOf = ({ title, path, name }: { title: string; path: string; name?: stri
 /** Two companies can share a name, so the id tells their rows apart. */
 const companyRow = ({ id, name }: { id: string; name: string }) => `${name} company ${id}`;
 
+const TYPING_MS = 180;
+const SEARCHED_FROM = 2;
+const NOTES_INSIDE = 8;
+
+/** What someone has stopped typing: each letter on the way there isn't searched for. */
+function useSettled(text: string): string {
+  const [settled, setSettled] = useState(text);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(text), TYPING_MS);
+    return () => clearTimeout(timer);
+  }, [text]);
+  return settled;
+}
+
+/** The line that says it, on the paper it's printed on. */
+const Crop = ({ line }: { readonly line: Line }) => (
+  <span className="crop">
+    {line.before}
+    <mark>{line.said}</mark>
+    {line.after}
+  </span>
+);
+
+type Line = FileHit["line"];
+
+/** The line of a note's text that says something, or undefined where none does. */
+function lineIn(body: string, asked: string): Line | undefined {
+  const folded = foldText(body);
+  const [place] = placesIn(folded, asked);
+  if (place === undefined) return undefined;
+  const [from = 0, to = 0] = [folded.from[place], folded.from[place + foldText(asked.trim()).text.length]];
+  const end = body.indexOf("\n", to);
+  return {
+    before: body.slice(Math.max(body.lastIndexOf("\n", from - 1) + 1, from - 90), from).trimStart(),
+    said: body.slice(from, to),
+    after: body.slice(to, Math.min(end === -1 ? body.length : end, to + 90)).trimEnd(),
+  };
+}
+
 /** What ⌘K lists: every note this tab holds, by title, then the pages. Mounted only while the palette is open. */
 function Results({ close: shut, onKeys }: { readonly close: () => void; readonly onKeys: () => void }) {
   const { client, files, manifest, status } = useRecord();
@@ -161,9 +208,22 @@ function Results({ close: shut, onKeys }: { readonly close: () => void; readonly
   const theme = useTheme();
   const navigate = useNavigate();
   const [value, setValue] = useState("");
-  const [search, setSearch] = useState("");
   const [only, setOnly] = useState<string>();
   const [every, setEvery] = useState(false);
+  const [typed, setTyped] = useState("");
+  const asked = useSettled(typed.trim());
+  const searched = asked.length >= SEARCHED_FROM && status === "live" ? asked : undefined;
+  const unlocked = useUnlocked();
+  // What these say is searched only once a passkey opens them. Until then the list offers to.
+  const locked = unlocked
+    ? 0
+    : files.filter((file) => file.class === "unclassified" && file.text === "searched").length;
+  const answer = useLoad(
+    searched === undefined ? undefined : `${searched}:${String(unlocked)}`,
+    (signal) => ask("/api/files/find", { ...jsonPost({ text: searched }), signal }, foundOf),
+    // The last answer stays until the next one is here, so the list doesn't empty on every letter.
+    searched === undefined ? undefined : "found",
+  );
   // How the search went once it closes, for usage events: how much was typed and whether it led anywhere.
   const tried = useRef({ chars: 0, results: 0, opened: false });
   useEffect(
@@ -180,7 +240,7 @@ function Results({ close: shut, onKeys }: { readonly close: () => void; readonly
   const notes = useMemo(() => {
     const read = new Map(parsedNotes(client).map((note) => [note.id, note]));
     return notesOf(client).map((note) => {
-      const summary = summaryOf(note.raw, note.path);
+      const summary = summaryOf(note.data, note.path);
       const file = fileOf(files, note.path, summary.file);
       const name = file?.name;
       const known = read.get(note.id);
@@ -193,7 +253,7 @@ function Results({ close: shut, onKeys }: { readonly close: () => void; readonly
       };
     });
   }, [client, files, manifest]);
-  const found = (row: string) => matches(row, search) === 1;
+  const found = (row: string) => matches(row, typed) === 1;
   const chips: ReadonlyArray<Chip> = [
     ...[...Map.groupBy(notes, ({ type }) => type)]
       .filter(([type]) => type !== "")
@@ -210,7 +270,7 @@ function Results({ close: shut, onKeys }: { readonly close: () => void; readonly
     },
     { key: PAGES_ONLY, label: "Pages", count: PAGE_ROWS.filter(found).length },
   ].filter(({ key, count }) => count > 0 || key === only);
-  const idle = search.trim() === "" && only === undefined;
+  const idle = typed.trim() === "" && only === undefined;
   const short = idle && !every && notes.length > FIRST;
   const listed = short
     ? notes.toSorted((a, b) => ulidTime(b.id) - ulidTime(a.id)).slice(0, FIRST)
@@ -224,9 +284,34 @@ function Results({ close: shut, onKeys }: { readonly close: () => void; readonly
     // Its first row, as when something is typed.
     setValue("");
   };
+  const looked = useDeferredValue(typed.trim());
+  const inside = useMemo(
+    () =>
+      looked.length < SEARCHED_FROM
+        ? []
+        : notes
+            .filter((note) => only === undefined || only === kindKey(note.type))
+            .filter((note) => matches(rowOf(note), looked) === 0)
+            .flatMap((note) => {
+              const line = lineIn(splitNote(note.raw).body, looked);
+              return line ? [{ note, line }] : [];
+            })
+            .slice(0, NOTES_INSIDE),
+    [notes, looked, only],
+  );
+  const hits =
+    // A file is no one kind of note, so its lines show only while everything does.
+    only === undefined && searched !== undefined && answer?.kind === "ok"
+      ? answer.value.found.flatMap((hit) => {
+          const file = files.find(({ sha256 }) => sha256 === hit.sha256);
+          return file ? [{ hit, file, row: `inside ${hit.sha256} ${hit.page}` }] : [];
+        })
+      : [];
+  const picked = hits.find(({ row }) => row === value);
   const chosen = notes.find((note) => rowOf(note) === value);
   const shown = client && chosen && parsedNotes(client).find((note) => note.id === chosen.id);
-  const page = shown && proofOf(client, files, shown.id, shown.data);
+  const cited = shown && proofOf(client, files, shown.id, shown.data);
+  const page = picked ? pageOf(picked.file, picked.hit.page) : cited;
   return (
     <Command
       label="Find anything"
@@ -252,37 +337,39 @@ function Results({ close: shut, onKeys }: { readonly close: () => void; readonly
         placeholder="Find anything"
         // oxlint-disable-next-line jsx-a11y/no-autofocus -- the palette opens on a key press to be typed into.
         autoFocus
-        value={search}
-        onValueChange={(typed) => {
-          setSearch(typed);
+        value={typed}
+        onValueChange={(search) => {
+          setTyped(search);
           const rows = [...notes.map(rowOf), ...companies.map(companyRow), ...PAGES.map((p) => p.label)];
-          const results = rows.filter((row) => matches(row, typed)).length;
-          tried.current = { chars: typed.length, results, opened: false };
+          const results = rows.filter((row) => matches(row, search)).length;
+          tried.current = { chars: search.length, results, opened: false };
         }}
       />
       {(notes.length > 0 || companies.length > 0) && <Chips chips={chips} chosen={only} onChoose={choose} />}
       <Command.List>
-        <Command.Empty>
-          {arriving(status) ? (
-            "Your record is still opening…"
-          ) : only !== undefined && chips.some(({ count }) => count > 0) ? (
-            <>
-              Nothing here by that name, but there is elsewhere.{" "}
-              <button
-                type="button"
-                className="ghost"
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") event.stopPropagation();
-                }}
-                onClick={() => choose(undefined)}
-              >
-                Search everything
-              </button>
-            </>
-          ) : (
-            "No note or page by that name."
-          )}
-        </Command.Empty>
+        {hits.length + inside.length === 0 && (
+          <Command.Empty>
+            {arriving(status) ? (
+              "Your record is still opening…"
+            ) : only !== undefined && chips.some(({ count }) => count > 0) ? (
+              <>
+                Nothing here by that name, but there is elsewhere.{" "}
+                <button
+                  type="button"
+                  className="ghost"
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") event.stopPropagation();
+                  }}
+                  onClick={() => choose(undefined)}
+                >
+                  Search everything
+                </button>
+              </>
+            ) : (
+              "Nothing says that, by name or inside."
+            )}
+          </Command.Empty>
+        )}
         {listed.length > 0 && (
           <Command.Group
             heading={short ? "Recently added" : (chips.find(({ key }) => key === only)?.label ?? "Notes")}
@@ -341,6 +428,72 @@ function Results({ close: shut, onKeys }: { readonly close: () => void; readonly
                 <span>{company.name}</span>
               </Row>
             ))}
+          </Command.Group>
+        )}
+        {hits.length + inside.length > 0 && (
+          <Command.Group heading="Inside your files and notes" forceMount>
+            {hits.map(({ hit, file, row }, index) => (
+              <Row
+                key={row}
+                value={row}
+                always
+                index={index}
+                selected={value === row}
+                onSelect={() => {
+                  close();
+                  void navigate({
+                    to: "/files/$fileId",
+                    params: { fileId: file.sha256 },
+                    state: { asked: { text: asked, page: hit.page } },
+                  });
+                }}
+              >
+                <Crop line={hit.line} />
+                <span className="n">
+                  {fileLabel(file)}
+                  <small>Page {hit.page}</small>
+                </span>
+              </Row>
+            ))}
+            {inside.map(({ note, line }, index) => (
+              <Row
+                key={note.id}
+                value={`inside ${note.id}`}
+                always
+                index={hits.length + index}
+                selected={value === `inside ${note.id}`}
+                onSelect={() => {
+                  close();
+                  void navigate({ to: "/n/$noteId", params: { noteId: note.id } });
+                }}
+              >
+                <Crop line={line} />
+                <span className="n">
+                  {note.title}
+                  <small>{groupLabel(note.type) || note.path}</small>
+                </span>
+              </Row>
+            ))}
+          </Command.Group>
+        )}
+        {only === undefined && searched !== undefined && locked > 0 && (
+          <Command.Group forceMount>
+            <Row
+              value="inside private"
+              always
+              index={hits.length + inside.length}
+              selected={value === "inside private"}
+              onSelect={() =>
+                void unlock().catch((cause: unknown) =>
+                  toast.error(cause instanceof Error ? cause.message : "The passkey check failed."),
+                )
+              }
+            >
+              <span className="n">
+                {locked === 1 ? "Search 1 private file too" : `Search ${locked} private files too`}
+                <small>With your passkey</small>
+              </span>
+            </Row>
           </Command.Group>
         )}
         {showPages && (
@@ -419,16 +572,24 @@ function Results({ close: shut, onKeys }: { readonly close: () => void; readonly
       </Command.List>
       {page && (
         <div className="palette-page" aria-hidden>
-          <Proof proof={page} value={chosen.value} />
+          <Proof proof={page} value={picked?.hit.line.said ?? chosen?.value} />
         </div>
       )}
       <footer className="palette-keys">
-        <span>
-          <kbd>↵</kbd> copies the value
-        </span>
-        <span>
-          <kbd>⌘↵</kbd> opens the note
-        </span>
+        {value === "inside private" ? null : value.startsWith("inside ") ? (
+          <span>
+            <kbd>↵</kbd> opens it there
+          </span>
+        ) : (
+          <>
+            <span>
+              <kbd>↵</kbd> copies the value
+            </span>
+            <span>
+              <kbd>⌘↵</kbd> opens the note
+            </span>
+          </>
+        )}
         <span>
           <kbd>esc</kbd> closes
         </span>

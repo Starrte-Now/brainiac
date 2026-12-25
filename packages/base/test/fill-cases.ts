@@ -443,7 +443,10 @@ export const fillCases: Record<string, Case> = {
     const keyless = read(direct.connection, {});
     ok(!keyless.ok, JSON.stringify(keyless));
     const described = callTool(sql, "describe", { sections: ["secrets"] }, via(granted.connection));
-    ok(described.ok && !JSON.stringify(described).includes(PASSWORD), JSON.stringify(described));
+    ok(
+      described.ok && "secrets" in described.value && !JSON.stringify(described).includes(PASSWORD),
+      JSON.stringify(described),
+    );
     same(
       described.value.secrets?.map((s) => s.name),
       ["bank.pin", "passport.uto", "portal.tum"],

@@ -22,7 +22,7 @@ import { attachmentPath, freeAt, getNote, namedFiles, usedPaths } from "./notes.
 import type { NoteRow } from "./notes.ts";
 import { mutate } from "./mutate.ts";
 import type { Context, Forbidden, MutationResult } from "./mutate.ts";
-import { extracts, isImage, mediaType, needsReading, pdfJpegs, PIPELINE } from "./pages.ts";
+import { extracts, isImage, isPdf, mediaType, needsReading, pdfJpegs, PIPELINE, WORD } from "./pages.ts";
 import { chunkFile, fileOwner, putFileChunks } from "./search.ts";
 import { fromJson, toJson } from "./sql.ts";
 import type { Json, Sql } from "./sql.ts";
@@ -279,7 +279,7 @@ export function viewFile(connection: Connection | undefined, file: FileRow, sql?
         file.class === "unclassified" && { text: textClass(file) ? "searched" : "waiting" }),
       ...(file.pageImages !== null
         ? { pageImages: file.pageImages === 1 }
-        : mediaType(file.mime) === "application/pdf" && file.pipelineVersion === 0
+        : isPdf(file.mime) && file.pipelineVersion === 0
           ? { pageImages: "pending" as const }
           : {}),
       ...(unreadable !== undefined && { unreadable }),
@@ -457,7 +457,7 @@ const EXTENSIONS: Readonly<Record<string, string>> = {
   "text/plain": "txt",
   "text/markdown": "md",
   "text/csv": "csv",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+  [WORD]: "docx",
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
   "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx",
 };
@@ -727,8 +727,7 @@ function confirm(
 }
 
 export const showable = (file: Pick<FileRow, "mime" | "class">) =>
-  isImage(file.mime) ||
-  (mediaType(file.mime) === "application/pdf" && (file.class === "unclassified" || file.class === "vault"));
+  isImage(file.mime) || (isPdf(file.mime) && (file.class === "unclassified" || file.class === "vault"));
 
 const sharePlan = (file: FileRow) => ({ share: { sha256: file.sha256, shares: file.shares } });
 
@@ -794,7 +793,7 @@ export type PhotoView =
 const unreadableBy = (
   file: Pick<FileRow, "mime" | "bytes" | "pageImages">,
 ): "type" | "size" | "pages" | undefined =>
-  mediaType(file.mime) === "application/pdf"
+  isPdf(file.mime)
     ? file.pageImages === 0
       ? "pages"
       : undefined
@@ -909,7 +908,7 @@ export function photoImages(
   mime: string,
   bytes: Uint8Array,
 ): { readonly images: ReadonlyArray<PhotoImage>; readonly left?: string } | { readonly error: string } {
-  if (mediaType(mime) !== "application/pdf")
+  if (!isPdf(mime))
     return { images: [{ data: Buffer.from(bytes).toString("base64"), mimeType: mediaType(mime) }] };
   const found = pdfJpegs(bytes, SCAN_PAGES + 1);
   const pages = found.slice(0, SCAN_PAGES);
@@ -1008,6 +1007,16 @@ export function lockIdentityFiles(sql: Sql): void {
   }
 }
 
+/** Has the Word files added before Kipi could read one read now. */
+export function readWordFiles(sql: Sql): void {
+  for (const { sha256, rev } of sql.all<{ sha256: string; rev: number }>(
+    "UPDATE files SET pipelineVersion = 0 WHERE lower(substr(mime, 1, ?)) = ? RETURNING sha256, rev",
+    WORD.length,
+    WORD,
+  ))
+    enqueue(sql, "file", fileOwner(sha256), rev);
+}
+
 function followUp(sql: Sql, file: FileRow, before: FileClass = file.class): void {
   if (!textClass(file) || file.class !== before) putFileChunks(sql, file.sha256, file.rev, []);
   if (needsJob(file)) enqueue(sql, "file", fileOwner(file.sha256), file.rev);
@@ -1082,7 +1091,8 @@ export function installFile(
       pages === undefined ||
       !pages.every((page) => text.includes(page)) ||
       isImage(file.mime) ||
-      (extracts(file.mime) && (pages.some(needsReading) || pages.every((page) => page.trim() === "")));
+      (isPdf(file.mime) && pages.some(needsReading)) ||
+      (extracts(file.mime) && pages.every((page) => page.trim() === ""));
     const unread = unreadText || more;
     const checks: Checks =
       findings.length > 0
@@ -1199,7 +1209,7 @@ export function agentReach(sql: Sql, file: FileRow): AgentReach {
       return { via: "text", confirmed: false, reading: "done", pages: 0, whole: file.textRead === 0 };
   }
   if (showable(file)) {
-    const pdf = mediaType(file.mime) === "application/pdf";
+    const pdf = isPdf(file.mime);
     const unreadable = unreadableBy(file);
     const waiting = pdf && file.pipelineVersion === 0 && file.pageImages === null ? job : undefined;
     return {
@@ -1282,6 +1292,44 @@ export function fileText(
   }
   const whole = pages.filter((page) => !page.cut).length;
   return { pages, left: numbers.length - whole };
+}
+
+export interface FileWords {
+  readonly pages: ReadonlyArray<{ readonly page: number; readonly text: string }>;
+  readonly reach: AgentReach;
+}
+
+/** The most of a file's text one answer holds: what Kipi reads of any PDF or Word file (`TEXT_MAX` in word.ts). */
+const WORDS_CHARS = 4_000_000;
+
+/** What Kipi read in a file, page by page, which is what agents are given of it. For the person alone. */
+export function fileWords(
+  sql: Sql,
+  sha256: string,
+  ctx: Context,
+  passkey: boolean,
+): FileWords | { readonly status: "needsPasskey" } | Forbidden | { readonly error: string } {
+  if (ctx.connection !== undefined) return { status: "forbidden", reason: "Only you see this." };
+  const file = getFile(sql, sha256);
+  if (!file || file.deletedBy !== null) return { error: "No such file." };
+  // As its pages are: a file that isn't cleared opens only after a passkey check.
+  if (!cleared(file) && !passkey) return { status: "needsPasskey" };
+  const pages: Array<{ page: number; text: string }> = [];
+  let room = WORDS_CHARS;
+  for (const { id, page } of sql.all<{ id: number; page: number }>(
+    "SELECT id, page FROM chunks WHERE noteId = ? ORDER BY page",
+    fileOwner(sha256),
+  )) {
+    if (room <= 0) break;
+    const [row] = sql.all<{ text: string }>(
+      "SELECT substr(text, 1, ?) AS text FROM chunks WHERE id = ?",
+      room,
+      id,
+    );
+    pages.push({ page, text: row?.text ?? "" });
+    room -= row?.text.length ?? 0;
+  }
+  return { pages, reach: agentReach(sql, file) };
 }
 
 export function retryFile(

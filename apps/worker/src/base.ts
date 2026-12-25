@@ -113,6 +113,8 @@ import {
   handoff,
   notePrivacy,
   listNotes,
+  fileWords,
+  findInFiles,
   retryFile,
   retryIndex,
   indexHealth,
@@ -160,6 +162,7 @@ import {
   setBilling,
   setPlan,
   SLOW,
+  undoAccepted,
   undoRun,
   installReminders,
   returnReminders,
@@ -202,6 +205,7 @@ import type {
   Answer,
   Observed,
   AcceptedAll,
+  UndoneAll,
   Approved,
   BackupView,
   Restored,
@@ -1175,6 +1179,15 @@ export class Base extends DurableObject<Env> {
     return result;
   }
 
+  undoAccepted(runs: ReadonlyArray<string>, caller: Caller): UndoneAll | Forbidden {
+    const ctx = this.context(caller);
+    if ("status" in ctx) return ctx;
+    const before = currentSeq(this.sql);
+    const result = undoAccepted(this.sql, runs, ctx);
+    this.changed(before);
+    return result;
+  }
+
   // Not `connect`: a Durable Object's `connect` is its TCP socket handler.
   addConnection(input: Parameters<typeof connect>[1], selection?: Selection): Connection {
     const now = Date.now();
@@ -1485,6 +1498,16 @@ export class Base extends DurableObject<Env> {
     const result = shareFile(this.sql, sha256, on, ctx, on ? signed : undefined);
     this.#scheduleAndNotify();
     return result;
+  }
+
+  fileWords(sha256: string, passkey: boolean, caller: Caller): ReturnType<typeof fileWords> {
+    const ctx = this.context(caller);
+    return "status" in ctx ? ctx : fileWords(this.sql, sha256, ctx, passkey);
+  }
+
+  findInFiles(text: string, passkey: boolean, caller: Caller): ReturnType<typeof findInFiles> {
+    const ctx = this.context(caller);
+    return "status" in ctx ? ctx : findInFiles(this.sql, text, ctx, passkey);
   }
 
   retryFile(sha256: string, caller: Caller): ReturnType<typeof retryFile> {

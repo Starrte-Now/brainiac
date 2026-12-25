@@ -1457,6 +1457,11 @@ export const toolCases: Record<string, Case> = {
     same(Object.keys(counts).toSorted(), ["counts", "guide", "settings", "you"]);
     same(counts["counts"], whole["counts"]);
     match(refused(sql, floor, "describe", { sections: ["everything"] }), /sections/);
+
+    const guideOf = (folder: string) => JSON.stringify(call(sql, floor, "describe", { folder }));
+    match(guideOf("/"), /^\{"folder":"\/","guide":"# Which folder a job is in.*applications\/CONTEXT\.md/);
+    match(guideOf("applications/tum"), /^\{"folder":"applications","guide":"# applications\/.*## Inputs/);
+    match(refused(sql, floor, "describe", { folder: "nowhere" }), /These folders have one: .*applications/);
   },
 
   "describe's map gives each note the caller sees one line, and a hidden note changes nothing in it": (

@@ -1956,9 +1956,9 @@ const cases: Record<string, () => Promise<void>> = {
     const scoped = await ask("get", { ids: [A, B, C] });
     same(scoped.missing, [B, C]);
     ok("syncedAt" in scoped && scoped.syncedAt && "access" in scoped && scoped.access);
-    const { you } = await ask("describe", {});
-    ok("sensitive" in you);
-    equal(you.sensitive, false, "the grants as the record last said");
+    const described = await ask("describe", {});
+    ok("you" in described && "sensitive" in described.you);
+    equal(described.you.sensitive, false, "the grants as the record last said");
   },
 
   async "a failed selected snapshot never authorizes the old remote rows for offline MCP"() {
@@ -1998,7 +1998,7 @@ const cases: Record<string, () => Promise<void>> = {
       const answer = await copy.call("describe", {});
       copy.close();
       ok(answer.ok, JSON.stringify(answer));
-      return answer.value.types?.["Note"];
+      return "types" in answer.value ? answer.value.types?.["Note"] : undefined;
     };
     equal(await note(), undefined, "no manifest yet");
     record.requireTitles();
@@ -2366,7 +2366,8 @@ const cases: Record<string, () => Promise<void>> = {
   async "the model's threads start from a compiled kipi, as they do from its source"() {
     const cli = join(import.meta.dirname, "..");
     const binary = join(folder("kipi-threads-"), process.platform === "win32" ? "threads.exe" : "threads");
-    const build = ["build", "--compile", "--root", "src", "test/threads.ts", "src/embed-thread.ts"];
+    const flags = ["--compile", "--splitting", "--root", "src"];
+    const build = ["build", ...flags, "test/threads.ts", "src/embed-thread.ts"];
     for (const command of [
       [process.execPath, "test/threads.ts"],
       [process.execPath, ...build, "--outfile", binary],
@@ -3086,7 +3087,7 @@ cases["remote classify with keepSensitive updates index.db privacy family"] = as
   v.daemon.stop();
 };
 
-const GUIDES = ["AGENTS.md", "CLAUDE.md", "INDEX.md"];
+const GUIDES = ["AGENTS.md", "CLAUDE.md", "INDEX.md", "CONTEXT.md"];
 
 cases["the folder's guide for agents maps its notes, and never syncs"] = async () => {
   const v = await vault();
@@ -3117,6 +3118,43 @@ cases["the folder's guide for agents maps its notes, and never syncs"] = async (
   again.daemon.stop();
 };
 
+cases["each folder with notes has its own guide, a person's own stays, and an emptied folder keeps none"] =
+  async () => {
+    const record = new TestRecord();
+    record.seed(A, "notes/a.md");
+    record.seed(B, "notes/b.md");
+    record.seed(C, "applications/tum/c.md");
+    record.seed("01M6AAAAAAAAAAAAAAAAAAAAD2", "facts/d.md");
+    const root = folder("kipi-vault-");
+    const v = await open(record, root);
+    await v.until(() => v.read("applications/CONTEXT.md") !== undefined, "the folder's guide");
+    ok(
+      v.read("CONTEXT.md")?.includes("`applications/CONTEXT.md`"),
+      "the top one says which folder a job is in",
+    );
+    ok(v.read("facts/CONTEXT.md")?.includes("## Inputs"));
+    equal(v.read("letters/CONTEXT.md"), undefined, "no folder is made for a guide");
+    ok(!existsSync(join(root, "letters")));
+
+    writeFileSync(join(root, "facts", "CONTEXT.md"), "# How I keep my facts\n");
+    await v.until(() => record.byPath("facts/CONTEXT.md") !== undefined, "the person's own to sync");
+    const site = record.client();
+    await v.until(() => site.working(C) !== undefined, "the site to load");
+    site.delete(C);
+    await v.until(
+      () => v.read("applications/CONTEXT.md") === undefined,
+      "the guide of an empty folder to go",
+    );
+    ok(v.read("facts/CONTEXT.md")?.endsWith("# How I keep my facts\n"));
+    same(
+      (await doctor(folder("kipi-config-"), root)).flatMap(({ text }) =>
+        text.includes("your own") ? [text.split(" ")[0]] : [],
+      ),
+      ["facts/CONTEXT.md"],
+    );
+    v.daemon.stop();
+  };
+
 cases["a person's own file keeps its name from the guide, syncs as a note, and doctor says so"] =
   async () => {
     const root = folder("kipi-vault-");
@@ -3130,7 +3168,7 @@ cases["a person's own file keeps its name from the guide, syncs as a note, and d
       readdirSync(root)
         .filter((name) => name.endsWith(".md"))
         .toSorted(),
-      ["INDEX.md", "agents.md"],
+      ["CONTEXT.md", "INDEX.md", "agents.md"],
       "no pointer to a file Kipi didn't write",
     );
     const said = (await doctor(folder("kipi-config-"), root)).filter((check) =>

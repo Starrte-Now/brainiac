@@ -478,6 +478,9 @@ importers:
       arktype:
         specifier: 2.2.9
         version: 2.2.9
+      saxes:
+        specifier: 6.0.0
+        version: 6.0.0
     devDependencies:
       '@types/bun':
         specifier: 1.4.4
@@ -519,6 +522,9 @@ importers:
       '@betteroffice/xlsx':
         specifier: 0.5.1
         version: 0.5.1
+      '@kipi/core':
+        specifier: workspace:*
+        version: link:../core
       '@pierre/words':
         specifier: 0.3.0
         version: 0.3.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)

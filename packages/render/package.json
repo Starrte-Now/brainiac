@@ -5,6 +5,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./office": "./src/office/OpenXmlOfficeViewer.tsx",
+    "./find": "./src/use-find.ts",
     "./pdf": "./src/pdf.tsx"
   },
   "scripts": {
@@ -17,6 +18,7 @@
     "@betteroffice/fonts-cjk": "0.4.0",
     "@betteroffice/pptx": "0.5.1",
     "@betteroffice/xlsx": "0.5.1",
+    "@kipi/core": "workspace:*",
     "@pierre/words": "0.3.0",
     "effect": "4.1.4",
     "heic-to": "1.6.7",

@@ -1,8 +1,8 @@
-import { isFields, isYamlList, parseNote, sourceReference } from "@kipi/core";
+import { isFields, isYamlList, sourceReference } from "@kipi/core";
 import type { Fields } from "@kipi/core";
 import type { SyncClient } from "@kipi/sync";
 
-import { fileOf, useRecord, resolveNote } from "../record.ts";
+import { fileOf, fileOfNote, useRecord, resolveNote } from "../record.ts";
 import type { FileItem } from "../record.ts";
 import { FileView } from "./FilePane.tsx";
 
@@ -17,6 +17,10 @@ const opens = (file: FileItem | undefined): file is FileItem =>
   file.class !== "vault" &&
   file.class !== "unclassified" &&
   (file.mime === "application/pdf" || file.mime.startsWith("image/"));
+
+/** One page of a file, when it can be shown without asking. */
+export const pageOf = (file: FileItem, page: number): ProofPage | undefined =>
+  opens(file) ? { file, page } : undefined;
 
 /** The first page that backs a note: its own file, or one its sources cite for `field`. */
 export function proofOf(
@@ -36,10 +40,11 @@ export function proofOf(
     const covers = isFields(item) && isYamlList(item["fields"]) ? item["fields"] : undefined;
     if (!source || (field !== undefined && covers && !covers.includes(field))) return [];
     const id = resolveNote(client, noteId, source.target);
-    const note = id === undefined ? undefined : client.state.remote.get(id);
     const file = source.sha
       ? files.find((f) => f.sha256 === source.sha)
-      : note && fileOf(files, note.path, parseNote(note.raw).data["file"]);
+      : id === undefined
+        ? undefined
+        : fileOfNote(client, files, id);
     return opens(file) ? [{ file, page: source.page }] : [];
   });
   return cited[0];

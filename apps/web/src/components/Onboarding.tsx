@@ -383,7 +383,7 @@ const STOPS = [
     body: "Needs you is everything waiting for your answer, with a count. Data is what your Claude read from your files, for you to check. Files is what you've added and how it's sorted. Diary is there when you want to write.",
   },
   {
-    target: "stats",
+    target: "marks",
     title: "What's been checked",
     body: "A tick means you checked the value yourself. Everything else says it hasn't been.",
   },

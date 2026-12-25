@@ -26,9 +26,11 @@ Save portal logins and numbers on the **Secrets** page, which never shows a valu
 
 - **Every upload starts unclassified**: No agent sees its text, and your agent gets only "unclassified document, waiting for you".
 - **Tables in a PDF stay in rows**: Your agent reads each page as it's laid out, so a grade stays beside its course. Kipi reads every PDF twice. If the second reading lacks any letter or number the first one found, your agent gets the first. The second reading happens inside Kipi, not at another company.
+- **Word files (.docx) are read whole**: Your agent gets what the document prints: headings, tables in rows, links, notes, headers and footers. The checks read the rest too, such as comments, deleted text and hidden text. This happens inside Kipi, not at another company.
 - **It clears when you confirm its kind** and Kipi's checks find no ID, passport, or account numbers. Anything the checks detect stays in the vault, whatever kind you chose. So does anything you call a passport, an ID, a residence permit, a driving licence, a visa or a bank statement, in whatever words.
-- **Files from your laptop can skip that step**: Under **Account**, your laptop's connection says **Files it adds wait for you**. Press **wait for you** and choose **They open by themselves**, with your passkey. Agents you let see sensitive notes can then read what that laptop adds from then on, before you've looked at it. Photos, scans, PDFs with pictures, and anything that looks like an ID, a visa or a bank statement still wait. The checks can miss something, so choose it only for a laptop where you trust what gets added. Going back to **They wait for you** needs no passkey, and doesn't close files that already opened.
+- **Files from your laptop can skip that step**: Under **Account**, your laptop's connection says **Files it adds wait for you**. Press **wait for you** and choose **They open by themselves**, with your passkey. Agents you let see sensitive notes can then read what that laptop adds from then on, before you've looked at it. Photos, scans, PDFs and Word files with pictures, and anything that looks like an ID, a visa or a bank statement still wait. The checks can miss something, so choose it only for a laptop where you trust what gets added. Going back to **They wait for you** needs no passkey, and doesn't close files that already opened.
 - **A PDF with a picture or a form** (a CV with a headshot, a transcript with a crest) never clears, because nothing reads its picture. If the checks read all its text and found nothing, confirming its kind makes that text searchable as sensitive while the file stays unclassified. Confirming it needs your passkey.
+- **A Word file that holds more than it prints** is treated the same way: one with a picture, a chart, a comment, a change you haven't accepted, hidden text, a macro or an attached file. Accept the changes and delete the comments in Word, then add it again, and it can clear.
 - **Vault documents** (passports, national IDs, visas, bank statements) are stored encrypted and never searched. Agents get a redacted summary. A passport's name, nationality, and dates go to its note, and its number goes to the vault. You view the original on the site after a passkey check.
 - **Photos and scans** are never cleared, because Kipi can't vouch it read all of them. Your agent sees one only if you open it on the site and let your Claude see it, with your passkey, and only if the agent has sensitive access. Turning that off takes effect at once and needs no passkey.
 
@@ -51,6 +53,16 @@ Agents, tokens, settings notes, and chat clients can only link you to the approv
 - A new passkey signs in and approves at once. Kipi emails you when one is added.
 - Removing a passkey needs a check with one of yours.
 - Signing in by email, or with a passkey made before Kipi passkeys, works but approves nothing. If you lose every passkey, sign in by email and add a new one.
+
+## Several accounts on one browser
+
+Your initial in the corner says whose record is open. Press it for **Account settings**, **Sign out**, and, where Kipi keeps several accounts, **Add another account**. With two or more, your name shows beside it.
+
+- **Switching** opens the other record right away. Your other Kipi tabs move to it too, so none saves to the wrong one.
+- **Changes that weren't sent yet** stay on this device and go out when you switch back.
+- **Private files** need each account's own passkey check.
+- **Signing out** leaves only the open account and deletes only its copy from this device. Signing out of the last one deletes every copy.
+- **Connecting an agent** shows whose record it gets, above everything else, with a way to use another account.
 
 ## How long Kipi keeps things
 

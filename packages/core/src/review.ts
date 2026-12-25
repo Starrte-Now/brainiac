@@ -347,8 +347,11 @@ export function detect(
   for (const note of notes) {
     impossible(note, now, add);
   }
+  const proven = new Set(
+    notes.flatMap((doc) => listOf(doc.data["proves"]).flatMap((p) => resolve(doc, p)?.id ?? [])),
+  );
   for (const note of current) {
-    proof(note, notes, resolve, manifest, add);
+    proof(note, proven, resolve, manifest, add);
     misfiled(note, manifest, add);
   }
   checks.push(...reviewEvidence(notes, manifest, now).checks);
@@ -594,7 +597,7 @@ export function sourceReference(source: unknown) {
 
 function proof(
   note: ReviewNote,
-  notes: ReadonlyArray<ReviewNote>,
+  proven: ReadonlySet<string>,
   resolve: Resolve,
   manifest: Manifest | null,
   add: Add,
@@ -628,8 +631,7 @@ function proof(
   if (sources.some((source) => !source.sha)) return;
   const type = str(note.data["type"]);
   if (!sources.length && !(manifest && type && Object.hasOwn(manifest.types, type))) return;
-  const proven = notes.some((doc) => listOf(doc.data["proves"]).some((p) => resolve(doc, p)?.id === note.id));
-  if (!proven)
+  if (!proven.has(note.id))
     add({
       noteId: note.id,
       detector: "proof",
@@ -771,21 +773,28 @@ function nearlySame(a: string, b: string): boolean {
   return (prev[b.length] ?? 2) <= 1;
 }
 
-function oneName(a: string, b: string): boolean {
-  if (a === b) return false;
-  if (fold(a) === fold(b)) return fold(a).length > 0;
-  const wa = a
+interface Name {
+  readonly value: string;
+  readonly folded: string;
+  readonly words: ReadonlyArray<string>;
+}
+
+/** A name taken apart once. Every name is compared with every other, so doing it for each pair is most of the work. */
+const nameOf = (value: string): Name => ({
+  value,
+  folded: fold(value),
+  words: value
     .toLowerCase()
     .split(/[^\p{L}\p{N}]+/u)
-    .filter(Boolean);
-  const wb = b
-    .toLowerCase()
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter(Boolean);
-  if (wa.length !== wb.length) return false;
-  const differing = wa.flatMap((word, i) => (word === wb[i] ? [] : [[word, wb[i] ?? ""] as const]));
-  if (differing.length !== 1) return false;
-  const [[x, y] = ["", ""]] = differing;
+    .filter(Boolean),
+});
+
+function oneName(a: Name, b: Name): boolean {
+  if (a.folded === b.folded) return a.folded.length > 0;
+  if (a.words.length !== b.words.length) return false;
+  const at = a.words.findIndex((word, i) => word !== b.words[i]);
+  if (at < 0 || a.words.some((word, i) => i > at && word !== b.words[i])) return false;
+  const [x = "", y = ""] = [a.words[at], b.words[at]];
   return x.length >= 5 && y.length >= 5 && x[0] === y[0] && !/\d/.test(x + y) && nearlySame(x, y);
 }
 
@@ -852,11 +861,15 @@ function spellings(
     }
   }
   const spellingsOf = new Map<string, Array<SpellingUse>>();
-  for (const use of uses) spellingsOf.set(use.value, [...(spellingsOf.get(use.value) ?? []), use]);
-  const names = [...spellingsOf.keys()];
+  for (const use of uses) {
+    const same = spellingsOf.get(use.value);
+    if (same) same.push(use);
+    else spellingsOf.set(use.value, [use]);
+  }
+  const names = [...spellingsOf.keys()].map(nameOf);
   for (const [i, a] of names.entries())
     for (const b of names.slice(i + 1)) {
-      if (oneName(a, b)) reportSpellingPair(a, b, spellingsOf, verified, add);
+      if (oneName(a, b)) reportSpellingPair(a.value, b.value, spellingsOf, verified, add);
     }
 }
 
@@ -1177,6 +1190,7 @@ export function overview(notes: ReadonlyArray<ReviewNote>, manifest: Manifest | 
   });
   const resolve = resolver(notes);
   const checks = detect(notes, manifest, now);
+  const checksOf = Map.groupBy(checks, (check) => check.noteId);
   const used = usedBy(notes, now);
   const superseded = new Set(
     typed.flatMap(({ note: n }) => [resolve(n, n.data["supersedes"])?.id ?? []].flat()),
@@ -1185,7 +1199,7 @@ export function overview(notes: ReadonlyArray<ReviewNote>, manifest: Manifest | 
   const rank = (type: string) => (order.includes(type) ? order.indexOf(type) : order.length);
   const items = typed
     .map(({ note, type }): Item => {
-      const mine = checks.filter((c) => c.noteId === note.id).toSorted((a, b) => rankOf(a) - rankOf(b));
+      const mine = (checksOf.get(note.id) ?? []).toSorted((a, b) => rankOf(a) - rankOf(b));
       const verified = verifiedFields(note.data);
       const body = bodyVerified(note.data);
       const [flag] = mine;

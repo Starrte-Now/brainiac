@@ -9,7 +9,8 @@
     "./reads": "./src/reads.ts",
     "./sql": "./src/sql.ts",
     "./node": "./src/node.ts",
-    "./mcp": "./src/mcp.ts"
+    "./mcp": "./src/mcp.ts",
+    "./word": "./src/word.ts"
   },
   "scripts": {
     "typecheck": "effect-tsgo tsc -p .",
@@ -18,7 +19,8 @@
   "dependencies": {
     "@kipi/core": "workspace:*",
     "@modelcontextprotocol/server": "2.4.0",
-    "arktype": "2.2.9"
+    "arktype": "2.2.9",
+    "saxes": "6.0.0"
   },
   "devDependencies": {
     "@types/bun": "1.4.4",

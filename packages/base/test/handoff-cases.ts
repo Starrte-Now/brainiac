@@ -12,7 +12,10 @@ import {
   dueJobs,
   FILE_TEXT_CHARS,
   fileOwner,
+  fileWords,
+  findInFiles,
   filesRev,
+  getConnection,
   getFile,
   grantHash,
   handoff,
@@ -35,6 +38,7 @@ import {
   shareFile,
   shareHash,
   viewFile,
+  WORD,
 } from "../src/index.ts";
 import type { Connection, Context, Signature, Sql, ToolContext } from "../src/index.ts";
 import type { Case, Fixture } from "./cases.ts";
@@ -116,6 +120,83 @@ function shown(sql: Sql, noteId: string) {
 }
 
 export const handoffCases: Record<string, Case> = {
+  "the person finds words inside the files Kipi reads, and sees what it read; an agent and a locked file get neither":
+    (sql, fixtures) => {
+      const key = record(sql, fixtures);
+      const connection = getConnection(sql, connect(sql, { kind: "cli" }, T0).id);
+      ok(connection);
+      const add = (name: string, pages: ReadonlyArray<string>, kind?: string) => {
+        const { sha256 } = upload(sql, key, Buffer.from(`%PDF-1.7\n${name}`), "application/pdf");
+        const read = { text: pages.join("\n"), pages };
+        equal(installFile(sql, key, fileJob(sql, sha256), read, [], T0), "installed");
+        if (kind === undefined) return sha256;
+        ok("file" in classifyFile(sql, sha256, kind, human));
+        // What is called a passport is locked, and nothing reads it again.
+        if (kind !== "passport")
+          equal(installFile(sql, key, fileJob(sql, sha256), read, [], T0), "installed");
+        return sha256;
+      };
+      const transcript = add(
+        "transcript",
+        ["Universit\u00e9 de Montr\u00e9al", "Field Methods        A\nCumulative GPA        3.91 / 4.00"],
+        "transcript",
+      );
+      const letter = add("letter", ["| Item | Value |\n| --- | --- |\n| Cumulative GPA | 3.91 |"], "letter");
+      const unsorted = add("unsorted", ["Cumulative credits: 240"]);
+      add("card", ["Cumulative visits to the consulate"], "passport");
+
+      const find = (text: string, passkey = false) => findInFiles(sql, text, human, passkey);
+      same(find("cumulative gpa"), [
+        { sha256: letter, page: 1, line: { before: "", said: "Cumulative GPA", after: "  3.91" } },
+        { sha256: transcript, page: 2, line: { before: "", said: "Cumulative GPA", after: "  3.91 / 4.00" } },
+      ]);
+      same(
+        ["CUMUL", "montreal", "field   methods"].map((text) => {
+          const found = find(text);
+          return "status" in found ? found : found.map(({ sha256, page }) => [sha256, page]);
+        }),
+        [
+          [
+            [letter, 1],
+            [transcript, 2],
+          ],
+          [[transcript, 1]],
+          [[transcript, 2]],
+        ],
+      );
+      for (const nothing of ["", "  ", "gpa cumulative", '"*\0', "240"]) same(find(nothing), [], nothing);
+      const agent = via(connection);
+      same(findInFiles(sql, "cumulative", agent, true), {
+        status: "forbidden",
+        reason: "Agents search with their own tools.",
+      });
+
+      // One with a picture stays closed, so without a passkey nothing tells that it says a word.
+      const cv = upload(sql, key, Buffer.from("%PDF-1.7\ncv"), "application/pdf").sha256;
+      const read = { text: "Volunteering since 2023", pages: ["Volunteering since 2023"], more: true };
+      equal(installFile(sql, key, fileJob(sql, cv), read, [], T0), "installed");
+      ok("file" in classifyFile(sql, cv, "cv", human));
+      equal(installFile(sql, key, fileJob(sql, cv), read, [], T0), "installed");
+      same(find("volunteering"), []);
+      same(find("volunteering", true), [
+        { sha256: cv, page: 1, line: { before: "", said: "Volunteering", after: " since 2023" } },
+      ]);
+
+      const words = fileWords(sql, transcript, human, false);
+      ok("pages" in words);
+      same(
+        words.pages.map(({ page }) => page),
+        [1, 2],
+      );
+      same(words.reach, { via: "text", confirmed: true, reading: "done", pages: 2, whole: true });
+      same(fileWords(sql, unsorted, human, false), { status: "needsPasskey" });
+      same(fileWords(sql, unsorted, human, true), {
+        pages: [],
+        reach: { via: "text", confirmed: false, reading: "done", pages: 0, whole: true },
+      });
+      same(fileWords(sql, transcript, agent, true), { status: "forbidden", reason: "Only you see this." });
+    },
+
   "a PDF stored before the pageImages column has no page image verdict": (sql) => {
     migrate(sql, { to: 31 });
     sql.all(
@@ -386,15 +467,29 @@ export const handoffCases: Record<string, Case> = {
       equal(message(photo.sidecar), `Get the photo with photos {id: "${photo.sidecar}"}.`);
       ok(shown(sql, photo.sidecar).prompt?.includes(`photos with id ${photo.sidecar}`));
 
-      const docx = upload(
-        sql,
-        key,
-        Buffer.from("PK\u0003\u0004word", "latin1"),
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-      );
-      same(shown(sql, docx.sidecar).reach, { via: "none", why: "unsupported" });
-      equal(shown(sql, docx.sidecar).prompt, undefined);
-      equal(message(docx.sidecar), "Kipi can't read this kind of file's text. Ask the person what it says.");
+      const word = upload(sql, key, Buffer.from("PK\u0003\u0004word", "latin1"), WORD);
+      same(shown(sql, word.sidecar).reach, reading("pending"));
+      const broken = { text: undefined, pages: undefined };
+      equal(installFile(sql, key, fileJob(sql, word.sha256), broken, [], T0), "installed");
+      same(shown(sql, word.sidecar).reach, { via: "none", why: "unsupported" });
+      equal(shown(sql, word.sidecar).prompt, undefined);
+      equal(message(word.sidecar), "Kipi can't read this file's text. Ask the person what it says.");
+
+      const table = {
+        text: "| Course | Grade |\n| --- | --- |",
+        pages: ["| Course | Grade |\n| --- | --- |"],
+      };
+      const letter = upload(sql, key, Buffer.from("PK\u0003\u0004letter", "latin1"), WORD);
+      equal(installFile(sql, key, fileJob(sql, letter.sha256), table, [], T0), "installed");
+      ok("file" in classifyFile(sql, letter.sha256, "letter", human));
+      equal(installFile(sql, key, fileJob(sql, letter.sha256), table, [], T0), "installed");
+      same(shown(sql, letter.sidecar).reach, {
+        via: "text",
+        confirmed: true,
+        reading: "done",
+        pages: 1,
+        whole: true,
+      });
 
       const statement = upload(sql, key, Buffer.from("IBAN: DE89 3704 0044 0532 0130 00\n"), "text/plain");
       classifyFile(sql, statement.sha256, "letter", human);

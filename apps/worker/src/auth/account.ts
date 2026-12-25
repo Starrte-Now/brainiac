@@ -247,6 +247,8 @@ export interface EmailSection {
 }
 
 export interface Account {
+  /** Whose page it is, which every change it sends names. */
+  readonly user?: string | undefined;
   readonly email?: string | undefined;
   readonly passkeys?: ReadonlyArray<ApprovalPasskey>;
   readonly connections?: ReadonlyArray<Activity>;
@@ -374,6 +376,7 @@ const section = (heading: string, body: string, id = "") =>
   body && `<section${id && ` id="${id}"`}><h3>${heading}</h3>${body}</section>`;
 
 export function accountPage({
+  user,
   email,
   passkeys = [],
   connections = [],
@@ -393,7 +396,7 @@ export function accountPage({
     heading,
     places: true,
     styles: ACCOUNT_STYLES,
-    script: ACCOUNT_SCRIPT,
+    script: `const ME = ${JSON.stringify(user ?? null).replaceAll("<", String.raw`\u003c`)};\n${ACCOUNT_SCRIPT}`,
     body: `<div class="account">
 <div id="connection-permissions"><ul class="agents">${connections.map((one) => agentRow(one, inCompany)).join("")}${blocked.map(blockedRow).join("")}</ul></div>
 ${section(connections.length > 0 ? "Connect another agent" : "Connect an agent", CONNECT, "connect-agent")}

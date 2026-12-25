@@ -6,7 +6,7 @@ Every note and file opens in one pane, with its fields beside its body. The site
 
 - **Data** (site): Where you land, and where the Kipi mark takes you. What needs you comes first, then everything you've kept, grouped by kind, with each item's value and whether you checked it.
 - **Files** (site): What just arrived comes first, then every file in piles of its own pages.
-- **Find anything** (site): Press `⌘K` (`Ctrl+K` on Windows and Linux), or **Find** on a phone. Every word you type must appear in the note's title, path, or uploaded file name, so "ielts" lists your IELTS notes. `Enter` copies a note's score or grade, ready for a form, and `⌘Enter` opens the note. A note with no number opens with `Enter`. It opens on the notes added last; **Show all** lists the rest. The chips under the search narrow it to one kind, your companies or the site's pages, and count what matches. Typing searches everything, pages too, unless a chip is chosen. It works offline.
+- **Find anything** (site): Press `⌘K` (`Ctrl+K` on Windows and Linux), or **Find** on a phone. It lists notes with every word you type in their title, path, or uploaded file name, so "ielts" lists your IELTS notes. Under those come the lines inside your files and notes that say what you typed, and pressing one opens the file there. Files are searched once you've said what they are, and only while you're online. Scans, photos and vault documents aren't. A file only your passkey opens is searched once you press **Search private files too** and use your passkey. `Enter` copies a note's score or grade, ready for a form, and `⌘Enter` opens the note. A note with no number opens with `Enter`. Names work offline.
 - **Folders** (site): The button at the top left opens the folder tree, with a search box. Notes go by their titles. With more than 20 notes, only the top folders start open.
 - **Laptop**: Your notes are markdown files in your folder. See [Local copy](./local-copy.md).
 - **Agents**: Ask your Claude. It searches and cites notes by their stored values. See [Connect an agent](./connect-an-agent.md).
@@ -37,7 +37,7 @@ Press `?` on any page to see them all. They work whenever you aren't typing, and
 A note shows a form for the fields its type defines, with the page it came from beside them, and then its text. Press anything to change it: the title, a value, one section's score, or the text itself, which is markdown. **Edit the text** does the same from the keyboard. Edits save as you type and reach your other open tabs and devices right away.
 
 - **Fields**: Each field gets the input its type asks for. Invalid input is never sent. A date saves when you leave the field or press `Enter`, so a half-typed year never lands. A yes or no field is a switch and saves when you flip it. A tick shows beside a field once its change is saved.
-- **Body**: Kipi saves your text exactly as you typed it. It never rewrites the rest of the file. A link to another note, such as `[Profile](../facts/profile.md)`, opens it. Point at a link to see what it goes to. A link with a line to itself shows as a card: a note's score, a file's first page, or a [saved link's](./links.md) title and first words. Kipi asks no site for any of this, so a page you never saved shows only its address.
+- **Body**: Kipi saves your text exactly as you typed it. It never rewrites the rest of the file. A link to another note, such as `[Profile](../facts/profile.md)`, opens it. Point at a link to see what it goes to. A link with a line to itself shows as a card: a note's score, a file's first page, or a [saved link's](./links.md) title and first words. Kipi asks no site for any of this, so a page you never saved shows only its address. A picture on another site shows its description instead, since loading it would tell that site you opened the note.
 - **Checked values**: Changing a value you marked correct in review asks for your passkey. The edit waits in the field until you approve it, and the new value is unchecked until you mark it correct. See [Privacy and approvals](./privacy.md).
 - **Missing from search**: If Kipi can't index a note, the note says so and offers **Retry**. **Data** lists the ones search can't find at all. The note is saved and still opens. Search finds it again once the retry finishes.
 - **Sensitive notes offline**: A sensitive note saves only online. Offline, you can read it but not edit it.
@@ -80,6 +80,14 @@ Uploaded files open in the browser. Nothing you open runs code on the site.
 | Markdown                | Formatted, with its links to your notes and files opening them. Pictures show only their descriptions.         |
 | Other text              | As plain text. Code, JSON and YAML have no highlighting yet.                                                   |
 | Anything else           | Not shown. You can download it.                                                                                |
+
+PDFs, Word files, markdown and other text open beside the note's values, and scroll on their own:
+
+- **See where a value is printed**: Press a value. If the file prints it exactly once, that line lights up, even when the page writes it another way, such as 3.90 for 3.9 or 14 June 2019 for 2019-06-14. If it's printed twice or not at all, nothing lights up.
+- **Find in this file**: Type a word above the page, or press `⌘F` (`Ctrl+F`) with the file in focus. `Enter` goes to the next place and `Shift+Enter` to the one before. Accents and capitals don't matter. A scan has no text to find.
+- **See its text**: **Text** shows a PDF or Word file as Kipi read it, which is what your agents are given of it, with **Copy as markdown**. If the text is missing, it says why.
+- **Make it larger**: Use the plus and minus beside it. On a phone, use two fingers.
+- **A PDF with a password**: Kipi asks for it and opens the file on your device. The password is never stored or sent.
 
 Files load only while you are online. A vault document, or a file whose kind you haven't confirmed yet, opens after a passkey check. That check lasts **10 minutes**. A file you just added opens without one for **10 minutes** in the same tab, straight from your device. See [Privacy and approvals](./privacy.md) for what decides a file's class.
 

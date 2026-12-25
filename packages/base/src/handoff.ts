@@ -37,7 +37,7 @@ function waiting(reach: AgentReach, file: FileRow, noteId: string): string {
     case "none":
       return reach.why === "secret"
         ? "It's a vault document: its text never reaches agents. Ask the person for what you need from it."
-        : "Kipi can't read this kind of file's text. Ask the person what it says.";
+        : "Kipi can't read this file's text. Ask the person what it says.";
     default: {
       const unknown: never = reach;
       return unknown;

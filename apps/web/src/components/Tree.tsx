@@ -1,4 +1,3 @@
-import { parseNote } from "@kipi/core";
 import { FileTree, useFileTree } from "@pierre/trees/react";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
@@ -16,13 +15,10 @@ const NAMES = `
 [data-item-type="folder"] { font-weight: 600; }
 `;
 
-const nameOfNote = ({ raw, path }: NoteView, files: ReadonlyArray<FileItem>) => {
-  try {
-    const { title, file } = parseNote(raw).data;
-    if (typeof title === "string") return nameOf(title, fileOf(files, path, file));
-  } catch {}
-  return path.split("/").at(-1) ?? path;
-};
+const nameOfNote = ({ data, path }: NoteView, files: ReadonlyArray<FileItem>) =>
+  typeof data?.["title"] === "string"
+    ? nameOf(data["title"], fileOf(files, path, data["file"]))
+    : (path.split("/").at(-1) ?? path);
 
 const SHORT = 20;
 

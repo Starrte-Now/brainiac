@@ -1,4 +1,3 @@
-import { reviewQueue } from "@kipi/core";
 import type { Item, Mark, Question } from "@kipi/core";
 import { Tooltip } from "@base-ui/react/tooltip";
 import { useAutoAnimate } from "@formkit/auto-animate/react";
@@ -14,7 +13,7 @@ import { useMedia, WIDE } from "../media.ts";
 import { LIST, SPRING } from "../motion.ts";
 import { questionsOf } from "../questions.ts";
 import { groupLabel, groupRank, nameOf, plainLine } from "../names.ts";
-import { arriving, fileOfNote, useRecord } from "../record.ts";
+import { fileOfNote, useRecord } from "../record.ts";
 import type { FileItem } from "../record.ts";
 import { overviewOf, parsedNotes } from "../review.ts";
 import { useCurrentInView } from "../tabrow.ts";
@@ -71,6 +70,9 @@ function OverviewLoading() {
 /** A note's title morphs between pages under this name (styles.css, view transitions). Ids start with a digit. */
 export const titleTransition = (noteId: string) => ({ viewTransitionName: `n${noteId}` });
 
+/** The note whose title heads the page being left, which is still on screen while the next one first renders. */
+const titleLeft = () => document.querySelector("h1")?.style.viewTransitionName;
+
 /** One drawing before and after, so nothing is swapped: the ring fills, then the check is drawn on it. */
 export const Tick = ({ done }: { readonly done: boolean }) => (
   <svg className="settling" viewBox="0 0 20 20" data-done={done || undefined} aria-hidden>
@@ -108,7 +110,9 @@ function Row({
   score,
   asks,
   index,
+  first,
   hovered,
+  cameFrom,
   onHover,
 }: {
   readonly item: Item;
@@ -117,9 +121,14 @@ function Row({
   readonly score: string | undefined;
   readonly asks: ReadonlyArray<Question>;
   readonly index: number;
+  /** The first kind on the page: the tour shows what a mark is on its first row. */
+  readonly first: boolean;
   readonly hovered: boolean;
+  readonly cameFrom: string | undefined;
   readonly onHover: (noteId: string | undefined) => void;
 }) {
+  const title = titleTransition(item.noteId);
+  const goingTo = useLocation({ select: ({ pathname }) => pathname === `/n/${item.noteId}` });
   const flagged = item.mark === "wrong" || item.mark === "conflict";
   const glanced = glance(item.headline);
   const name = nameOf(glanced.name, file);
@@ -134,6 +143,7 @@ function Row({
   return (
     <li
       className="item"
+      data-tour={first && index === 0 ? "marks" : undefined}
       data-mark={item.mark}
       data-superseded={item.superseded || undefined}
       style={{ "--i": Math.min(index, 12) }}
@@ -147,7 +157,8 @@ function Row({
         data-line
         onFocus={() => onHover(item.noteId)}
         aria-label={name === glanced.name ? item.headline : name}
-        style={titleTransition(item.noteId)}
+        // Only the title that travels: Chrome takes five seconds to snapshot a thousand named rows.
+        style={goingTo || cameFrom === title.viewTransitionName ? title : undefined}
       >
         {plainLine(name)}
         {detail && <small>{plainLine(detail)}</small>}
@@ -204,17 +215,21 @@ function Kinds({ groups }: { readonly groups: ReadonlyArray<readonly [string, Re
 function Group({
   type,
   items,
+  first,
   whole,
   asks,
   fileFor,
   scoreFor,
+  cameFrom,
   onPoint,
 }: {
+  readonly cameFrom: string | undefined;
   readonly scoreFor: (noteId: string) => string | undefined;
   readonly onPoint: (noteId: string) => void;
   readonly fileFor: (noteId: string) => FileItem | undefined;
   readonly type: string;
   readonly items: ReadonlyArray<Item>;
+  readonly first: boolean;
   /** Every item, rather than the first few and a way to the rest. */
   readonly whole: boolean;
   readonly asks: ReadonlyMap<string, ReadonlyArray<Question>>;
@@ -241,7 +256,9 @@ function Group({
             score={scoreFor(item.noteId)}
             asks={asks.get(item.noteId) ?? []}
             index={index}
+            first={first}
             hovered={hovered === item.noteId}
+            cameFrom={cameFrom}
             onHover={(noteId) => {
               setHovered(noteId);
               if (noteId) onPoint(noteId);
@@ -277,21 +294,20 @@ function usePointed() {
   return [pointed, point] as const;
 }
 
-/** Where the record stands, worst first, in one line. */
-function standing({ wrong, conflict, unproven, stale }: ReturnType<typeof overviewOf>["counts"]) {
-  if (wrong > 0) return `${plural(wrong, "value looks", "values look")} wrong.`;
-  if (conflict > 0) return `${plural(conflict, "note disagrees", "notes disagree")} with another.`;
-  if (unproven > 0) return `${plural(unproven, "item isn't", "items aren't")} checked yet.`;
-  if (stale > 0) return `${plural(stale, "item needs", "items need")} another look.`;
-  return "Everything here is checked.";
+/** What disagrees, if anything does. That much is left to check is no news: the bar's dot says it on every page. */
+function trouble({ wrong, conflict }: ReturnType<typeof overviewOf>["counts"]) {
+  if (wrong > 0) return plural(wrong, "value looks wrong", "values look wrong");
+  if (conflict > 0) return `${plural(conflict, "note disagrees", "notes disagree")} with another`;
+  return undefined;
 }
 
 export function Overview() {
   const { client, manifest, status, schemaLoaded, proposals, files } = useRecord();
   const [now] = useState(Date.now);
+  const [cameFrom] = useState(titleLeft);
   const wide = useMedia(WIDE);
   const [pointed, point] = usePointed();
-  // The line under the title already leads to the values to check.
+  // Values to check are marked on their own rows here.
   const need = useNeed(true);
   const hash = useLocation({ select: (location) => location.hash });
   const shownHash = useRef(hash);
@@ -304,6 +320,7 @@ export function Overview() {
   if (!client) return status === "loading" ? <OverviewLoading /> : <p className="empty">No record yet.</p>;
   const { items, counts } = overviewOf(client, manifest, now, proposals);
   if (items.length === 0 && status !== "live") return <OverviewLoading />;
+  const off = trouble(counts);
   const asks = Map.groupBy(questionsOf(client, manifest, now), (q) => q.about ?? q.noteId);
   const fileFor = (noteId: string) => fileOfNote(client, files, noteId);
   const groups = [...Map.groupBy(items, (item) => item.type)].toSorted(
@@ -324,18 +341,13 @@ export function Overview() {
       <header className="record-head">
         <h1>Your data</h1>
         <AddFile />
-        <p data-tour="stats">
-          {arriving(status)
-            ? "Getting the latest…"
-            : items.length === 0
-              ? "Nothing in your record yet."
-              : standing(counts)}
-          {status === "live" && schemaLoaded && reviewQueue(items).length > 0 && (
-            <Link to="/review">Check them, worst first</Link>
-          )}
-        </p>
-        {status === "offline" && (
-          <p>This device's copy. The checks and your sensitive notes come in when you're online.</p>
+        {items.length === 0 && <p>Nothing in your record yet.</p>}
+        {status === "live" && schemaLoaded && off && (
+          <p>
+            <Link to="/values" className="warn">
+              {off}
+            </Link>
+          </p>
         )}
         <MissingFromSearch online={status === "live"} />
       </header>
@@ -345,14 +357,16 @@ export function Overview() {
       {kind === undefined && years && <Timeline years={years} now={now} onPoint={point} />}
       <div className="record-list">
         <Tooltip.Provider delay={450}>
-          {open.map(([type, group]) => (
+          {open.map(([type, group], index) => (
             <Group
               key={type}
               type={type}
               items={group}
+              first={index === 0}
               whole={kind !== undefined}
               asks={asks}
               fileFor={fileFor}
+              cameFrom={cameFrom}
               scoreFor={(noteId) => scoreOf(byId.get(noteId)?.data)}
               onPoint={point}
             />

@@ -2,7 +2,7 @@ import { purgeFiles } from "./jobs.ts";
 import { deepEqual, holdsGrades, NoteParseError, parseNote, patch, PatchError, splitNote } from "@kipi/core";
 import type { Diff, Fields, PatchOp, PlanItem } from "@kipi/core";
 
-import { BULK_UPDATE } from "./approvals.ts";
+import { BULK_DELETE, BULK_UPDATE } from "./approvals.ts";
 import type { NeedsApproval } from "./approvals.ts";
 import { memberName } from "./company.ts";
 import { connectionName, connectionOf, isSeat, principalOf } from "./connections.ts";
@@ -11,7 +11,7 @@ import type { State } from "./diff.ts";
 import { caughtUp, GITHUB_ACTOR } from "./github.ts";
 import { companyBehind } from "./kept.ts";
 import type { Action, Proposed } from "./hold.ts";
-import { mutate, release, releaseBatch, releaseUndo } from "./mutate.ts";
+import { mutate, release, releaseBatch, releaseUndo, undoRun } from "./mutate.ts";
 import type { BatchApplied, Context, Forbidden, MutationResult, UndoResult } from "./mutate.ts";
 import { fieldsOf, getNote } from "./notes.ts";
 import type { NoteRow } from "./notes.ts";
@@ -19,6 +19,7 @@ import { ORCID_ACTOR } from "./orcid.ts";
 import { PERSON, project } from "./project.ts";
 import type { Principal } from "./project.ts";
 import { fromJson, toJson } from "./sql.ts";
+import { currentSeq } from "./sync.ts";
 import type { Json, Sql } from "./sql.ts";
 import { forgetProposed } from "./vault.ts";
 
@@ -195,6 +196,8 @@ export function decide(sql: Sql, proposalId: string, decision: "accept" | "rejec
 export interface AcceptedAll {
   readonly accepted: number;
   readonly left: ReadonlyArray<{ readonly id: string; readonly why: string }>;
+  /** What `undoAccepted` takes back, newest last. */
+  readonly runs: ReadonlyArray<string>;
 }
 
 function whyLeft(result: Exclude<Decided, { readonly status: "applied" }>): string {
@@ -223,6 +226,8 @@ export function acceptAll(sql: Sql, ids: ReadonlyArray<string>, ctx: Context): A
   if (ctx.connection) return { status: "forbidden", reason: "Only you decide proposals." };
   let accepted = 0;
   let changed = 0;
+  const runs = new Set<string>();
+  const since = currentSeq(sql);
   const left: Array<{ id: string; why: string }> = [];
   for (const id of new Set(ids)) {
     const proposal = openProposal(sql, id);
@@ -249,6 +254,7 @@ export function acceptAll(sql: Sql, ids: ReadonlyArray<string>, ctx: Context): A
       const result = decide(sql, id, "accept", ctx);
       if (result.status === "applied") {
         accepted++;
+        if ("runId" in result) runs.add(result.runId);
         changed += existing;
       } else left.push({ id, why: whyLeft(result) });
     } catch (error) {
@@ -257,7 +263,50 @@ export function acceptAll(sql: Sql, ids: ReadonlyArray<string>, ctx: Context): A
       left.push({ id, why: "This one didn't go through. Try it on its own." });
     }
   }
-  return { accepted, left };
+  // A run some of which was in the record already isn't this press's to take back.
+  const mine = [...runs].filter(
+    (run) =>
+      sql.all(
+        `SELECT 1 FROM revisions JOIN changes ON changes.noteId = revisions.noteId AND changes.rev = revisions.rev
+         WHERE revisions.runId = ? AND changes.seq <= ? LIMIT 1`,
+        run,
+        since,
+      ).length === 0,
+  );
+  return { accepted, left, runs: mine };
+}
+
+export interface UndoneAll {
+  readonly undone: number;
+  readonly left: number;
+}
+
+/**
+ * Takes back what one press accepted, the newest first. A note it made is deleted, and one press deletes no more of
+ * those than one change may without a passkey: the rest stay, for the person to delete themselves.
+ */
+export function undoAccepted(sql: Sql, runs: ReadonlyArray<string>, ctx: Context): UndoneAll | Forbidden {
+  if (ctx.connection) return { status: "forbidden", reason: "Only you undo what you accepted." };
+  let undone = 0;
+  let left = 0;
+  let deleted = 0;
+  for (const run of new Set(runs.toReversed())) {
+    const [{ made } = { made: 0 }] = sql.all<{ made: number }>(
+      `SELECT count(*) AS made FROM revisions JOIN notes ON notes.id = revisions.noteId
+       WHERE revisions.runId = ? AND revisions.rev = 1 AND notes.deletedAt IS NULL`,
+      run,
+    );
+    if (made > 0 && deleted + made > BULK_DELETE) {
+      left++;
+      continue;
+    }
+    const result = undoRun(sql, run, ctx);
+    if (result.status === "applied" && result.undone.length > 0 && result.conflicts.length === 0) {
+      undone++;
+      deleted += made;
+    } else left++;
+  }
+  return { undone, left };
 }
 
 export function proposalNotes(
