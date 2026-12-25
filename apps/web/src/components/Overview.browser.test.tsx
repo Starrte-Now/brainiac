@@ -156,6 +156,101 @@ it("says what a note is about under a title that stands alone, in no more than t
   await expect.element(screen.getByText("Plays")).not.toBeInTheDocument();
 });
 
+it("opens a year of the timeline, and shows a dot's note beside it", async () => {
+  await page.viewport(1280, 800);
+  const role = "01M6AR0000000000000000000R";
+  withNotes(
+    {
+      id: role,
+      path: "facts/role.md",
+      raw: `---\nid: ${role}\ntype: Role\ntitle: Pianist\norg: Northvale Hall\nstart: 2025-03\ncurrent: true\n---\n`,
+    },
+    piano(id(1), "facts/one.md", "Grade 6 piano", "date: 2024-03-02\n"),
+    piano(id(2), "facts/two.md", "Grade 7 piano", "date: 2024-06-02\n"),
+    piano(id(3), "facts/three.md", "Northvale Festival prize for young musicians", 'date: "2025"\n'),
+  );
+  await using screen = await render(<Overview />);
+  const years = screen.getByRole("region", { name: "Your years" });
+  await expect.element(years.getByRole("link", { name: /^Pianist, Northvale Hall/ })).toBeVisible();
+  // A folded year is a pile, and pressing it is a way in.
+  await expect.element(years.getByRole("link", { name: /^Grade 7/ })).not.toBeInTheDocument();
+  const prize = years.getByRole("link", {
+    name: "Northvale Festival prize for young musicians, Facts, 2025",
+  });
+  await expect.element(prize).toHaveAttribute("data-as", "year");
+  await years.getByRole("button", { name: "Facts in 2024: 2" }).click();
+  // A band that becomes a dot is swapped for it. Shrinking into it drew a squashed oval on the way.
+  await expect.element(prize).toHaveAttribute("data-as", "dot");
+  expect(prize.element().getBoundingClientRect().width).toBeLessThan(20);
+  await expect
+    .element(years.getByRole("button", { name: "2024", exact: true }))
+    .toHaveAttribute("aria-pressed", "true");
+  await years.getByRole("link", { name: "Grade 7 piano, Facts, 2 June 2024" }).click();
+  await expect.element(screen.getByRole("complementary", { name: "Grade 7 piano" })).toBeVisible();
+});
+
+it("keeps a long timeline short, with the places left longest ago a press away", async () => {
+  await page.viewport(1280, 800);
+  withNotes(
+    ...Array.from({ length: 11 }, (_, n) => {
+      const role = `01M6AR00000000000000000${String(n).padStart(2, "0")}R`;
+      return {
+        id: role,
+        path: `facts/role-${n}.md`,
+        raw: `---\nid: ${role}\ntype: Role\ntitle: Pianist\norg: Hall ${n}\nstart: ${2010 + n}-02\nend: ${2010 + n}-11\n---\n`,
+      };
+    }),
+  );
+  await using screen = await render(<Overview />);
+  const years = screen.getByRole("region", { name: "Your years" });
+  const rows = () => years.element().querySelectorAll("li").length;
+  await expect.element(years.getByText("Hall 10", { exact: true })).toBeVisible();
+  await expect.element(years.getByText("Hall 2", { exact: true })).not.toBeInTheDocument();
+  expect(rows()).toBe(8);
+  await years.getByRole("button", { name: "Show all of it" }).click();
+  await expect.element(years.getByText("Hall 0", { exact: true })).toBeVisible();
+  expect(rows()).toBe(11);
+  await years.getByRole("button", { name: "Show fewer" }).click();
+  await expect.poll(rows).toBe(8);
+});
+
+it("turns the years of a phone's timeline, and comes back to the one a note was opened from", async () => {
+  await page.viewport(390, 800);
+  const role = "01M6AR0000000000000000000R";
+  withNotes(
+    {
+      id: role,
+      path: "facts/role.md",
+      raw: `---\nid: ${role}\ntype: Role\ntitle: Pianist\norg: Northvale Hall\nstart: 2025-03\ncurrent: true\n---\n`,
+    },
+    ...Array.from({ length: 7 }, (_, n) =>
+      piano(id(n), `facts/${n}.md`, `Grade ${n} piano`, `date: 2024-0${n + 1}-02\n`),
+    ),
+  );
+  {
+    await using screen = await render(<Overview />);
+    const years = screen.getByRole("region", { name: "Your years" });
+    const hall = years.getByRole("link", { name: /^Pianist, Northvale Hall/ });
+    await expect.element(hall).toBeVisible();
+    await expect
+      .element(years.getByRole("button", { name: "2024" }))
+      .toHaveAttribute("aria-pressed", "false");
+    await years.getByRole("button", { name: "2024" }).click();
+    await expect.element(years.getByRole("link", { name: "2 Jul Grade 6 piano" })).toBeVisible();
+    await expect.element(hall).not.toBeInTheDocument();
+    await expect.element(years.getByRole("link", { name: /Grade 0/ })).not.toBeInTheDocument();
+    await years.getByRole("button", { name: "Show 2 more" }).click();
+    await expect.element(years.getByRole("link", { name: "2 Jan Grade 0 piano" })).toBeVisible();
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
+  }
+  await using screen = await render(<Overview />);
+  const years = screen.getByRole("region", { name: "Your years" });
+  await expect.element(years.getByRole("button", { name: "2024" })).toHaveAttribute("aria-pressed", "true");
+  // A swipe is a scroll: the year it lands on is the one that opens.
+  years.element().querySelector(".year-turn")?.scrollBy({ left: 9999, behavior: "instant" });
+  await expect.element(years.getByRole("link", { name: /^Pianist, Northvale Hall/ })).toBeVisible();
+});
+
 const named = (container: HTMLElement) =>
   [...container.querySelectorAll<HTMLElement>(".record-list a.headline")]
     .map((row) => row.style.viewTransitionName)

@@ -28,6 +28,7 @@ import { Peek } from "./Peek.tsx";
 import { proofOf } from "./Proof.tsx";
 import { MissingFromSearch } from "./SearchGap.tsx";
 import { Timeline } from "./Timeline.tsx";
+import { YearPages } from "./YearPages.tsx";
 
 const MARKS: Record<Mark, { readonly icon: Icon; readonly label: string }> = {
   checked: { icon: Check, label: "Checked" },
@@ -407,9 +408,9 @@ export function Overview() {
       {kind === undefined && <NeedsYou need={need} here="review" />}
       {groups.length > 1 && <Kinds groups={groups} />}
       {kind === undefined && <Checklist items={items} files={files.length} />}
-      {kind === undefined && years && (
-        <Timeline years={years} now={now} beside={beside} open={openNote} onPoint={point} />
-      )}
+      {kind === undefined &&
+        years &&
+        (beside ? <Timeline years={years} open={openNote} onPoint={point} /> : <YearPages years={years} />)}
       <div className="record-list">
         {open.map(([type, group], index) => (
           <Group

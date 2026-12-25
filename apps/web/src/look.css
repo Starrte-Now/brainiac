@@ -2947,120 +2947,419 @@ button.title-edit:active:not(:disabled) {
   margin-top: 1px;
 }
 
-/* The years */
+/* The years: a row for each place and each kind of thing, with one year given most of the room */
 .timeline {
-  margin: 4px 0 20px;
+  --names: 172px;
+  --slide: 420ms var(--ease);
+  margin: 4px 0 26px;
 }
-.timeline-field {
+/* The years stand behind the rows, and stop before the button under them. */
+.charted {
   position: relative;
-  overflow: clip;
-  overflow-clip-margin: 6px;
 }
-.timeline ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.timeline li {
+.years,
+.timeline-now {
   position: absolute;
-  height: 30px;
+  inset: 0 0 0 var(--names);
 }
-.year {
+button.year:not(.ghost) {
   position: absolute;
   top: 0;
   bottom: 0;
   display: flex;
   align-items: flex-end;
-  padding-left: 7px;
-  border-left: 1px solid var(--border);
+  justify-content: flex-start;
+  min-height: 0;
+  padding: 0 10px 9px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
   color: var(--fg-faint);
   font-size: var(--small);
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
-.now {
+button.year:active:not(:disabled) {
+  transform: none;
+  scale: none;
+}
+button.year:not(.ghost)[aria-pressed="true"] {
+  background: var(--bg-input);
+  color: var(--fg);
+  font-weight: 600;
+  cursor: default;
+}
+.timeline-now {
+  pointer-events: none;
+}
+.timeline-now > span {
   position: absolute;
   top: 0;
-  bottom: 28px;
-  border-left: 1px solid var(--fg-faint);
+  bottom: 0;
+  border-left: 2px solid var(--fg);
 }
-.now::after {
-  content: "";
+.timeline-now b {
   position: absolute;
-  bottom: -4px;
-  left: -5px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--fg);
+  right: 9px;
+  bottom: 9px;
+  font-size: var(--small);
+  font-weight: 600;
 }
-.moment {
+/* Only what's in it can be pressed: a press anywhere else is on the year behind. */
+.charted > ul {
   position: relative;
-  display: flex;
+  margin: 0;
+  padding: 10px 0 40px;
+  list-style: none;
+  pointer-events: none;
+}
+.timeline li {
+  display: grid;
+  grid-template-columns: var(--names) minmax(0, 1fr);
   align-items: center;
-  gap: 8px;
-  height: 30px;
+  padding: 6px 0;
+}
+.whose {
+  padding-right: 14px;
+  font-size: var(--small);
+  font-weight: 600;
+  line-height: 1.2;
+}
+.whose small {
+  display: block;
+  overflow: hidden;
+  color: var(--fg-muted);
+  font-size: 14px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.whose .dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-left: 7px;
+}
+.lanes {
+  position: relative;
+}
+.moment,
+.pile-of {
+  position: absolute;
   color: var(--fg);
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 500;
   white-space: nowrap;
   text-decoration: none;
+  pointer-events: auto;
 }
-.moment > i {
-  flex: none;
-  width: 14px;
-  height: 14px;
-  border: 3px solid var(--fg);
-  border-radius: 50%;
-  background: var(--bg);
-}
-.moment > span {
-  position: relative;
-  flex: none;
-  /* Its name stays readable where a year or today's line runs behind it. */
-  box-shadow: 0 0 0 4px var(--bg);
-  background: var(--bg);
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.moment[data-kind="span"] > i {
-  width: 100%;
-  height: 30px;
-  border: 0;
+.moment[data-as="bar"],
+.moment[data-as="year"] {
+  height: 34px;
   border-radius: 9px;
-  background: var(--bg-hover);
+  line-height: 34px;
+  text-align: left;
+  overflow: clip;
 }
-.moment[data-type="Education"] > i {
+.moment[data-as="bar"] {
+  background: var(--border-strong);
+}
+.moment[data-going] {
+  border-radius: 9px 0 0 9px;
   background: var(--fg);
-}
-.moment[data-label="inside"] > span {
-  position: absolute;
-  background: none;
-  box-shadow: none;
-  inset: 0 12px;
-  line-height: 30px;
-}
-.moment[data-type="Education"][data-label="inside"] > span {
   color: var(--bg);
 }
-.moment[data-label="left"] {
-  flex-direction: row-reverse;
+.moment[data-as="year"] {
+  border: 1.5px dashed var(--border-strong);
+  line-height: 31px;
+}
+.moment > span {
+  padding: 0 11px;
+}
+.moment[data-tight] > span {
+  padding: 0 4px;
+}
+.moment[data-untitled] > span {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.moment[data-as="dot"] {
+  width: 13px;
+  height: 13px;
+  margin-left: -6.5px;
+  border-radius: 50%;
+  background: var(--fg);
+}
+/* More to press than there is to see. */
+.moment[data-as="dot"]::after,
+.moment[data-as="flag"]::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+}
+.moment[data-loose][data-as="dot"] {
+  border: 3px solid var(--fg);
+  background: var(--bg);
 }
 /* Still ahead: a flag planted on its day. */
-.moment[data-kind="deadline"] > i {
+.moment[data-as="flag"] {
+  width: 14px;
   height: 24px;
-  border: 0;
   border-left: 2px solid var(--fg);
-  border-radius: 0;
   background: linear-gradient(var(--fg), var(--fg)) 0 0 / 12px 11px no-repeat;
 }
 @media (hover: hover) {
-  .moment:hover > span {
-    text-decoration: underline;
-    text-underline-offset: 3px;
+  button.year:not(.ghost)[aria-pressed="false"]:hover {
+    background: color-mix(in srgb, var(--bg-input) 55%, transparent);
+    color: var(--fg);
+  }
+  .moment:not([data-as="flag"]):hover {
+    box-shadow:
+      0 0 0 2px var(--bg),
+      0 0 0 4px var(--fg);
   }
 }
+/* A folded year's dots, stacked with how many there are. */
+button.pile-of:not(.ghost) {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 99px;
+  background: none;
+  color: var(--fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+.pile-of i {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--fg);
+}
+.pile-of i + i {
+  margin-left: -15px;
+  box-shadow: 0 0 0 2px var(--bg);
+}
+button.pile-of:not(.ghost, [data-size="dots"]) {
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-left: -10px;
+}
+button.pile-of:not(.ghost)[data-size="count"] {
+  background: var(--fg);
+  color: var(--bg);
+  font-size: 12px;
+  font-weight: 600;
+}
+/* Only a press moves things. A window being resized would drag them behind it. */
+.timeline[data-slides] :is(.year, .moment, .pile-of, .timeline-now > span) {
+  transition:
+    left var(--slide),
+    width var(--slide),
+    background-color var(--fast) var(--ease);
+}
+.timeline[data-slides] .lanes {
+  transition: height var(--slide);
+}
 .timeline > .ghost {
+  margin-left: -10px;
+}
+.tip small {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+  opacity: 0.8;
+}
+
+/* The same on a phone, where a year is a page as wide as the screen */
+.year-pages {
+  --edge: 24px;
+  margin: 0 0 26px;
+}
+/* The whole record in small, with the open year behind it sliding as the pages turn. */
+.year-map {
+  position: relative;
+}
+.year-map-open {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 11px;
+  background: var(--bg-input);
+  transform: translateX(calc(var(--at, 0) * 100%));
+}
+.year-map :is(i, b) {
+  position: absolute;
+  background: var(--fg);
+  pointer-events: none;
+}
+.year-map i {
+  min-width: 3px;
+  height: 4px;
+  border-radius: 4px;
+}
+.year-map i:not([data-going]) {
+  background: var(--border-strong);
+}
+.year-map b {
+  width: 5px;
+  height: 5px;
+  margin-left: -2.5px;
+  border-radius: 50%;
+}
+.year-map button:not(.ghost) {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  min-height: 0;
+  padding: 0 0 7px;
+  border: 0;
+  border-radius: 11px;
+  background: none;
+  color: var(--fg-faint);
+  font-size: var(--small);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.year-map button:not(.ghost):is(:hover, :active) {
+  background: none;
+  transform: none;
+  scale: none;
+}
+.year-map button:not(.ghost)[aria-pressed="true"] {
+  color: var(--fg);
+  font-weight: 600;
+}
+.year-turn {
+  margin: 14px calc(-1 * var(--edge)) 0;
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+.year-reel {
+  position: relative;
+}
+.year-months {
+  display: flex;
+}
+.year-months > span {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(12, 1fr);
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+.year-months small {
+  color: var(--fg-faint);
+  font-size: 14px;
+  text-align: center;
+}
+.year-reel > ul,
+.year-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* A place nobody was at that year closes up, and opens again on the way back. */
+.year-reel li {
+  height: auto;
+  padding-top: 8px;
+  overflow: clip;
+  transition:
+    height 260ms var(--ease),
+    padding 260ms var(--ease),
+    opacity 200ms ease,
+    visibility 260ms;
+}
+.year-reel li[data-away] {
+  visibility: hidden;
+  height: 0;
+  padding-top: 0;
+  opacity: 0;
+}
+/* Names stay at the edge while their bars go by. */
+.year-pages :is(.whose, .year-dots p) {
+  position: sticky;
+  left: var(--edge);
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  width: calc(100vw - 2 * var(--edge));
+  margin: 0;
+  padding: 0 0 5px;
+  font-size: var(--small);
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.year-pages .whose > span {
+  flex: none;
+}
+.year-dots p {
+  gap: 14px;
+}
+.year-dots small {
+  color: var(--fg-muted);
+  font-size: var(--small);
+  font-weight: 400;
+}
+.year-pages .moment > span {
+  position: sticky;
+  left: var(--edge);
+  display: inline-block;
+}
+.year-dots {
+  position: relative;
+  margin-top: 8px;
+  overflow: clip;
+  transition: height 260ms var(--ease);
+}
+.year-now {
+  position: absolute;
+  inset: 24px auto 0;
+  border-left: 2px solid var(--fg);
+  pointer-events: none;
+}
+.year-list {
+  padding-top: 6px;
+}
+.year-list li + li {
+  border-top: 1px solid var(--border);
+}
+.year-list a {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr) auto;
+  gap: 4px;
+  align-items: center;
+  min-height: 46px;
+  color: var(--fg);
+  text-decoration: none;
+}
+.year-list time,
+.year-list small {
+  color: var(--fg-muted);
+  font-size: var(--small);
+  font-variant-numeric: tabular-nums;
+}
+.year-list span {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.year-pages > .ghost {
   margin-left: -18px;
+}
+.year-empty {
+  margin: 14px 0 0;
+  color: var(--fg-muted);
 }
 
 /* Folders, by name */
@@ -4985,11 +5284,13 @@ button.reader-copy {
   opacity: 1;
   transition-duration: 240ms, 200ms, 240ms;
 }
-.timeline-field {
-  transition: height 260ms var(--ease);
-}
 .timeline li {
-  transition: opacity 200ms ease;
+  overflow: clip;
+  overflow-clip-margin: 8px;
+  transition:
+    height 260ms var(--ease),
+    padding 260ms var(--ease),
+    opacity 200ms ease;
 }
 .fields :is(label, .parts, .from) {
   transition:
@@ -4999,6 +5300,11 @@ button.reader-copy {
 @starting-style {
   .timeline li {
     opacity: 0;
+  }
+  /* The rows asked for push the page down as they open. The first ones are only there. */
+  .timeline[data-all] li {
+    height: 0;
+    padding-block: 0;
   }
   .fields :is(label, .parts, .from) {
     opacity: 0;
