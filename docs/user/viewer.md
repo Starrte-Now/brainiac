@@ -6,7 +6,7 @@ Every note and file opens in one pane, with its fields beside its body. The site
 
 - **Files** (site): Where you land. What just arrived comes first, then every file in piles of its own pages.
 - **Data** (site): Everything you've kept, grouped by kind, with each item's value and whether you checked it.
-- **Find anything** (site): Press `⌘K` (`Ctrl+K` on Windows and Linux), or **Find** on a phone. Every word you type must appear in the note's title, path, or uploaded file name, so "ielts" lists your IELTS notes. `Enter` copies a note's score or grade, ready for a form, and `⌘Enter` opens the note. A note with no number opens with `Enter`. It works offline.
+- **Find anything** (site): Press `⌘K` (`Ctrl+K` on Windows and Linux), or **Find** on a phone. It lists notes with every word you type in their title, path, or uploaded file name, so "ielts" lists your IELTS notes. Under those come the lines inside your files and notes that say what you typed, and pressing one opens the file there. Files are searched once you've said what they are, and only while you're online. Scans, photos and vault documents aren't. A file only your passkey opens is searched once you press **Search private files too** and use your passkey. `Enter` copies a note's score or grade, ready for a form, and `⌘Enter` opens the note. A note with no number opens with `Enter`. Names work offline.
 - **Folders** (site): The folder tree, with a search box. Notes go by their titles.
 - **Laptop**: Your notes are markdown files in your folder. See [Local copy](./local-copy.md).
 - **Agents**: Ask your Claude. It searches and cites notes by their stored values. See [Connect an agent](./connect-an-agent.md).
@@ -66,6 +66,7 @@ PDFs, Word files, markdown and other text open beside the note's values, and scr
 
 - **See where a value is printed**: Press a value. If the file prints it exactly once, that line lights up, even when the page writes it another way, such as 3.90 for 3.9 or 14 June 2019 for 2019-06-14. If it's printed twice or not at all, nothing lights up.
 - **Find in this file**: Type a word above the page, or press `⌘F` (`Ctrl+F`) with the file in focus. `Enter` goes to the next place and `Shift+Enter` to the one before. Accents and capitals don't matter. A scan has no text to find.
+- **See its text**: **Text** shows a PDF or Word file as Kipi read it, which is what your agents are given of it, with **Copy as markdown**. If the text is missing, it says why.
 - **Make it larger**: Use the plus and minus beside it. On a phone, use two fingers.
 - **A PDF with a password**: Kipi asks for it and opens the file on your device. The password is never stored or sent.
 

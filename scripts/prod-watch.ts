@@ -19,10 +19,10 @@ const ROUTE_WORDS = new Set(
     "accept account add allow api applications approvals approve apps auth.js backup billing c callback cancel check " +
     "checkout classify cli delete " +
     "companies connections connectors db decline deep-link deleted dev diary directReads disconnect dismiss doctor drafts emails f " +
-    "feedback files fill fills finish github handoff health install installations invites join kind leave level link login logout look mcp me members move n notes " +
+    "feedback files fill fills find finish github handoff health install installations invites join kind leave level link login logout look mcp me members move n notes " +
     "oauth-consent oauth-protected-resource onboarding open opensFiles options orcid packet passkey passkeys pdf portal privacy " +
     "profiles proposals questions record reindex remove repositories restore retry review revisions role schema search-sharing secrets seed " +
-    "selection sensitive session setup share sign-in sign-out sync token unindexed unlink usage usage-sharing vault " +
+    "selection sensitive session setup share sign-in sign-out sync text token unindexed unlink usage usage-sharing vault " +
     "wait-for-index webhook withdraw .well-known"
   ).split(" "),
 );

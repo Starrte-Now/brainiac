@@ -3913,3 +3913,97 @@ button.shelved-open:hover:not(.primary) {
     display: none;
   }
 }
+
+/* The file as its pages, or as the text read in it. */
+.reader-as {
+  display: flex;
+  flex: none;
+  padding: 3px;
+  border-radius: 99px;
+  background: var(--bg-input);
+}
+.reader-bar .reader-as button {
+  min-height: 38px;
+  padding: 0 16px;
+  font-weight: 600;
+}
+.reader-bar .reader-as button[aria-pressed="true"] {
+  background: var(--bg-hover);
+  color: var(--fg);
+}
+.reader-text {
+  display: grid;
+  gap: 14px;
+  justify-items: start;
+  padding: 8px 2px 32px;
+}
+.reader-text > div {
+  width: 100%;
+}
+.reader-text p {
+  margin-top: 0;
+}
+button.reader-copy {
+  display: flex;
+  background: var(--bg-raised);
+  color: var(--fg);
+  align-items: center;
+  gap: 8px;
+}
+.reader-none {
+  display: grid;
+  gap: 14px;
+  justify-items: start;
+  max-width: 46ch;
+  margin: 0;
+  padding: 20px 2px;
+  color: var(--fg-muted);
+}
+/* A page's own columns have no heading of their own. */
+.reader-text thead:not(:has(th:not(:empty))) {
+  display: none;
+}
+.reader-text table {
+  width: 100%;
+  margin: 4px 0 18px;
+}
+.reader-text :is(th, td) {
+  padding: 9px 12px 9px 0;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+.reader-text th {
+  color: var(--fg-muted);
+  font-weight: 500;
+}
+/* A value stands at the end of its row, as it does on the page. */
+.reader-text :is(th, td):last-child:not(:first-child) {
+  padding-right: 0;
+  text-align: right;
+}
+
+/* What a search found, as the line of the page that says it. */
+.palette .crop {
+  flex: 1.3;
+  min-width: 0;
+  padding: 12px 14px;
+  border-radius: 3px;
+  background: #fbfaf5;
+  color: #1d1b18;
+  font-size: 16px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.palette .crop mark {
+  background: #ffc53d;
+  color: inherit;
+}
+@media (max-width: 760px) {
+  .palette [cmdk-item]:has(.crop) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+}

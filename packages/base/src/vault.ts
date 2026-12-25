@@ -1294,6 +1294,44 @@ export function fileText(
   return { pages, left: numbers.length - whole };
 }
 
+export interface FileWords {
+  readonly pages: ReadonlyArray<{ readonly page: number; readonly text: string }>;
+  readonly reach: AgentReach;
+}
+
+/** The most of a file's text one answer holds: what Kipi reads of any PDF or Word file (`TEXT_MAX` in word.ts). */
+const WORDS_CHARS = 4_000_000;
+
+/** What Kipi read in a file, page by page, which is what agents are given of it. For the person alone. */
+export function fileWords(
+  sql: Sql,
+  sha256: string,
+  ctx: Context,
+  passkey: boolean,
+): FileWords | { readonly status: "needsPasskey" } | Forbidden | { readonly error: string } {
+  if (ctx.connection !== undefined) return { status: "forbidden", reason: "Only you see this." };
+  const file = getFile(sql, sha256);
+  if (!file || file.deletedBy !== null) return { error: "No such file." };
+  // As its pages are: a file that isn't cleared opens only after a passkey check.
+  if (!cleared(file) && !passkey) return { status: "needsPasskey" };
+  const pages: Array<{ page: number; text: string }> = [];
+  let room = WORDS_CHARS;
+  for (const { id, page } of sql.all<{ id: number; page: number }>(
+    "SELECT id, page FROM chunks WHERE noteId = ? ORDER BY page",
+    fileOwner(sha256),
+  )) {
+    if (room <= 0) break;
+    const [row] = sql.all<{ text: string }>(
+      "SELECT substr(text, 1, ?) AS text FROM chunks WHERE id = ?",
+      room,
+      id,
+    );
+    pages.push({ page, text: row?.text ?? "" });
+    room -= row?.text.length ?? 0;
+  }
+  return { pages, reach: agentReach(sql, file) };
+}
+
 export function retryFile(
   sql: Sql,
   sha256: string,

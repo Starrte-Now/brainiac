@@ -2,6 +2,7 @@ import { HeicViewer, ImageViewer, MediaPlayer, SandboxedFrame, TableViewer } fro
 import { splitNote } from "@kipi/core";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Skeleton } from "skullet/react";
+import { useLocation } from "@tanstack/react-router";
 
 import { pickedUrl } from "../adding.ts";
 import { sign } from "../approve.ts";
@@ -19,6 +20,7 @@ import type { FileItem } from "../record.ts";
 import { ApproveButton } from "./Approval.tsx";
 import { fileLabel } from "./Files.tsx";
 import { NoteText } from "./NoteText.tsx";
+import { FileText } from "./FileText.tsx";
 import { DRAWN, Reader, Words } from "./Reader.tsx";
 import type { Look } from "./Reader.tsx";
 import { WhatIsThis } from "./WhatIsThis.tsx";
@@ -293,6 +295,7 @@ export function FileView({
   readonly mark?: string | undefined;
 }) {
   const { status } = useRecord();
+  const asked = useLocation({ select: ({ state }) => state.asked });
   const unlocked = useUnlocked();
   const [checking, setChecking] = useState<string>();
   const picked = FRAMED.test(file.mime) ? undefined : pickedUrl(file.sha256);
@@ -313,7 +316,18 @@ export function FileView({
   };
   if (opened.state === "open" && page === undefined && reads(file.mime))
     return (
-      <Reader key={file.sha256} file={file} mark={mark}>
+      <Reader
+        key={`${file.sha256} ${asked?.text ?? ""} ${asked?.page ?? ""}`}
+        file={file}
+        mark={mark}
+        asked={asked}
+        // A company's record gives its agents text as a person's does, but this page can't ask for it yet.
+        text={
+          DRAWN.has(file.mime) && company === undefined
+            ? (look) => <FileText file={file} look={look} />
+            : undefined
+        }
+      >
         {(look) => <Viewer company={company} look={look} key={opened.url} file={file} url={opened.url} />}
       </Reader>
     );

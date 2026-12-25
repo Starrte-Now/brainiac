@@ -1,7 +1,8 @@
+import { foldText, placesIn } from "@kipi/core";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { RefObject } from "react";
 
-import { fold, placesIn, rangesIn } from "./find.ts";
+import { rangesIn } from "./find.ts";
 import type { Find } from "./find.ts";
 import "./find.css";
 
@@ -30,7 +31,7 @@ const read = new WeakMap<Paged, Map<number, Promise<{ readonly text: string }>>>
 function pageOf(paged: Paged, page: number) {
   const pages = read.get(paged) ?? new Map<number, Promise<{ readonly text: string }>>();
   read.set(paged, pages);
-  const known = pages.get(page) ?? paged.textOf(page).then(fold, () => ({ text: "" }));
+  const known = pages.get(page) ?? paged.textOf(page).then(foldText, () => ({ text: "" }));
   pages.set(page, known);
   return known;
 }
@@ -110,7 +111,11 @@ export function useFind({
   const forms = (mark ?? []).join("\n");
   const [places, setPlaces] = useState<ReadonlyArray<Place>>([]);
   const [marked, setMarked] = useState<Place>();
-  const found = useEffectEvent((count: number) => find?.onFound(count));
+  const found = useEffectEvent((places: ReadonlyArray<Pick<Place, "page">>) => {
+    const from = find?.page;
+    const first = from === undefined ? 0 : places.findIndex(({ page }) => page + 1 >= from);
+    find?.onFound(places.length, Math.max(0, first));
+  });
 
   useEffect(() => {
     if (!paged) return;
@@ -128,7 +133,7 @@ export function useFind({
             all.push(...placesIn(folded, query).map((_, nth) => ({ page, nth, said: query })));
           }
           setPlaces(all);
-          found(all.length);
+          found(all);
         })();
       },
       query === "" ? 0 : TYPING_MS,
@@ -180,7 +185,7 @@ export function useFind({
       if (query !== "")
         for (const layer of layers) for (const range of rangesIn(layer, query)) show("kipi-find", range);
       const whole = paged === undefined && query !== "" ? rangesIn(element, query) : [];
-      if (paged === undefined) found(whole.length);
+      if (paged === undefined && query !== "") found(whole.map(() => ({ page: 0 })));
       const wanted = query === "" ? marked : places[at];
       const layer = wanted && layerOf(wanted.page);
       const range =

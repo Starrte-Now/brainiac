@@ -74,11 +74,20 @@ it("finds words on a page that isn't drawn yet, and goes there", async () => {
     <Scrolled bytes={bytes} find={{ query: "cumulative gpa", at: 0, onFound }} />,
   );
   await expect.poll(() => lit("kipi-found")).toEqual(["Cumulative GPA"]);
-  expect(onFound).toHaveBeenLastCalledWith(1);
+  expect(onFound).toHaveBeenLastCalledWith(1, 0);
   await screen.rerender(<Scrolled bytes={bytes} find={{ query: "page", at: 1, onFound }} />);
-  await expect.poll(() => onFound.mock.lastCall).toEqual([39]);
+  await expect.poll(() => onFound.mock.lastCall).toEqual([39, 0]);
   await expect.poll(() => lit("kipi-found")).toEqual(["Page"]);
   await expect.element(screen.getByLabelText("Page 2", { exact: true })).toBeInViewport();
+});
+
+it("begins at the page someone comes from a search for", async () => {
+  const onFound = vi.fn();
+  await using screen = await render(
+    <Scrolled bytes={pdf(...LONG)} find={{ query: "page", at: 0, page: 20, onFound }} />,
+  );
+  await expect.poll(() => onFound.mock.lastCall).toEqual([39, 19]);
+  await expect.element(screen.getByLabelText("Page 1", { exact: true })).toBeInTheDocument();
 });
 
 it("lights a value only where the file prints it once, in whatever way it's printed", async () => {

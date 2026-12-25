@@ -124,7 +124,7 @@ export async function serveApi(
 ): Promise<Response> {
   const post = request.method === "POST";
   if (post ? !trusted(request, pathname) : request.method !== "GET") return failed(403, "Forbidden");
-  const file = /^\/api\/files\/([^/]+)\/(token|kind|share|retry)$/.exec(pathname);
+  const file = /^\/api\/files\/([^/]+)\/(token|text|kind|share|retry)$/.exec(pathname);
   const input: unknown = post && !SENDS_BYTES.test(pathname) ? await request.json().catch(() => null) : null;
   const body = isRequestFields(input) ? input : {};
   const person = await session();
@@ -366,6 +366,12 @@ export async function serveApi(
   }
   if (pathname === "/api/secrets" || pathname.startsWith("/api/fills"))
     return serveSecrets(request, body, record, caller, signedFor);
+  if (pathname === "/api/files/find" && post) {
+    if (typeof body.text !== "string") return failed(400, "Say what to look for.");
+    const { passkey } = await person.checked();
+    const found = await record.findInFiles(body.text, passkey, caller);
+    return "status" in found ? refusal(found) : json({ found });
+  }
   if (pathname === "/api/files") {
     if (!post) {
       const files = await record.files(caller);
@@ -389,6 +395,12 @@ export async function serveApi(
       return json({ needsApproval: true, challenge: shared.challenge } satisfies ApiRefusal, 409);
     if ("status" in shared) return refusal(shared);
     return "error" in shared ? refusal(shared) : json({ file: shared.file });
+  }
+  if (file[2] === "text") {
+    const { passkey } = await person.checked();
+    const words = await record.fileWords(sha256, passkey, caller);
+    if ("status" in words && words.status === "needsPasskey") return refused();
+    return "status" in words || "error" in words ? refusal(words) : json(words);
   }
   if (file[2] === "retry") {
     const retried = await record.retryFile(sha256, caller);
