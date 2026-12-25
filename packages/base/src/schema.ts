@@ -1,7 +1,7 @@
 import { classifyAreas, classifyGrades } from "./mutate.ts";
 import { purgeFiles } from "./jobs.ts";
 import type { Sql } from "./sql.ts";
-import { lockIdentityFiles, placeExistingUploads } from "./vault.ts";
+import { lockIdentityFiles, placeExistingUploads, readWordFiles } from "./vault.ts";
 
 export const MIGRATIONS: ReadonlyArray<ReadonlyArray<string | ((sql: Sql) => void)>> = [
   [
@@ -403,6 +403,7 @@ export const MIGRATIONS: ReadonlyArray<ReadonlyArray<string | ((sql: Sql) => voi
     "ALTER TABLE connections ADD COLUMN opensFiles INTEGER NOT NULL DEFAULT 0",
     "ALTER TABLE files ADD COLUMN openedBy TEXT",
   ],
+  [readWordFiles],
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

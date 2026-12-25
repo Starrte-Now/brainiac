@@ -35,6 +35,7 @@ import {
   shareFile,
   shareHash,
   viewFile,
+  WORD,
 } from "../src/index.ts";
 import type { Connection, Context, Signature, Sql, ToolContext } from "../src/index.ts";
 import type { Case, Fixture } from "./cases.ts";
@@ -386,15 +387,29 @@ export const handoffCases: Record<string, Case> = {
       equal(message(photo.sidecar), `Get the photo with photos {id: "${photo.sidecar}"}.`);
       ok(shown(sql, photo.sidecar).prompt?.includes(`photos with id ${photo.sidecar}`));
 
-      const docx = upload(
-        sql,
-        key,
-        Buffer.from("PK\u0003\u0004word", "latin1"),
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-      );
-      same(shown(sql, docx.sidecar).reach, { via: "none", why: "unsupported" });
-      equal(shown(sql, docx.sidecar).prompt, undefined);
-      equal(message(docx.sidecar), "Kipi can't read this kind of file's text. Ask the person what it says.");
+      const word = upload(sql, key, Buffer.from("PK\u0003\u0004word", "latin1"), WORD);
+      same(shown(sql, word.sidecar).reach, reading("pending"));
+      const broken = { text: undefined, pages: undefined };
+      equal(installFile(sql, key, fileJob(sql, word.sha256), broken, [], T0), "installed");
+      same(shown(sql, word.sidecar).reach, { via: "none", why: "unsupported" });
+      equal(shown(sql, word.sidecar).prompt, undefined);
+      equal(message(word.sidecar), "Kipi can't read this file's text. Ask the person what it says.");
+
+      const table = {
+        text: "| Course | Grade |\n| --- | --- |",
+        pages: ["| Course | Grade |\n| --- | --- |"],
+      };
+      const letter = upload(sql, key, Buffer.from("PK\u0003\u0004letter", "latin1"), WORD);
+      equal(installFile(sql, key, fileJob(sql, letter.sha256), table, [], T0), "installed");
+      ok("file" in classifyFile(sql, letter.sha256, "letter", human));
+      equal(installFile(sql, key, fileJob(sql, letter.sha256), table, [], T0), "installed");
+      same(shown(sql, letter.sidecar).reach, {
+        via: "text",
+        confirmed: true,
+        reading: "done",
+        pages: 1,
+        whole: true,
+      });
 
       const statement = upload(sql, key, Buffer.from("IBAN: DE89 3704 0044 0532 0130 00\n"), "text/plain");
       classifyFile(sql, statement.sha256, "letter", human);

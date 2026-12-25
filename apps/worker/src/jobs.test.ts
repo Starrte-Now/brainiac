@@ -1,7 +1,9 @@
 import { jobRecord } from "../test/job-record.ts";
+import { WORD } from "@kipi/base";
 import type { ChunkInput, Extracted, NoteRow } from "@kipi/base";
 import { expect, it } from "vite-plus/test";
 
+import { docx, p } from "../../../packages/base/test/docx.ts";
 import type { JobWork } from "./base.ts";
 import { consume } from "./jobs.ts";
 
@@ -201,6 +203,55 @@ it("shows an agent a PDF's rows whole, and has the checks read both readings", a
   const before = ["Reading\n28\nWriting\n26\n"];
   expect((await read(async () => ["Reading  28"]))?.pages).toEqual(before);
   expect((await read(() => Promise.reject(new Error("The reader is down"))))?.pages).toEqual(before);
+});
+
+it("reads a Word file here, without Workers AI, and has its photos read for the checks alone", async () => {
+  const photo = Uint8Array.of(0xff, 0xd8, 0xff);
+  const table = `<w:tbl><w:tr><w:tc>${p("Course")}</w:tc><w:tc>${p("Grade")}</w:tc></w:tr></w:tbl>`;
+  const files: Record<string, JobWork> = {
+    letter: { ...PDF, mime: WORD, bytes: docx(table) },
+    photo: { ...PDF, mime: WORD, bytes: docx(p("Nadia Karim"), { "word/media/image1.jpg": photo }) },
+    broken: { ...PDF, mime: WORD, bytes: new TextEncoder().encode("PK") },
+  };
+  const installed = new Map<string, Extracted>();
+  const read: Array<Uint8Array> = [];
+  const record = {
+    ...jobRecord,
+    jobInput: async (jobId: string) => files[jobId] ?? null,
+    installFile: async (jobId: string, extracted: Extracted) => {
+      installed.set(jobId, extracted);
+      return "installed" as const;
+    },
+  };
+  await consume(
+    {
+      messages: Object.keys(files).map((jobId) => ({
+        body: { base: "ada", jobId },
+        ack: () => {},
+        retry: () => {},
+      })),
+    },
+    {
+      BASE: { idFromString: (id: string) => id, get: () => record },
+      OCR: {
+        read: async (image) => {
+          read.push(image);
+          return { text: "a headshot", printed: "" };
+        },
+      },
+      STAGE: "standalone",
+    },
+  );
+  const letter = installed.get("letter");
+  expect(letter).toMatchObject({ pages: ["| Course | Grade |\n| --- | --- |"] });
+  expect(letter).not.toHaveProperty("more");
+  expect(installed.get("photo")).toMatchObject({
+    pages: ["Nadia Karim"],
+    more: true,
+    ocr: [{ text: "a headshot", printed: "" }],
+  });
+  expect(read).toEqual([photo]);
+  expect(installed.get("broken")).toEqual({ text: undefined, pages: undefined });
 });
 
 it.each([
