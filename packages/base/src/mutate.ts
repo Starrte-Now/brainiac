@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 
 import {
   areaClass,
+  breachesOf,
   bodyVerified,
   BUILT_IN_TYPES,
   deepEqual,
@@ -24,13 +25,16 @@ import {
   pathKey,
   relationTo,
   resolveRelation,
+  ruleIssues,
+  rulesIn,
+  ruleText,
   splitNote,
   str,
   ulid,
   validate,
   valueAt,
 } from "@kipi/core";
-import type { Diff, Fields, Issue, Path, PatchOp, PlanItem, YamlValue } from "@kipi/core";
+import type { Breach, Diff, Fields, Issue, Path, PatchOp, PlanItem, Rule, YamlValue } from "@kipi/core";
 
 import { pend, planOf, relationResolver, relationTarget, settle } from "./approvals.ts";
 import type { Effect, Grant, NeedsApproval, Unsigned } from "./approvals.ts";
@@ -43,7 +47,19 @@ import type { State } from "./diff.ts";
 import { DAY_MS, holds, manifestOf, recordHeld } from "./hold.ts";
 import type { Action, Proposed } from "./hold.ts";
 import { enqueue } from "./jobs.ts";
-import { attachmentPath, fieldsOf, getNote, otherSidecars, putNote, TOMBSTONE_MS } from "./notes.ts";
+import {
+  attachmentPath,
+  fieldsOf,
+  filePaths,
+  getNote,
+  houseRules,
+  notePaths,
+  otherSidecars,
+  putNote,
+  toldOf,
+  TOMBSTONE_MS,
+  usedPaths,
+} from "./notes.ts";
 import type { NoteClass, NoteRow } from "./notes.ts";
 import { changeTypes, brokenNotes, revertTypes } from "./organize.ts";
 import type { TypeChange } from "./organize.ts";
@@ -217,6 +233,36 @@ function frozenBy(
   return followed ? undefined : application;
 }
 
+const rulesOf = (note: NoteRow | undefined): Array<Rule> =>
+  note && note.deletedAt === null ? rulesIn(fieldsOf(note)) : [];
+
+/** Where a change writes what the person's rules never allow, and the note didn't already say it there. */
+function newBreaches(sql: Sql, { before, after }: Effect): Array<Breach> {
+  if (after.deletedAt !== null) return [];
+  const rules = houseRules(sql).flatMap(rulesOf);
+  if (rules.length === 0) return [];
+  const manifest = manifestOf(sql);
+  const had =
+    before && before.deletedAt === null ? breachesOf(rules, fieldsOf(before), before.raw, manifest) : [];
+  return breachesOf(rules, fieldsOf(after), after.raw, manifest).filter(
+    (now) => !had.some((was) => was.field === now.field && was.rule.say === now.rule.say),
+  );
+}
+
+function refusalOf(sql: Sql, { rule, field }: Breach, reader: Principal): string {
+  const told = toldOf(sql, rule, reader);
+  const why = told.because === undefined ? "" : ` (${told.because})`;
+  return `${field === "body" ? "The text" : field} says ${ruleText(told)}, which the person's rules never allow${why}. Nothing was written. Say it another way or leave it out.`;
+}
+
+/** Whether a change takes away or weakens a rule, which is the person's alone to do. */
+function loosensRules({ before, after }: Effect): boolean {
+  const kept = rulesOf(after);
+  return rulesOf(before).some(
+    (rule) => !kept.some((now) => now.say === rule.say && now.unless === rule.unless),
+  );
+}
+
 function judged<T extends { readonly status: string }>(
   sql: Sql,
   ctx: Context,
@@ -305,6 +351,13 @@ function judged<T extends { readonly status: string }>(
               ],
             });
         }
+        // The person may write what they like about themselves, and review tells them. No agent may write it for them. A
+        // connector only passes on what GitHub or ORCID calls something. A held change applying by itself is still the
+        // agent's: one that breaks a rule made since stays for the person.
+        if (connection && connection.kind !== "connector") {
+          const breach = effects.flatMap((effect) => newBreaches(sql, effect))[0];
+          if (breach) throw new Held(invalid(breach.field, refusalOf(sql, breach, reader)));
+        }
         if (reader !== PERSON && effects.some((effect) => blindEdge(sql, reader, effect)))
           throw new Held({
             status: "invalid",
@@ -327,7 +380,10 @@ function judged<T extends { readonly status: string }>(
           if (typeof verdict === "object") throw new Held(verdict);
           return result;
         }
-        if (connection.level === "propose" || effects.some((effect) => forOwner(sql, effect)))
+        if (
+          connection.level === "propose" ||
+          effects.some((effect) => forOwner(sql, effect) || loosensRules(effect))
+        )
           throw new Held({ autoApplyAt: null, effects });
         if (verdict) throw new Held(verdict);
         if (connection.holdDays > 0) {
@@ -421,9 +477,12 @@ function check(
     return [{ field: "id", message: "A note's id never changes." }];
   const parsed =
     manifest === undefined ? manifestOf(sql) : manifest === null ? undefined : parseManifest(manifest);
-  const issues = validate(parsed ?? NO_MANIFEST, data, {
-    undeclared: !parsed || (was !== undefined && (was.type ?? undefined) === data["type"]),
-  });
+  const issues = [
+    ...validate(parsed ?? NO_MANIFEST, data, {
+      undeclared: !parsed || (was !== undefined && (was.type ?? undefined) === data["type"]),
+    }),
+    ...ruleIssues(data).map((message) => ({ field: "never", message })),
+  ];
   return issues.length > 0 ? issues : data;
 }
 
@@ -925,11 +984,7 @@ function applyOne(
       return reader.selection
         ? invalid("note", "Cannot create this note.")
         : invalid("id", `A note with id ${id} already exists.`);
-    const live = sql.all<{ path: string; class: NoteClass }>(
-      "SELECT path, class FROM notes WHERE deletedAt IS NULL",
-    );
-    const clash = live.find((row) => findClash([row.path], path) !== undefined);
-    if (clash !== undefined)
+    if (findClash(usedPaths(sql), path) !== undefined)
       return reader.selection
         ? invalid("note", "Cannot create this note.")
         : invalid("path", `${path} is taken.`);
@@ -998,8 +1053,8 @@ function applyOne(
     return { status: "applied", noteId: note.id, rev: note.rev, seq: note.seq, runId };
   }
   const path = mutation.op === "put" && deleted ? (mutation.path ?? note.path) : note.path;
-  const paths = deleted ? livePaths(sql) : [];
-  if (deleted && findClash(paths, path) !== undefined)
+  const paths = deleted ? notePaths(sql) : [];
+  if (deleted && findClash([...paths, ...filePaths(sql)], path) !== undefined)
     return reader.selection
       ? invalid("note", "Cannot restore this note.")
       : invalid("path", `${path} is taken since this note was deleted.`);
@@ -1045,13 +1100,14 @@ function move(
   }
   if (!path.toLowerCase().endsWith(".md")) return invalid("path", `A note's path ends in .md (was ${to}).`);
   if (path === note.path) return { status: "applied", noteId: note.id, rev: note.rev, seq: note.seq, runId };
-  const others = livePaths(sql).filter((p) => pathKey(p) !== pathKey(note.path));
-  if (findClash(others, path) !== undefined) return invalid("path", `${path} is taken.`);
+  const others = notePaths(sql).filter((p) => pathKey(p) !== pathKey(note.path));
+  if (findClash([...others, ...filePaths(sql)], path) !== undefined)
+    return invalid("path", `${path} is taken.`);
   const file = fileMove(sql, note, path);
   if (file === "taken")
     return invalid(
       "path",
-      `This note's file would move beside it, onto a file already there. Pick another folder.`,
+      `This note's file would move beside it, onto a file or note already there. Pick another folder.`,
     );
   const live = new Set(others.map(pathKey));
   let raw = movedText(note.raw, note.path, path, live);
@@ -1099,6 +1155,7 @@ function fileMove(
   if (stored === undefined) return undefined;
   const dest = attachmentPath({ path: to, fm }) ?? stored.path;
   if (paths.some((row) => row !== stored && pathKey(row.path) === pathKey(dest))) return "taken";
+  if (pathKey(dest) !== key && findClash(notePaths(sql), dest) !== undefined) return "taken";
   return { from: stored.path, to: dest, sha256: stored.sha256 };
 }
 
@@ -1282,16 +1339,13 @@ function movesBack(
         : note.fm;
     const back =
       findClash(
-        livePaths(sql).filter((p) => pathKey(p) !== pathKey(note.path)),
+        usedPaths(sql).filter((p) => pathKey(p) !== pathKey(note.path)),
         path.before,
       ) === undefined && fileMove(sql, note, path.before, fm) !== "taken";
     if (!back) return path;
   }
   return undefined;
 }
-
-const livePaths = (sql: Sql) =>
-  sql.all<{ path: string }>("SELECT path FROM notes WHERE deletedAt IS NULL").map((row) => row.path);
 
 export function undoRun(
   sql: Sql,
@@ -1432,7 +1486,7 @@ function undoing(
           if (now.live && !held?.live) continue;
           if (
             held?.live ||
-            findClash(livePaths(sql), note.path) !== undefined ||
+            findClash(usedPaths(sql), note.path) !== undefined ||
             overLimit(sql, ctx.now, { notes: 1 }) !== undefined
           )
             hold(note.id, inverseFrom(now, d));

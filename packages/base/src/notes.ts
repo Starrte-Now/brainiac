@@ -7,8 +7,10 @@ import {
   PathError,
   pathKey,
   resolveFile,
+  deepEqual,
+  rulesIn,
 } from "@kipi/core";
-import type { DeletedNote, Fields, PlanItem } from "@kipi/core";
+import type { DeletedNote, Fields, PlanItem, Rule } from "@kipi/core";
 
 import { manifestOf } from "./hold.ts";
 import { project } from "./project.ts";
@@ -148,14 +150,40 @@ const slug = (text: string) =>
     .slice(0, 60)
     .replace(/-$/, "");
 
+export const notePaths = (sql: Sql): Array<string> =>
+  sql.all<{ path: string }>("SELECT path FROM notes WHERE deletedAt IS NULL").map((row) => row.path);
+
+/** A deleted file keeps its place until it is purged, since bringing its note back brings it back too. */
+export const filePaths = (sql: Sql): Array<string> =>
+  sql.all<{ path: string }>("SELECT path FROM files WHERE path IS NOT NULL").map((row) => row.path);
+
+/** Every place a note or a file has. The two share one folder, so neither may take the other's. */
+export const usedPaths = (sql: Sql): Array<string> => [...notePaths(sql), ...filePaths(sql)];
+
 function takenPaths(sql: Sql): Array<string> {
-  const live = sql.all<{ path: string }>("SELECT path FROM notes WHERE deletedAt IS NULL").map((r) => r.path);
   const proposed = sql
     .all<{ patch: Json<ReadonlyArray<PlanItem>> }>(
       "SELECT patch FROM proposals WHERE status = 'open' AND kind = 'change'",
     )
     .flatMap((row) => fromJson(row.patch).map((item) => item.path));
-  return [...live, ...proposed];
+  return [...usedPaths(sql), ...proposed];
+}
+
+/** The notes that hold the person's rules for their agents. */
+export const houseRules = (sql: Sql): Array<NoteRow> =>
+  sql.all<NoteRow>(
+    "SELECT * FROM notes WHERE type = 'Settings' AND deletedAt IS NULL AND fm ->> '$.kind' = 'agents' ORDER BY path",
+  );
+
+/**
+ * What a reader is told of a rule they broke. The words are their own. What excuses them and why they're ruled out are
+ * the person's, for a reader who can see a note that says exactly this.
+ */
+export function toldOf(sql: Sql, rule: Rule, reader: Principal): Rule {
+  const visible = houseRules(sql).some(
+    (note) => project(note, reader) && rulesIn(fieldsOf(note)).some((other) => deepEqual(other, rule)),
+  );
+  return visible ? rule : { say: rule.say };
 }
 
 export function freePath(sql: Sql, type: string, name: string, id: string): string {

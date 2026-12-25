@@ -24,13 +24,11 @@ export type { FileKind } from "./file-kinds.ts";
 export { isUlid, ulid, ulidTime } from "./ids.ts";
 export { recordMap, type RecordMap } from "./map.ts";
 export {
-  csvRows,
   fromCv,
   fromLinkedIn,
   fromVault,
   IMPORT_CHARS,
   isLinkedIn,
-  linkedInDate,
   type Draft,
   type InboxText,
   type Plan,
@@ -39,7 +37,6 @@ export {
   COMPANY_TYPES,
   companyManifest,
   companyNotes,
-  CONTACT_USES,
   isRole,
   memberNote,
   newNote,
@@ -77,7 +74,6 @@ export {
   isFields,
   isYamlList,
   NoteParseError,
-  parseFrontMatter,
   parseNote,
   splitNote,
   str,
@@ -105,15 +101,26 @@ export {
   resolveRelation,
 } from "./paths.ts";
 export {
+  breachesOf,
+  broken,
+  brokenNear,
+  ruleIssues,
+  rulesIn,
+  ruleText,
+  unescaped,
+  type Breach,
+  type Rule,
+} from "./rules.ts";
+export {
   isSite,
   ownershipCode,
   paperTitle,
   PROFILE_FIELDS,
-  SITES,
+  showsText,
   titleHash,
   titleKey,
   type ProfileField,
-  type ScholarSays,
+  type PaperSays,
   type Site,
 } from "./profiles.ts";
 export {
@@ -122,7 +129,6 @@ export {
   NO_MANIFEST,
   STARTER_TYPES,
   FieldSpec,
-  ManifestError,
   parseManifest,
   parseRequirement,
   setType,
@@ -135,7 +141,6 @@ export {
   answerEdits,
   askNow,
   findQuestions,
-  QUESTION_CAP,
   questionLine,
   sameValue,
   valueAt,
@@ -156,7 +161,6 @@ export {
   nextStageAt,
   overview,
   remindable,
-  REMIND_DAYS,
   stageOf,
   requirementsOf,
   reviewFields,

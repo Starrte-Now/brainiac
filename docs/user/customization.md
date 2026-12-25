@@ -14,9 +14,31 @@ Each settings note sits in `settings/` and has a kind:
 | `review.md`   | Review cadence, which checks matter to you, how many questions at once.     |
 | `outputs.md`  | CV template, spelling, date style, page limits, photo by country.           |
 
-Your Claude reads all of them when it starts and follows them. Kipi itself applies only the glossary, to search. The others are instructions for your agents.
+Your Claude reads all of them when it starts and follows them. Kipi itself applies two parts: the glossary, to search, and the `never` list in `agents.md`, to everything an agent writes. The rest are instructions for your agents.
 
 Settings never grant access. What an agent may see or change is set in **Account** and changes only with your approval. See [Connect an agent](./connect-an-agent.md).
+
+## Words never to write about you
+
+An instruction can be missed. A `never` list in `settings/agents.md` can't: Kipi refuses any agent's change that breaks it, and tells the agent which rule and why.
+
+```yaml
+never:
+  - CEH
+  - say: Certified Ethical Hacker
+    unless: Team Matrix
+    because: it is a course, not the certification
+```
+
+- **`say`**: The words, in any case and spacing. They match whole words only, so `CEH` doesn't match "CEHL".
+- **`unless`**: What makes them fine. It has to be in the same field, or the same paragraph.
+- **`because`**: What the agent is told. An agent that can't see your settings note isn't told the reason.
+
+The list covers every fact's fields, and the fields and text of `me.md`, your profiles and your drafts. Your decisions, documents, diary and inbox only record what was said, so they're left alone.
+
+You can still write what you like. When a note of yours breaks a rule, **Data** marks it **Looks wrong**. The same goes for a [profile or page about you](./profiles.md) that says the words, which Kipi looks for when it checks the page.
+
+An agent can add a rule. Removing or loosening one always waits for you in **Proposals**.
 
 ## Teach Kipi your words
 

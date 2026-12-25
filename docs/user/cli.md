@@ -41,6 +41,15 @@ Set `KIPI_TOKEN` to use a token without saving it, for CI and scripts. While a t
 
 See [Connect an agent](./connect-an-agent.md#local-stdio-server) and [Background filing](./local-copy.md#background-filing).
 
+## Ask and tell
+
+| Command                            | Description                                                                                                                                                        |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `kipi ask "<question>" [--json]`   | Print what your record says about it, best match first, in the record's own words. `*` marks a value you haven't checked. Offline, it answers from the local copy. |
+| `kipi tell "<text>" [--sensitive]` | Put a line in your inbox for your Claude to file. Text can be piped in. Use `--sensitive` for grades, scores, IDs, health or money. Online only.                   |
+
+`kipi ask` runs no model, so it shows the notes that hold the answer and doesn't write one. This computer's connection decides which notes it can see. Quote the text, so your shell leaves its `?` and `'` alone.
+
 ## Import and inbox
 
 | Command                                                | Description                                                                                                                                           |

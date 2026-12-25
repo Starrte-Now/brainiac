@@ -26,6 +26,7 @@ import {
   putChunks,
   readText,
   retryBlob,
+  receive,
   recordUpload,
   restrict,
   rewrapDataKey,
@@ -47,6 +48,7 @@ import {
   withdraw,
 } from "../src/index.ts";
 import type { Classified, Connection, Context, Signature, Sql, Uploaded } from "../src/index.ts";
+import { freeAt } from "../src/notes.ts";
 import { fromJson } from "../src/sql.ts";
 import type { Json } from "../src/sql.ts";
 import type { Case, Fixture } from "./cases.ts";
@@ -133,6 +135,28 @@ function upload(
     ctx,
   );
   return { sha256, result };
+}
+
+const LETTER = "# A letter\n\nShe led the reading group.\n";
+const NORA = "01JD7QA1ZK8M3V5X6Y7Z8A9NRA";
+const MAR = "01JD7QA1ZK8M3V5X6Y7Z8A9MAR";
+const person = (id: string) => `---\nid: ${id}\ntype: Person\ntitle: ${id}\nrole: referee\n---\n`;
+
+const takenAt = (path: string) => ({
+  status: "invalid",
+  issues: [{ field: "path", message: `${path} is taken.` }],
+});
+
+/** An upload that sits in the record as a `.md` file, as only a note otherwise does. */
+function uploadMarkdown(sql: Sql, key: Uint8Array) {
+  const bytes = Buffer.from(LETTER);
+  const { sha256 } = sealFile(key, bytes);
+  const mime = "text/markdown";
+  const letter = { sha256, r2Key: `blobs/test/${sha256}`, mime, bytes: bytes.length, text: LETTER };
+  const result = recordUpload(sql, key, letter, human);
+  ok("sidecar" in result && result.sidecar, JSON.stringify(result));
+  const file = () => must(getFile(sql, sha256)?.path ?? undefined, "the file's path");
+  return { file, sidecar: result.sidecar, stem: `upload-2026-11-15-${sha256.slice(0, 12)}` };
 }
 
 const FILENAME = "Nadia_Karim_transcript_2019331001.txt";
@@ -1161,6 +1185,82 @@ export const vaultCases: Record<string, Case> = {
     equal(stuck.status, "invalid");
     equal(getNote(sql, sidecar.id)?.path, `my scans/${stem}.md`);
     ok(getNote(sql, "01JD7QA1ZK8M3V5X6Y7Z8A9BCE")?.raw.includes(`(../my%20scans/${stem}.md#grades)`));
+  },
+
+  "a note never lands on a file's path, by create, move, restore or undo": (sql, fixtures) => {
+    const key = record(sql, fixtures);
+    const { file, sidecar, stem } = uploadMarkdown(sql, key);
+    const create = (id: string, path: string) =>
+      mutate(sql, { op: "create", path, raw: person(id), class: "normal" }, human);
+    const at = (id: string) => must(getNote(sql, id), id);
+
+    same(create(NORA, file()), takenAt(file()));
+    same(create(NORA, file().toUpperCase()), takenAt(file().toUpperCase()));
+    equal(create(NORA, "people/nora.md").status, "applied");
+    same(mutate(sql, { op: "move", noteId: NORA, baseRev: 1, path: file() }, human), takenAt(file()));
+
+    // Two notes leave the place the file is then moved to, one by a move and one deleted.
+    const place = `people/files/${stem}.md`;
+    equal(mutate(sql, { op: "move", noteId: NORA, baseRev: 1, path: place }, human).status, "applied");
+    const away = { op: "move", noteId: NORA, baseRev: 2, path: "people/nora.md" } as const;
+    equal(mutate(sql, away, { ...human, runId: "01JD7QA1ZK8M3V5X6Y7Z8AFR01" }).status, "applied");
+    equal(create(MAR, place).status, "applied");
+    const gone = { op: "delete", noteId: MAR, baseRev: 1 } as const;
+    equal(mutate(sql, gone, { ...human, runId: "01JD7QA1ZK8M3V5X6Y7Z8AFR02" }).status, "applied");
+    const moved = {
+      op: "move",
+      noteId: sidecar,
+      baseRev: at(sidecar).rev,
+      path: "people/letter.md",
+    } as const;
+    equal(mutate(sql, moved, human).status, "applied");
+    equal(file(), place);
+
+    equal(undoRun(sql, "01JD7QA1ZK8M3V5X6Y7Z8AFR01", human).status, "invalid");
+    const undone = undoRun(sql, "01JD7QA1ZK8M3V5X6Y7Z8AFR02", human);
+    same([undone.status, "undone" in undone && undone.undone], ["applied", []]);
+    const { rev, raw } = at(MAR);
+    same(mutate(sql, { op: "put", noteId: MAR, baseRev: rev, raw }, human), {
+      status: "invalid",
+      issues: [{ field: "path", message: `${place} is taken since this note was deleted.` }],
+    });
+    const restore = { kind: "restore", rev } as const;
+    const message = {
+      type: "mutate",
+      clientId: "tab",
+      clientSeq: 1,
+      ackedUpTo: 0,
+      changeId: "restore",
+    } as const;
+    const answer = receive(sql, { ...message, noteId: MAR, baseRev: rev, change: restore }, human, PERSON);
+    same("restoreFailure" in answer && answer.restoreFailure, {
+      path: `people/files/${stem}-restored-1.md`,
+      rename: 1,
+    });
+    same([at(NORA).path, at(MAR).deletedAt !== null, file()], ["people/nora.md", true, place]);
+    equal(freeAt(sql, place, MAR), `people/files/${stem}-8a9mar.md`);
+  },
+
+  "a file never lands on a note's path, by upload or by moving its note": (sql, fixtures) => {
+    const key = record(sql, fixtures);
+    const stem = `upload-2026-11-15-${sealFile(key, Buffer.from(LETTER)).sha256.slice(0, 12)}`;
+    const create = (id: string, path: string) =>
+      equal(mutate(sql, { op: "create", path, raw: person(id), class: "normal" }, human).status, "applied");
+    create(NORA, `unorganized/files/${stem}.md`);
+    const { file, sidecar } = uploadMarkdown(sql, key);
+    equal(file(), `unorganized/files/${stem}-2.md`);
+    same(
+      sidecarsOf(sql, file()).map((note) => note.id),
+      [sidecar],
+    );
+
+    create(MAR, `people/files/${stem}-2.md`);
+    const { rev } = must(getNote(sql, sidecar), "the sidecar");
+    const move = (path: string) => mutate(sql, { op: "move", noteId: sidecar, baseRev: rev, path }, human);
+    equal(move("people/letter.md").status, "invalid");
+    equal(file(), `unorganized/files/${stem}-2.md`);
+    equal(move("letters/letter.md").status, "applied");
+    equal(file(), `letters/files/${stem}-2.md`);
   },
 
   "a connection can't move a note that notes it can't see link to": (sql, fixtures) => {

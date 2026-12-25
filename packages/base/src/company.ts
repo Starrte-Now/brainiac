@@ -195,7 +195,7 @@ export function addNote(sql: Sql, type: string, title: string, fields: Fields, c
   );
 }
 
-export const memberOf = (sql: Sql, seatId: string): NoteRow | undefined =>
+const memberOf = (sql: Sql, seatId: string): NoteRow | undefined =>
   listNotes(sql, { type: "TeamMember" }).find((note) => accountOf(note) === seatId);
 
 /** What someone may take along of a project here: what it is called and what it is for. */

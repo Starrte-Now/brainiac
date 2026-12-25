@@ -4,6 +4,9 @@
   "rules": { "types": "off", "nsTypes": "off" },
   // Installed with Homebrew, not npm. draw-people.ts uses macOS's own tools and ImageMagick.
   "ignoreBinaries": ["doppler", "sips", "textutil", "magick"],
+  // workerd finds these by name.
+  "ignoreIssues": { "packages/base/test/workerd.ts": ["exports"] },
+  // The packages are private, so what an index.ts exports and nothing imports is as unused as anything else.
   "workspaces": {
     ".": {
       // alchemy.run.ts is loaded by the alchemy CLI; scripts and evals run from package.json and t3.json.
@@ -15,14 +18,19 @@
     // workers-types is loaded through tsconfig "types".
     // The engine runners are started by engines.test.ts (and sync's by stores.test.ts) (Bun by path, workerd from a bundle), and Bun is
     // run from its package's binary rather than imported.
-    "packages/base": { "entry": ["test/bun.ts", "test/workerd.ts"], "ignoreDependencies": ["bun"] },
-    "packages/sync": { "entry": ["test/bun.ts"], "ignoreDependencies": ["bun"] },
+    "packages/base": {
+      "entry": ["test/bun.ts", "test/workerd.ts"],
+      "ignoreDependencies": ["bun"],
+      "includeEntryExports": true,
+    },
+    "packages/sync": { "entry": ["test/bun.ts"], "ignoreDependencies": ["bun"], "includeEntryExports": true },
+    "packages/core": { "includeEntryExports": true },
     // The daemon's model runs in a worker (embed-worker.ts, started by path), and `vp run bench:offline` runs the bench.
     "apps/cli": {
       "entry": ["test/bun.ts", "test/kills-bun.ts", "test/threads.ts", "src/embed-worker.ts", "bench/*.ts"],
     },
     // vite is there for its `vite/client` types (tsconfig "types"), which the PDF viewer's `?url` imports need.
-    "packages/render": { "ignoreDependencies": ["vite"] },
+    "packages/render": { "ignoreDependencies": ["vite"], "includeEntryExports": true },
     // Chrome's types are loaded through tsconfig "types".
     "apps/extension": { "ignoreDependencies": ["@types/chrome"] },
     // TanStack Start loads its routes by file name. The browser test provider is imported through vite-plus's

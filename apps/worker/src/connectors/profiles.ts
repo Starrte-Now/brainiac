@@ -1,6 +1,7 @@
+import { bareDoi, bareOrcid } from "@kipi/base";
 import type { ProfileSeen, ProfileWork } from "@kipi/base";
-import { titleKey } from "@kipi/core";
-import type { ScholarSays } from "@kipi/core";
+import { brokenNear, showsText, titleKey, unescaped } from "@kipi/core";
+import type { PaperSays } from "@kipi/core";
 import { type } from "arktype";
 
 import type { Web } from "./doi.ts";
@@ -100,7 +101,7 @@ async function x(web: Web, token: string, url: string): Promise<ProfileSeen> {
   return { says: { ...(name && { name }), ...(about && { about }) } };
 }
 
-async function scholarSays(web: Web, token: string, title: string): Promise<ScholarSays> {
+async function scholarSays(web: Web, token: string, title: string): Promise<PaperSays> {
   const got = await call(web, token, "serper.google.serp.scholar", { q: title });
   if ("unchecked" in got) return "unchecked";
   const answer = ScholarAnswer(got.answer);
@@ -113,11 +114,156 @@ async function scholarSays(web: Web, token: string, title: string): Promise<Scho
   return Number.isInteger(year) && year > 1000 ? year : "listed";
 }
 
+type Work<Site extends ProfileWork["site"]> = Extract<ProfileWork, { readonly site: Site }>;
+
+const Value = type({ value: "string" }).or("null | undefined");
+// From https://pub.orcid.org/v3.0/ (`/{orcid}/record`), which anyone may read.
+const OrcidRecord = type({
+  person: {
+    "name?": type({ "given-names?": Value, "family-name?": Value, "credit-name?": Value }).or("null"),
+    "biography?": type({ "content?": Text }).or("null"),
+  },
+  "activities-summary": {
+    works: {
+      group: type({
+        "external-ids?": type({
+          "external-id?": type({ "external-id-type": "string", "external-id-value": "string" }).array(),
+        }).or("null"),
+        "work-summary": type({ "title?": type({ "title?": Value }).or("null") }).array(),
+      }).array(),
+    },
+  },
+});
+
+async function fetchText(
+  web: Web,
+  url: string,
+  accept: string,
+): Promise<{ readonly body: string } | { readonly unchecked: string }> {
+  try {
+    const response = await web(url, { redirect: "follow", headers: { accept, "user-agent": "Kipi" } });
+    if (!response.ok) {
+      await response.body?.cancel();
+      return { unchecked: `the read was refused (${response.status})` };
+    }
+    return { body: await upTo(response, MAX_PAGE) };
+  } catch {
+    return { unchecked: "it couldn't be reached" };
+  }
+}
+
+const MAX_PAGE = 3 * 1024 * 1024;
+
+/** A page's first bytes: what someone else serves must not fill the Worker's memory. */
+async function upTo(response: Response, most: number): Promise<string> {
+  const decoder = new TextDecoder();
+  const body: ReadableStream<Uint8Array> | null = response.body;
+  let read = "";
+  let size = 0;
+  for await (const chunk of body ?? []) {
+    read += decoder.decode(chunk, { stream: true });
+    size += chunk.byteLength;
+    if (size >= most) break;
+  }
+  return read + decoder.decode();
+}
+
+async function orcid(web: Web, { url, papers }: Work<"orcid">): Promise<ProfileSeen> {
+  const id = bareOrcid(url.trim().replace(/\/+$/, ""));
+  if (id === undefined) return { unchecked: "that isn't an ORCID link" };
+  const got = await fetchText(web, `https://pub.orcid.org/v3.0/${id}/record`, "application/json");
+  if ("unchecked" in got) return got;
+  let answer: typeof OrcidRecord.infer | type.errors;
+  try {
+    answer = OrcidRecord(JSON.parse(got.body));
+  } catch {
+    return { unchecked: "the answer couldn't be read" };
+  }
+  if (answer instanceof type.errors) return { unchecked: "the answer wasn't an ORCID record" };
+  const { name, biography } = answer.person;
+  const shown =
+    text(name?.["credit-name"]?.value) ??
+    text([name?.["given-names"]?.value, name?.["family-name"]?.value].filter(Boolean).join(" "));
+  const about = text(biography?.content);
+  const works = answer["activities-summary"].works.group;
+  const dois = new Set(
+    works.flatMap((work) =>
+      (work["external-ids"]?.["external-id"] ?? []).flatMap((external) => {
+        const doi =
+          external["external-id-type"] === "doi" ? bareDoi(external["external-id-value"]) : undefined;
+        return doi === undefined ? [] : [doi.toLowerCase()];
+      }),
+    ),
+  );
+  const titles = new Set(
+    works.flatMap((work) =>
+      work["work-summary"].flatMap((summary) => {
+        const title = summary.title?.title?.value;
+        return title === undefined ? [] : [titleKey(title)];
+      }),
+    ),
+  );
+  return {
+    says: { ...(shown && { name: shown }), ...(about && { about }) },
+    papers: Object.fromEntries(
+      papers.map(({ id: paper, title, doi }) => {
+        const listed = (doi !== undefined && dois.has(doi.toLowerCase())) || titles.has(titleKey(title));
+        return [paper, { title, says: listed ? "listed" : "missing" } as const];
+      }),
+    ),
+  };
+}
+
+/** What a browser never draws: the first tag of one, looked for at a `<`. */
+const UNSEEN = /^<(script|style|template|noscript)\b/i;
+
+/**
+ * The words a page shows before any of its scripts run, kept only to look the person's own values up in. One pass from
+ * start to end: the page is someone else's, so an opening with no close takes the rest of it and nothing is read twice.
+ */
+function wordsOf(html: string): string {
+  const words: Array<string> = [];
+  let at = 0;
+  for (;;) {
+    const open = html.indexOf("<", at);
+    words.push(open === -1 ? html.slice(at) : html.slice(at, open));
+    if (open === -1) break;
+    const unseen = UNSEEN.exec(html.slice(open, open + 10))?.[1];
+    const closing = html.startsWith("<!--", open)
+      ? /--!?>/g
+      : unseen === undefined
+        ? />/g
+        : new RegExp(String.raw`</${unseen}\s*>`, "gi");
+    closing.lastIndex = open;
+    if (!closing.test(html)) break;
+    at = closing.lastIndex;
+  }
+  return unescaped(words.join(" "));
+}
+
+async function page(web: Web, { url, texts, never }: Work<"page">): Promise<ProfileSeen> {
+  if (!/^https?:\/\/\S+$/i.test(url.trim())) return { unchecked: "that isn't a web link" };
+  const got = await fetchText(web, url.trim(), "text/html");
+  if ("unchecked" in got) return got;
+  const words = wordsOf(got.body);
+  // A page drawn by its scripts comes empty, which says nothing about what a visitor sees.
+  if (titleKey(words).length < 40) return { unchecked: "it shows no text until its scripts run" };
+  return {
+    shows: Object.fromEntries(
+      Object.entries(texts).map(([field, value]) => [field, { text: value, there: showsText(words, value) }]),
+    ),
+    breaks: never.filter((rule) => brokenNear(rule, words)),
+  };
+}
+
 export async function readProfile(
   work: ProfileWork,
   token: string | undefined,
   web: Web = fetch,
 ): Promise<ProfileSeen> {
+  // These two are free to read, so they work with no key set up.
+  if (work.site === "orcid") return orcid(web, work);
+  if (work.site === "page") return page(web, work);
   if (!token) return { unchecked: "drift checks aren't set up here yet" };
   if (work.site !== "scholar")
     return work.site === "linkedin" ? linkedin(web, token, work.url) : x(web, token, work.url);

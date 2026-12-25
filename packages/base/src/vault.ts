@@ -1,6 +1,7 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from "node:crypto";
 
 import {
+  findClash,
   isVaultKind as onlyForThem,
   likelyKind,
   namesPrivate,
@@ -17,7 +18,7 @@ import type { Signature } from "./approvals.ts";
 import { canSee, connectionOf, principalOf } from "./connections.ts";
 import type { Connection } from "./connections.ts";
 import { enqueue, filesChanged, finishJob } from "./jobs.ts";
-import { attachmentPath, freeAt, getNote, namedFiles } from "./notes.ts";
+import { attachmentPath, freeAt, getNote, namedFiles, usedPaths } from "./notes.ts";
 import type { NoteRow } from "./notes.ts";
 import { mutate } from "./mutate.ts";
 import type { Context, Forbidden, MutationResult } from "./mutate.ts";
@@ -461,7 +462,7 @@ const EXTENSIONS: Readonly<Record<string, string>> = {
   "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx",
 };
 
-export const UNORGANIZED = "unorganized";
+const UNORGANIZED = "unorganized";
 
 function placed(
   sql: Sql,
@@ -476,7 +477,11 @@ function placed(
   let path = file.path;
   if (path === null) {
     const stem = `upload-${new Date(file.uploadedAt ?? ctx.now).toISOString().slice(0, 10)}-${file.sha256.slice(0, 12)}`;
-    path = `${UNORGANIZED}/files/${stem}.${EXTENSIONS[mediaType(file.mime)] ?? "bin"}`;
+    const extension = EXTENSIONS[mediaType(file.mime)] ?? "bin";
+    const used = usedPaths(sql);
+    path = `${UNORGANIZED}/files/${stem}.${extension}`;
+    for (let n = 2; findClash(used, path) !== undefined; n++)
+      path = `${UNORGANIZED}/files/${stem}-${n}.${extension}`;
     sql.all("UPDATE files SET path = ? WHERE sha256 = ?", path, file.sha256);
   }
   const found = sidecarOf(sql, path);
@@ -923,7 +928,7 @@ export function photoImages(
 }
 
 const FILE_TOKEN = /^brf_([0-9a-f]{1,128})_([\w-]{43})$/;
-export const FILE_TOKEN_MS = 60_000;
+const FILE_TOKEN_MS = 60_000;
 
 const fileTokenHash = (token: string) => createHash("sha256").update(token).digest("hex");
 

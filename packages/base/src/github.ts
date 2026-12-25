@@ -1,5 +1,5 @@
 import { deepEqual, isFields, patch, str, ulid } from "@kipi/core";
-import type { YamlValue } from "@kipi/core";
+import type { Fields, YamlValue } from "@kipi/core";
 
 import type { Connection } from "./connections.ts";
 import { closeLog, diaryOn } from "./diary.ts";
@@ -57,6 +57,32 @@ const block = (repo: Repo): Record<string, YamlValue> => ({
   ...(repo.topics?.length && { topics: repo.topics }),
 });
 
+/** One pull request of the person's, merged. */
+export interface Pull {
+  readonly title: string;
+  readonly url: string;
+  readonly merged: string;
+}
+
+/** What the person got merged into a public repo of someone else's: how many, and the newest of them. */
+export interface MergedInto {
+  readonly id: string;
+  readonly name: string;
+  readonly url: string;
+  readonly total: number;
+  readonly pulls: ReadonlyArray<Pull>;
+}
+
+/** The person's own GitHub account, as anyone sees it. */
+export interface GithubAccount {
+  /** GitHub's node id (`U_kgDO...`): the same when the login changes. */
+  readonly id: string;
+  readonly url: string;
+  readonly followers: number;
+  readonly says: Readonly<Partial<Record<"name" | "about" | "location", string>>>;
+  readonly merged: ReadonlyArray<MergedInto>;
+}
+
 export interface Synced {
   readonly proposed: number;
   readonly refreshed: number;
@@ -79,24 +105,40 @@ function refresh(sql: Sql, note: NoteRow, values: Readonly<Record<string, YamlVa
   return mutate(sql, { op: "patch", noteId: note.id, baseRev: note.rev, ops }, ctx).status === "applied";
 }
 
-function proposeProject(sql: Sql, repo: Repo, now: number): string | undefined {
+function proposeNote(
+  sql: Sql,
+  type: "Project" | "Profile",
+  name: string,
+  fields: Readonly<Record<string, YamlValue>>,
+  synced: Readonly<Record<string, YamlValue>>,
+  now: number,
+  { sensitive = false, asked = false }: { readonly sensitive?: boolean; readonly asked?: boolean } = {},
+): string | undefined {
   const id = ulid(now);
-  const shortName = repo.name.split("/").pop() ?? repo.name;
-  const path = freePath(sql, "Project", shortName, id);
-  const raw = patch("", [
-    { op: "set", path: ["id"], value: id },
-    { op: "set", path: ["type"], value: "Project" },
-    { op: "set", path: ["title"], value: shortName },
-    { op: "set", path: ["synced"], value: block(repo) },
-  ]);
+  const raw = patch(
+    "",
+    Object.entries({ id, type, ...fields, synced }).map(([key, value]) => ({
+      op: "set",
+      path: [key],
+      value,
+    })),
+  );
   const result = mutate(
     sql,
-    { op: "create", path, raw, class: repo.private ? "sensitive" : "normal" },
-    // With the work diary on the person asked for their projects to keep themselves. A fork is mostly others' work.
-    { actor: GITHUB_ACTOR, now, ...(!(diaryOn(sql) && repo.fork !== true) && { connection: GITHUB }) },
+    { op: "create", path: freePath(sql, type, name, id), raw, class: sensitive ? "sensitive" : "normal" },
+    { actor: GITHUB_ACTOR, now, ...(!asked && { connection: GITHUB }) },
   );
   if (result.status === "applied") return id;
   return result.status === "proposed" ? result.proposalId : undefined;
+}
+
+function proposeProject(sql: Sql, repo: Repo, now: number): string | undefined {
+  const shortName = repo.name.split("/").pop() ?? repo.name;
+  return proposeNote(sql, "Project", shortName, { title: shortName }, block(repo), now, {
+    sensitive: repo.private,
+    // With the work diary on the person asked for their projects to keep themselves. A fork is mostly others' work.
+    asked: diaryOn(sql) && repo.fork !== true,
+  });
 }
 
 function settle(sql: Sql, note: NoteRow, values: Readonly<Record<string, YamlValue>>, now: number): boolean {
@@ -123,33 +165,138 @@ const snapshotOf = (sql: Sql, repoId: string): Record<string, YamlValue> | undef
   return row && fromJson(row.snapshot);
 };
 
+/**
+ * Keeps one thing GitHub knows in the note that holds it. With no note yet, it's proposed once: a proposal the person
+ * rejects, or a note they delete, never comes back.
+ */
+function keep(
+  sql: Sql,
+  key: string,
+  values: Readonly<Record<string, YamlValue>>,
+  note: NoteRow | undefined,
+  propose: () => string | undefined,
+  now: number,
+): keyof Synced | undefined {
+  const known = snapshotOf(sql, key) !== undefined;
+  if (known) sql.all("UPDATE github_repos SET snapshot = ? WHERE repoId = ?", toJson(values), key);
+  if (note) return settle(sql, note, values, now) ? "refreshed" : undefined;
+  if (known) return undefined;
+  return sql.transaction(() => {
+    const proposalId = propose();
+    if (proposalId === undefined) return undefined;
+    sql.all(
+      "INSERT INTO github_repos (repoId, proposalId, snapshot) VALUES (?, ?, ?)",
+      key,
+      proposalId,
+      toJson(values),
+    );
+    return "proposed";
+  });
+}
+
+const tally = (kept: ReadonlyArray<keyof Synced | undefined>): Synced => ({
+  proposed: kept.filter((how) => how === "proposed").length,
+  refreshed: kept.filter((how) => how === "refreshed").length,
+});
+
 export function syncRepos(sql: Sql, repos: ReadonlyArray<Repo>, now: number): Synced {
-  let proposed = 0;
-  let refreshed = 0;
-  for (const repo of repos) {
-    const values = block(repo);
-    const known = snapshotOf(sql, repo.id) !== undefined;
-    if (known) sql.all("UPDATE github_repos SET snapshot = ? WHERE repoId = ?", toJson(values), repo.id);
-    const note = projectOf(sql, repo.id);
-    if (repo.private) closeLog(sql, { id: note?.id, repo: repo.url }, now);
-    if (note) {
-      if (settle(sql, note, values, now)) refreshed++;
-      continue;
+  return tally(
+    repos.map((repo) => {
+      const note = projectOf(sql, repo.id);
+      if (repo.private) closeLog(sql, { id: note?.id, repo: repo.url }, now);
+      return keep(sql, repo.id, block(repo), note, () => proposeProject(sql, repo, now), now);
+    }),
+  );
+}
+
+const accountKey = (id: string) => `account:${id}`;
+const mergedKey = (id: string) => `merged:${id}`;
+
+/** Which of the connector's snapshots a note's `synced` block came from. */
+function keyOf(synced: Fields): string | undefined {
+  const account = str(synced["account_id"]);
+  const into = str(synced["merged_into"]);
+  if (account !== undefined) return accountKey(account);
+  return into === undefined ? str(synced["repo_id"]) : mergedKey(into);
+}
+
+const live = (sql: Sql, type: string) =>
+  sql.all<NoteRow>("SELECT * FROM notes WHERE deletedAt IS NULL AND type = ? ORDER BY path", type);
+
+const syncedOf = (note: NoteRow): Fields => {
+  const synced = fieldsOf(note)["synced"];
+  return isFields(synced) ? synced : {};
+};
+
+const address = (url: string | undefined) =>
+  url
+    ?.trim()
+    .toLowerCase()
+    .replace(/^https?:\/\/(?:www\.)?/, "")
+    .replace(/\/+$/, "");
+
+function keepAccount(sql: Sql, account: GithubAccount, now: number): keyof Synced | undefined {
+  const profiles = live(sql, "Profile").filter((note) => fieldsOf(note)["site"] === "github");
+  const note =
+    profiles.find((profile) => syncedOf(profile)["account_id"] === account.id) ??
+    profiles.find((profile) => address(str(fieldsOf(profile)["url"])) === address(account.url));
+  const values = {
+    account_id: account.id,
+    // A profile's block speaks for the link the note names, written the way the person wrote it.
+    url: (note && str(fieldsOf(note)["url"])) ?? account.url,
+    owned: true,
+    followers: account.followers,
+    says: account.says,
+  };
+  const propose = () =>
+    proposeNote(sql, "Profile", "github", { title: "GitHub", site: "github", url: account.url }, values, now);
+  return keep(sql, accountKey(account.id), values, note, propose, now);
+}
+
+/** The person's own note about their work in this repo, from before GitHub was connected. Two could each be it: neither. */
+function writtenAbout(projects: ReadonlyArray<NoteRow>, into: MergedInto): NoteRow | undefined {
+  const pull = `github.com/${into.name}/pull/`.toLowerCase();
+  const found = projects.filter(
+    (note) => fieldsOf(note)["synced"] === undefined && note.raw.toLowerCase().includes(pull),
+  );
+  return found.length === 1 ? found[0] : undefined;
+}
+
+function keepMerged(sql: Sql, into: MergedInto, now: number): keyof Synced | undefined {
+  // A repo that is a project of theirs already says what they did there.
+  if (snapshotOf(sql, into.id) !== undefined) return undefined;
+  const projects = live(sql, "Project");
+  const values = {
+    merged_into: into.id,
+    repo: into.name,
+    url: into.url,
+    total: into.total,
+    merged: into.pulls.map(({ title, url, merged }) => ({ title, url, merged })),
+  };
+  const propose = () => {
+    const theirs = writtenAbout(projects, into);
+    if (!theirs) {
+      const name = `${into.name.split("/").pop() ?? into.name}-contributions`;
+      return proposeNote(sql, "Project", name, { title: `Contributions to ${into.name}` }, values, now);
     }
-    if (known) continue;
-    sql.transaction(() => {
-      const proposalId = proposeProject(sql, repo, now);
-      if (proposalId === undefined) return;
-      sql.all(
-        "INSERT INTO github_repos (repoId, proposalId, snapshot) VALUES (?, ?, ?)",
-        repo.id,
-        proposalId,
-        toJson(values),
-      );
-      proposed++;
-    });
-  }
-  return { proposed, refreshed };
+    const result = mutate(
+      sql,
+      {
+        op: "patch",
+        noteId: theirs.id,
+        baseRev: theirs.rev,
+        ops: [{ op: "set", path: ["synced"], value: values }],
+      },
+      { actor: GITHUB_ACTOR, now, connection: GITHUB },
+    );
+    return result.status === "proposed" ? result.proposalId : undefined;
+  };
+  const note = projects.find((project) => syncedOf(project)["merged_into"] === into.id);
+  return keep(sql, mergedKey(into.id), values, note, propose, now);
+}
+
+export function syncAccount(sql: Sql, account: GithubAccount, now: number): Synced {
+  return tally([keepAccount(sql, account, now), ...account.merged.map((into) => keepMerged(sql, into, now))]);
 }
 
 export function repoDeleted(sql: Sql, repoId: string, now: number): boolean {
@@ -161,8 +308,7 @@ export function repoDeleted(sql: Sql, repoId: string, now: number): boolean {
 
 export function caughtUp(sql: Sql, noteId: string, now: number): void {
   const note = getNote(sql, noteId);
-  const synced = note && note.deletedAt === null ? fieldsOf(note)["synced"] : undefined;
-  const repoId = isFields(synced) ? str(synced["repo_id"]) : undefined;
-  const snapshot = repoId !== undefined ? snapshotOf(sql, repoId) : undefined;
+  const key = note && note.deletedAt === null ? keyOf(syncedOf(note)) : undefined;
+  const snapshot = key !== undefined ? snapshotOf(sql, key) : undefined;
   if (note && snapshot) settle(sql, note, snapshot, now);
 }
