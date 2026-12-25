@@ -4,6 +4,7 @@ import { fromLinkedIn, fromVault, parseNote } from "@kipi/core";
 import fc from "fast-check";
 
 import {
+  acceptAll,
   callTool,
   connect,
   decide,
@@ -258,6 +259,65 @@ export const importCases: Record<string, Case> = {
       ielts?.raw.replace(/^verified: .*\n/m, ""),
     );
   },
+
+  "accepting an import in one go brings in every note but the ones that still need the person, and says why":
+    (sql, fixtures) => {
+      record(sql, fixtures);
+      const ctx = as(connection(sql, "write", true));
+      const good = importing(sql, ctx, {
+        notes: ["a", "b", "c"].map((name) => ({
+          path: `facts/${name}.md`,
+          raw: `---\ntype: Fact\ntitle: Fact ${name}\n---\n`,
+        })),
+      }).map((result) => result.proposal ?? "");
+      const role = getNoteByPath(sql, "facts/roles/acme-intern-2025.md");
+      ok(role);
+      const patch = (value: string) =>
+        mutate(
+          sql,
+          { op: "patch", noteId: role.id, baseRev: role.rev, ops: [{ op: "set", path: ["title"], value }] },
+          { ...ctx, connection: { ...ctx.connection!, level: "propose" } },
+        );
+      const stale = patch("Robotics Intern");
+      ok(stale.status === "proposed", JSON.stringify(stale));
+      const edited = mutate(
+        sql,
+        {
+          op: "patch",
+          noteId: role.id,
+          baseRev: role.rev,
+          ops: [{ op: "set", path: ["title"], value: "Mine" }],
+        },
+        { actor: "human", now: T0 },
+      );
+      equal(edited.status, "applied");
+      const human = { actor: "human", now: T0 + 1 };
+      const unseen = importing(sql, ctx, { notes: [roleFrom("2024-03", "Lab", "Helper")] })[0]?.proposal;
+
+      const refused = acceptAll(sql, good, ctx);
+      ok("status" in refused && refused.status === "forbidden");
+      equal(getNoteByPath(sql, "facts/a.md"), undefined);
+
+      const [first = "", ...rest] = good;
+      const shown = [first, first, stale.proposalId, ...rest];
+      const result = acceptAll(sql, shown, human);
+      ok("accepted" in result);
+      equal(result.accepted, 3);
+      same(
+        result.left.map(({ id }) => id),
+        [stale.proposalId],
+      );
+      match(result.left[0]?.why ?? "", /conflict for you to pick/);
+      for (const name of ["a", "b", "c"]) ok(getNoteByPath(sql, `facts/${name}.md`), name);
+      equal(getNoteByPath(sql, role.path)?.title, "Mine");
+      same(new Set(openProposals(sql)), new Set([stale.proposalId, unseen]));
+
+      const again = acceptAll(sql, shown, human);
+      ok("accepted" in again);
+      same([again.accepted, again.left.length], [0, 1]);
+      match(again.left[0]?.why ?? "", /yours to pick/);
+      equal(getNoteByPath(sql, role.path)?.title, "Mine");
+    },
 
   "a vault note without an id gets one, at the end of its front-matter, and every other byte stays": (
     sql,

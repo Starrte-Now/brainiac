@@ -201,12 +201,14 @@ export {
 } from "./profiles.ts";
 export { MANIFEST, manifestVersion, selfTest, type SelfTest, type TypeChange } from "./organize.ts";
 export {
+  acceptAll,
   decide,
   pending,
   proposalsRev,
   filesRev,
   releaseDue,
   withdraw,
+  type AcceptedAll,
   type Decided,
   type Pending,
 } from "./proposals.ts";

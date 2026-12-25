@@ -191,6 +191,54 @@ export function decide(sql: Sql, proposalId: string, decision: "accept" | "rejec
   return refused("Schema proposals are decided in organize.");
 }
 
+export interface AcceptedAll {
+  readonly accepted: number;
+  readonly left: ReadonlyArray<{ readonly id: string; readonly why: string }>;
+}
+
+function whyLeft(result: Exclude<Decided, { readonly status: "applied" }>): string {
+  switch (result.status) {
+    case "needsApproval":
+      return "This changes a value you verified, so accept it on its own with your passkey.";
+    case "conflict":
+      return "The note changed since this was proposed, so it's now a conflict for you to pick.";
+    case "invalid":
+      return result.issues.map((issue) => issue.message).join(" ");
+    case "forbidden":
+      return result.reason;
+    case "proposed":
+    case "rejected":
+    case "withdrawn":
+      return "This change is still waiting.";
+  }
+}
+
+/** Accepts each change on its own, so one that can't go in leaves the rest accepted. A conflict is the person's pick. */
+export function acceptAll(sql: Sql, ids: ReadonlyArray<string>, ctx: Context): AcceptedAll | Forbidden {
+  if (ctx.connection) return { status: "forbidden", reason: "Only you decide proposals." };
+  let accepted = 0;
+  const left: Array<{ id: string; why: string }> = [];
+  for (const id of new Set(ids)) {
+    const proposal = openProposal(sql, id);
+    // Decided or withdrawn since the page showed it: nothing is left to say about it.
+    if (!proposal) continue;
+    if (proposal.kind !== "change") {
+      left.push({ id, why: "Two versions disagree, so this one is yours to pick." });
+      continue;
+    }
+    try {
+      const result = decide(sql, id, "accept", ctx);
+      if (result.status === "applied") accepted++;
+      else left.push({ id, why: whyLeft(result) });
+    } catch (error) {
+      // oxlint-disable-next-line no-console -- the record's error log: Workers Logs.
+      console.error("proposal failed to apply", id, error);
+      left.push({ id, why: "This one didn't go through. Try it on its own." });
+    }
+  }
+  return { accepted, left };
+}
+
 export function proposalNotes(
   sql: Sql,
   proposal:
