@@ -59,9 +59,26 @@ Agents, tokens, settings notes, and chat clients can only link you to the approv
 - **Search samples**: Kept **30 days**. Turning **Help improve search** off deletes them at once.
 - **Usage events and your messages to the team**: Kept **90 days**. Turning **Help improve Kipi** off deletes them at once.
 
-## Export and deletion
+## Back up and restore
 
-Kipi has no one-click export or account deletion yet. A [local copy](./local-copy.md) keeps your normal notes as plain markdown files on your laptop, with the [files it may keep](./local-copy.md#files), and those stay yours if you stop using Kipi.
+**Backup**, in the **Folders** menu, downloads your whole record as one zip. It asks for your passkey each time.
+
+- **Inside**: Every note as markdown, the versions Kipi still has of each (the last **30 days**), what's in Recently deleted, your types and settings, what you checked, and every file as you uploaded it, passports and scans included.
+- **Not inside**: The values of saved passwords and ID numbers (their names are listed), what your agents and laptops may do, and suggestions still waiting in **Proposals**. A file Kipi can't find in its storage is named in `README.txt`.
+- **It isn't encrypted**: Anyone who has the file can read all of it. Keep it somewhere private.
+- **Keeping every version**: Kipi removes versions older than 30 days. Take a backup at least once a month and keep each file, and you have them all.
+
+To restore, open **Backup** in a Kipi that holds nothing yet and choose the zip:
+
+1. Kipi reads it on your device and shows what's inside, and anything missing. Nothing has been sent yet.
+2. Choose **Restore with your passkey**. The files go first. If you stop or lose the connection, nothing shows in your record. Choose the same backup again within a day to go on from there.
+3. Your notes, versions and files appear together. Connect your agents and laptops again, and save your passwords again.
+
+Kipi seals each backup. If the file was changed since, it still restores, but your notes come back unchecked and sensitive, and its files wait for you to say what they are. Restoring into a Kipi that already holds notes isn't possible.
+
+## Deletion
+
+Kipi has no account deletion yet. A [local copy](./local-copy.md) keeps your normal notes as plain markdown files on your laptop, with the [files it may keep](./local-copy.md#files), and those stay yours if you stop using Kipi.
 
 ## Help improve search
 

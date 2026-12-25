@@ -43,6 +43,7 @@ const PAGES = new Set([
   "secrets",
   "emails",
   "deleted",
+  "backup",
   "fill",
   "c",
   "companies",

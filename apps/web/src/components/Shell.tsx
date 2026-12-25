@@ -1,4 +1,4 @@
-import { MagnifyingGlass, PlugsConnected, Trash, UserCircle } from "@phosphor-icons/react";
+import { Archive, MagnifyingGlass, PlugsConnected, Trash, UserCircle } from "@phosphor-icons/react";
 import { Link, useLocation } from "@tanstack/react-router";
 import { Toaster } from "@yusufceng1z/ding-react";
 import { MotionConfig } from "motion/react";
@@ -33,7 +33,7 @@ const PLACES = [
 
 /** Files come in and are asked about at home. Notes and what's behind them sit under Data. */
 const placeOf = (pathname: string) =>
-  /^\/(?:record|n\/|deleted)/.test(pathname)
+  /^\/(?:record|n\/|deleted|backup)/.test(pathname)
     ? "/record"
     : pathname === "/diary"
       ? "/diary"
@@ -138,6 +138,10 @@ export function Shell({
         <Link className="deleted-link" to="/deleted" onClick={() => setDrawer(false)}>
           <Trash size={15} aria-hidden />
           Recently deleted
+        </Link>
+        <Link className="deleted-link" to="/backup" onClick={() => setDrawer(false)}>
+          <Archive size={15} aria-hidden />
+          Backup
         </Link>
         <a className="deleted-link" href="/account#connect-agent">
           <PlugsConnected size={15} aria-hidden />

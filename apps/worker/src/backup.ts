@@ -35,7 +35,7 @@ function readme({ at, notes, versions, files, left }: BackupDraft): string {
 This file is not encrypted. It holds everything below, passports and grades included. Keep it somewhere private.
 
 notes/             ${plural(live, "note")}, as markdown you can open anywhere
-files/             ${plural(files.length, "file")}, as you uploaded them
+files/             ${plural(files.length, "file")}, as uploaded
 ${INDEX}   everything Kipi needs to restore it, with ${plural(versions.length, "earlier version")}
 ${SEAL}   Kipi's mark that ${INDEX} is as it wrote it
 

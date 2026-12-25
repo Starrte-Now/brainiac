@@ -29,6 +29,7 @@ const PAGES = [
   { to: "/approvals", label: "Approvals" },
   { to: "/secrets", label: "Secrets" },
   { to: "/deleted", label: "Recently deleted" },
+  { to: "/backup", label: "Backup" },
   { to: "/emails", label: "Emails" },
 ] as const satisfies ReadonlyArray<{ to: string; label: string }>;
 

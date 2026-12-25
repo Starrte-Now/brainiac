@@ -4,9 +4,16 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { afterAll, describe, expect, it } from "vite-plus/test";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { NotABackup, openBackup } from "./backup.ts";
+import { NotABackup, openBackup, restore } from "./backup.ts";
+import { api } from "./record.ts";
+
+vi.mock(import("./record.ts"), async (original) => ({ ...(await original()), api: vi.fn() }));
+vi.mock(import("./approve.ts"), async (original) => ({
+  ...(await original()),
+  sign: vi.fn(async (challenge: string) => ({ challenge })),
+}));
 
 const dir = mkdtempSync(join(tmpdir(), "kipi-open-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -79,5 +86,46 @@ describe("opening a backup on the device", () => {
     await expect(openBackup(new Blob(["not a zip"]))).rejects.toThrow(/isn't a zip/);
     await expect(openBackup(blob(zipped({ "a.txt": "x" })))).rejects.toThrow(/isn't a Kipi backup/);
     await expect(openBackup(blob(zipped({ ...FILES, "kipi-backup.json": "{" })))).rejects.toThrow(/damaged/);
+  });
+});
+
+const DONE = { notes: 1, versions: 3, files: 1, unchecked: 0, secrets: [] };
+const asks = () => Response.json({ needsApproval: true, challenge: "c" }, { status: 409 });
+const calls = () => vi.mocked(api).mock.calls.map(([path]) => path);
+
+const run = async (files = FILES, signal = new AbortController().signal) =>
+  restore(await openBackup(blob(zipped(files))), { signal, sent: () => {} });
+
+describe("sending a backup", () => {
+  beforeEach(() => vi.mocked(api).mockReset());
+  const FILE = `/api/restore/files/${"a".repeat(64)}`;
+
+  it("signs for the index, sends each file, tries a dropped one again, and ends with the index", async () => {
+    vi.mocked(api)
+      .mockResolvedValueOnce(asks())
+      .mockResolvedValueOnce(Response.json({ sent: [] }))
+      .mockRejectedValueOnce(new TypeError("dropped"))
+      .mockResolvedValueOnce(Response.json({ sent: true }))
+      .mockResolvedValueOnce(Response.json(DONE));
+    expect(await run()).toEqual(DONE);
+    expect(calls()).toEqual(["/api/restore", "/api/restore", FILE, FILE, "/api/restore/finish"]);
+    expect(vi.mocked(api).mock.calls[1]?.[1]?.body).toContain('"challenge":"c"');
+  });
+
+  it("goes on from what already arrived, with no second passkey", async () => {
+    vi.mocked(api)
+      .mockResolvedValueOnce(Response.json({ sent: ["a".repeat(64)] }))
+      .mockResolvedValueOnce(Response.json(DONE));
+    expect(await run()).toEqual(DONE);
+    expect(calls()).toEqual(["/api/restore", "/api/restore/finish"]);
+  });
+
+  it("stops where it is told to, and at a damaged file, and never sends the index then", async () => {
+    vi.mocked(api).mockImplementation(async () => Response.json({ sent: [] }));
+    expect(await run(FILES, AbortSignal.abort())).toBe("stopped");
+    expect(await run({ ...FILES, "files/documents/zeugnis-ü.pdf": "other" })).toEqual({
+      error: "zeugnis-ü.pdf is damaged in this backup.",
+    });
+    expect(calls()).not.toContain("/api/restore/finish");
   });
 });
