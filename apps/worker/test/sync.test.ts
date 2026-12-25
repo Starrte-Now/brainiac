@@ -853,14 +853,20 @@ describe("deciding proposals on the site", () => {
     const base = await record(user);
     const { id: connectionId } = await cliToken(base);
     await base.setGrants(connectionId, { level: "propose", sensitive: true, holdDays: 3 });
-    for (let n = 0; n < 190; n++) {
-      const role = `---\nid: ${ulid()}\ntype: Role\ntitle: Role ${n}\norg: Org ${n}\nstart: "2025-06"\n---\n${"What I did there. ".repeat(40)}\n`;
-      const made = await base.mutate(
-        { op: "create", path: `facts/roles/role-${n}.md`, raw: role, class: "normal" },
-        { actor: `connection:${connectionId}`, connectionId },
-      );
-      expect(made.status).toBe("proposed");
-    }
+    const made = await Promise.all(
+      Array.from({ length: 190 }, (_, n) =>
+        base.mutate(
+          {
+            op: "create",
+            path: `facts/roles/role-${n}.md`,
+            raw: `---\nid: ${ulid()}\ntype: Role\ntitle: Role ${n}\norg: Org ${n}\nstart: "2025-06"\n---\n${"What I did there. ".repeat(40)}\n`,
+            class: "normal",
+          },
+          { actor: `connection:${connectionId}`, connectionId },
+        ),
+      ),
+    );
+    expect(made.every(({ status }) => status === "proposed")).toBe(true);
     const ids = (await listed(user)).proposals.map((proposal) => proposal.id);
     expect(ids).toHaveLength(190);
     const tab = await online("accept-all-tab", session(user));
@@ -874,7 +880,7 @@ describe("deciding proposals on the site", () => {
     ).toHaveLength(1);
     for (const body of [{}, { ids: [] }, { ids: ["nope"] }, { ids: Array(501).fill(ids[0]) }])
       expect((await siteCall(user, "/api/proposals/accept", body)).status).toBe(400);
-  }, 30_000);
+  });
 
   it("only the person's own origin decides, signed in", async () => {
     const stranger = await mf.dispatchFetch(`${ORIGIN}/api/proposals`);
