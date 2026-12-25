@@ -1242,7 +1242,7 @@ function countsOf(sql: Sql, reader: Principal, ctx: Call) {
 }
 
 const describe = tool(
-  `Call FIRST, except for a question (ask) or a form (draft). Follow settings and guide for offers. Level, sensitive/directReads grants, sections (default all but secrets): map (each note's key facts, path, id), me, types (schema: folders, fields, values, held facts), catalog, counts, work (questions/proposals), secrets (names). Before work in a folder send folder alone ("applications", or "/" for which folder a job is in): what to read, the steps, what to leave.`,
+  `Call FIRST, except for a question (ask) or a form (draft). Follow settings and guide for offers. Level, sensitive/directReads grants, sections (default all but secrets): map (each note's key facts, path, id), me, types (schema: folders, fields, values, held facts), catalog, counts, work (questions/proposals), secrets (names). Before work in a folder, folder alone ("applications"; "/" routes a job): what to read, do, leave.`,
   type({
     "+": "reject",
     "folder?": "string | null",
