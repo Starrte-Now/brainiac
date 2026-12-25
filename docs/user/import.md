@@ -27,6 +27,17 @@ kipi import --vault ~/notes                # import an OKF vault folder
 
 `kipi import` needs `kipi login` first ([Install Kipi](./install.md#command-line)), on a connection with record-wide access. A laptop limited to selected notes can't import.
 
+## Accept an import
+
+**Proposals** lists what waits by where it came from, one line each. Press a line to see all of it and accept or reject it alone. **Accept all** takes in everything from that one place, and nothing another agent suggested.
+
+Some changes stay on the page with the reason, for you to decide alone:
+
+- A change to a value you verified, which needs your passkey.
+- A change that deletes a note.
+- A change to a note that has moved on since. It becomes a conflict for you to pick.
+- Changes to notes you already have, past the first **20**. Look at what changed, then accept the rest.
+
 ## Import a LinkedIn export
 
 Pass the export's zip or its unzipped folder.

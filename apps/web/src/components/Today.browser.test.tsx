@@ -20,6 +20,7 @@ const CHANGE: ProposalItem = {
   id: "proposal-1",
   kind: "change",
   by: "Claude",
+  from: "connection:claude",
   autoApplyAt: null,
   items: [
     {
