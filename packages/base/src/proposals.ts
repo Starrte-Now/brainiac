@@ -2,6 +2,7 @@ import { purgeFiles } from "./jobs.ts";
 import { deepEqual, holdsGrades, NoteParseError, parseNote, patch, PatchError, splitNote } from "@kipi/core";
 import type { Diff, Fields, PatchOp, PlanItem } from "@kipi/core";
 
+import { BULK_UPDATE } from "./approvals.ts";
 import type { NeedsApproval } from "./approvals.ts";
 import { memberName } from "./company.ts";
 import { connectionName, connectionOf, isSeat, principalOf } from "./connections.ts";
@@ -213,10 +214,15 @@ function whyLeft(result: Exclude<Decided, { readonly status: "applied" }>): stri
   }
 }
 
-/** Accepts each change on its own, so one that can't go in leaves the rest accepted. A conflict is the person's pick. */
+/**
+ * Accepts each change on its own, so one that can't go in leaves the rest accepted. A conflict is the person's pick.
+ * One press takes in any number of new notes, but it never deletes one, and it changes no more of the notes already
+ * there than one change may without a passkey.
+ */
 export function acceptAll(sql: Sql, ids: ReadonlyArray<string>, ctx: Context): AcceptedAll | Forbidden {
   if (ctx.connection) return { status: "forbidden", reason: "Only you decide proposals." };
   let accepted = 0;
+  let changed = 0;
   const left: Array<{ id: string; why: string }> = [];
   for (const id of new Set(ids)) {
     const proposal = openProposal(sql, id);
@@ -226,10 +232,25 @@ export function acceptAll(sql: Sql, ids: ReadonlyArray<string>, ctx: Context): A
       left.push({ id, why: "Two versions disagree, so this one is yours to pick." });
       continue;
     }
+    const items = fromJson(proposal.patch);
+    if (items.some((item) => item.patch.live?.after === false)) {
+      left.push({ id, why: "This deletes a note, so accept it on its own." });
+      continue;
+    }
+    const existing = items.filter((item) => item.baseRev > 0).length;
+    if (existing > 0 && changed + existing > BULK_UPDATE) {
+      left.push({
+        id,
+        why: `Up to ${BULK_UPDATE} of the notes you have change at once. Look at what changed, then accept the rest.`,
+      });
+      continue;
+    }
     try {
       const result = decide(sql, id, "accept", ctx);
-      if (result.status === "applied") accepted++;
-      else left.push({ id, why: whyLeft(result) });
+      if (result.status === "applied") {
+        accepted++;
+        changed += existing;
+      } else left.push({ id, why: whyLeft(result) });
     } catch (error) {
       // oxlint-disable-next-line no-console -- the record's error log: Workers Logs.
       console.error("proposal failed to apply", id, error);

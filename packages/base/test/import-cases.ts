@@ -1,6 +1,6 @@
 import { deepStrictEqual as same, equal, match, ok } from "node:assert/strict";
 
-import { fromLinkedIn, fromVault, parseNote } from "@kipi/core";
+import { fromLinkedIn, fromVault, parseNote, ulid } from "@kipi/core";
 import fc from "fast-check";
 
 import {
@@ -318,6 +318,47 @@ export const importCases: Record<string, Case> = {
       match(again.left[0]?.why ?? "", /yours to pick/);
       equal(getNoteByPath(sql, role.path)?.title, "Mine");
     },
+
+  "accepting in one go never deletes a note, and changes only as many existing ones as one change may": (
+    sql,
+  ) => {
+    migrate(sql);
+    const { connection: made } = as(connection(sql, "propose"));
+    const agent = { actor: `connection:${made?.id}`, now: T0, connection: made! };
+    const human = { actor: "human", now: T0 };
+    const notes = Array.from({ length: 23 }, (_, n) => {
+      const id = ulid(T0 + n);
+      const raw = `---\nid: ${id}\ntype: Fact\ntitle: Fact ${n}\n---\n`;
+      equal(
+        mutate(sql, { op: "create", path: `facts/${n}.md`, raw, class: "normal" }, human).status,
+        "applied",
+      );
+      return id;
+    });
+    const [doomed = "", ...rest] = notes;
+    const asked = [
+      mutate(sql, { op: "delete", noteId: doomed, baseRev: 1 }, agent),
+      ...rest.map((noteId) =>
+        mutate(
+          sql,
+          { op: "patch", noteId, baseRev: 1, ops: [{ op: "set", path: ["title"], value: "New" }] },
+          agent,
+        ),
+      ),
+    ].map((result) => {
+      ok(result.status === "proposed", JSON.stringify(result));
+      return result.proposalId;
+    });
+    const first = acceptAll(sql, asked, human);
+    ok("accepted" in first);
+    same([first.accepted, first.left.length], [20, 3]);
+    match(first.left[0]?.why ?? "", /deletes a note/);
+    match(first.left[1]?.why ?? "", /Up to 20/);
+    const second = acceptAll(sql, asked, human);
+    ok("accepted" in second);
+    same([second.accepted, second.left.map(({ id }) => id)], [2, asked.slice(0, 1)]);
+    equal(getNoteByPath(sql, "facts/0.md")?.deletedAt, null);
+  },
 
   "a vault note without an id gets one, at the end of its front-matter, and every other byte stays": (
     sql,
