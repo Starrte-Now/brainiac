@@ -30,6 +30,7 @@ import { configDir, loadConfig, saveConfig } from "../apps/cli/src/config.ts";
 import { cliToken, seed, signInLink } from "./dev-auth.ts";
 import { scriptedAgent } from "./scenarios/agent.ts";
 import type { Agent } from "./scenarios/agent.ts";
+import { serve } from "./serve-standalone.ts";
 
 const ROOT = join(import.meta.dirname, "..");
 const WAIT_MS = 30_000;
@@ -473,24 +474,6 @@ async function same(laptop: Laptop, cloud: Cloud, sensitive: boolean) {
 
 const rank = (sorted: ReadonlyArray<number>, share: number) =>
   Math.round(sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * share))] ?? 0);
-
-async function serve(): Promise<() => Promise<void>> {
-  const server = spawn(process.execPath, [join(ROOT, "apps/worker/standalone/standalone.ts")], {
-    cwd: ROOT,
-    stdio: ["ignore", "pipe", "inherit"],
-  });
-  await new Promise<void>((resolve, reject) => {
-    server.stdout.on("data", (data) => {
-      if (String(data).includes("Kipi (standalone) on")) resolve();
-    });
-    server.on("close", (code) => reject(new Error(`the standalone server stopped (${code})`)));
-  });
-  return async () => {
-    const closed = new Promise((resolve) => void server.on("close", resolve));
-    server.kill("SIGTERM");
-    await closed;
-  };
-}
 
 async function main() {
   const { values } = parseArgs({
