@@ -82,10 +82,11 @@ async function putAway(agent: Agent) {
 
 export default {
   empty: true,
+  next: "/files",
   agent: { level: "write", sensitive: true, hold: "0" },
   steps: [
     {
-      name: "she lands on her files, and what she adds waits there with Kipi's guess",
+      name: "what she adds to Files waits there with Kipi's guess",
       run: async (page, { agent }) => {
         await did(agent, "describe", {});
         await page.getByRole("heading", { name: "Start with your files." }).waitFor();

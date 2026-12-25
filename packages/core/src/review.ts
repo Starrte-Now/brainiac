@@ -1218,7 +1218,10 @@ export function overview(notes: ReadonlyArray<ReviewNote>, manifest: Manifest | 
       };
     })
     .toSorted(
-      (a, b) => rank(a.type) - rank(b.type) || a.type.localeCompare(b.type) || a.path.localeCompare(b.path),
+      (a, b) =>
+        rank(a.type) - rank(b.type) ||
+        a.type.localeCompare(b.type) ||
+        a.path.localeCompare(b.path, undefined, { numeric: true }),
     );
   const counts = { items: 0, checked: 0, wrong: 0, unproven: 0, stale: 0, conflict: 0 };
   for (const item of items)

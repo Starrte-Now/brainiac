@@ -7,6 +7,7 @@ import { fieldsIn } from "./record.ts";
 import type { ProposalItem } from "./record.ts";
 import { ask, errorOf, jsonPost } from "./ask.ts";
 import { stringField } from "./decode.ts";
+import { inPathOrder } from "./names.ts";
 
 const SESSION_MS = 10 * 60 * 1000 - 30_000;
 export const SESSION_ITEMS = 50;
@@ -66,7 +67,7 @@ export function parsedNotes(
       }),
     });
   }
-  return notes.toSorted((a, b) => a.path.localeCompare(b.path));
+  return notes.toSorted((a, b) => inPathOrder(a.path, b.path));
 }
 
 export function overviewOf(

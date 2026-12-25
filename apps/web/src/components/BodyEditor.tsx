@@ -126,6 +126,7 @@ export function BodyEditor({
         <button
           type="button"
           className="ghost"
+          data-key="e"
           aria-pressed={editing}
           onClick={() => {
             if (!editing) return edit();

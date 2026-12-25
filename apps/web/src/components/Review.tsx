@@ -20,12 +20,14 @@ import type { ReactNode } from "react";
 import { Skeleton } from "skullet/react";
 
 import { editField, fieldsOf, typeLabel, typeSpec, wordsOf } from "../fields.ts";
+import { isShortcut } from "../keys.ts";
 import { fieldLabel, plainLine } from "../names.ts";
 import { focusOf } from "../glance.ts";
 import { calm } from "../motion.ts";
 import { sorted } from "../needs.ts";
-import { reviewBase, saveReviewed, useRecord } from "../record.ts";
-import { endSession, openSession, overviewOf, sessionFor, SESSION_ITEMS } from "../review.ts";
+import { reviewBase, useRecord } from "../record.ts";
+import { overviewOf, SESSION_ITEMS } from "../review.ts";
+import { saveChecked } from "../reviewing.ts";
 import { Paste } from "./Drift.tsx";
 import { Clear } from "./Clear.tsx";
 import { EditFigure } from "./Figure.tsx";
@@ -52,7 +54,7 @@ const KEYS = [
   ["y", "Correct", "What Correct checks is right, at this version"],
   ["e", "Edit", "Open the note to change it"],
   ["f", "Apply the fix", "Set the value the check suggests"],
-  ["?", "Not sure", "Come back to it later"],
+  ["n", "Not sure", "Come back to it later"],
   ["s", "Skip", "Next item, nothing saved"],
   ["u", "Undo", "Put the last step back"],
 ] as const satisfies ReadonlyArray<readonly [string, string, string]>;
@@ -168,7 +170,7 @@ const fixOf = (item: Item | undefined): Check | undefined => item?.checks.find((
 
 const BARE = "Nothing here to check but its title. Add what it says with e.";
 
-const bare = (fields: ReadonlyArray<string>, body: string | undefined) =>
+export const bare = (fields: ReadonlyArray<string>, body: string | undefined) =>
   fields.length === 0 && body?.trim() === "";
 
 interface Paused {
@@ -189,13 +191,19 @@ function resumeReview() {
   return was;
 }
 
+/** A card picked from the list is where review starts, not where it was left. */
+export const forgetReview = () => void (paused = undefined);
+
 export function Review({
+  from,
   said,
   onDone,
 }: {
   /** What the last answer before review did. */
   readonly said?: string | undefined;
   readonly onDone?: () => void;
+  /** The item to start at. The others follow in their order. */
+  readonly from?: string | undefined;
 } = {}) {
   const { client, manifest, status, schemaLoaded, proposals, files } = useRecord();
   const navigate = useNavigate();
@@ -209,12 +217,16 @@ export function Review({
   const [unsure, setUnsure] = useState<ReadonlyArray<string>>(resumed?.unsure ?? []);
   const [busy, setBusy] = useState(false);
   const [settled, setSettled] = useState(false);
+  // What was checked before Correct was pressed: the mark at the top is the one tick, not every row at once.
+  const [before, setBefore] = useState<Pick<Item, "verified" | "bodyVerified">>();
   const [message, setMessage] = useState<string | undefined>(undefined);
   const [fly, setFly] = useState<Fly>({ dx: 1, back: false });
   const ready = status === "live" && schemaLoaded;
   if (order === undefined && client && ready) {
     const queue = sorted(client, reviewQueue(health.items));
-    if (queue.length > 0) setOrder(queue.map((item) => item.noteId));
+    const ids = queue.map((item) => item.noteId);
+    const start = Math.max(ids.indexOf(from ?? ""), 0);
+    if (ids.length > 0) setOrder([...ids.slice(start), ...ids.slice(0, start)]);
   }
   if (
     order &&
@@ -228,25 +240,8 @@ export function Review({
   const noteId = order?.[at];
   const item = noteId === undefined ? undefined : items.get(noteId);
 
-  async function save(id: string, edit: (raw: string) => string, from: Base, other?: string) {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      let nonce = sessionFor(id);
-      if (nonce === undefined || (other && sessionFor(other) !== nonce)) {
-        const opened = await openSession([
-          ...new Set([id, ...(other ? [other] : []), ...(order ?? []).slice(at, at + SESSION_ITEMS)]),
-        ]);
-        if (typeof opened !== "string") return opened;
-        nonce = opened;
-      }
-      const saved = await saveReviewed(id, edit, nonce, from);
-      if (saved && "ended" in saved) {
-        endSession();
-        continue;
-      }
-      return saved;
-    }
-    return { error: "Your review session keeps ending. Try again in a moment." };
-  }
+  const save = (id: string, edit: (raw: string) => string, from: Base, other?: string) =>
+    saveChecked(id, edit, from, (order ?? []).slice(at, at + SESSION_ITEMS), other);
 
   function undone(last: Step, rest: ReadonlyArray<Step>) {
     setSteps(rest);
@@ -287,8 +282,8 @@ export function Review({
       pauseReview({ order, at, steps, unsure });
       return void navigate({ to: "/n/$noteId", params: { noteId: item.noteId } });
     }
-    if (key === "s" || key === "?") {
-      if (key === "?") setUnsure([...unsure, item.noteId]);
+    if (key === "s" || key === "n") {
+      if (key === "n") setUnsure([...unsure, item.noteId]);
       setSteps([...steps, { at, dx: -1 }]);
       setFly({ dx: -1, back: false });
       return setAt(at + 1);
@@ -313,9 +308,13 @@ export function Review({
           ? [{ op: "set", path: [fix.field], value: fix.value }]
           : verifyOps(parseNote(shown.raw).data, manifest, shown.rev, Date.now());
     setBusy(true);
+    if (key === "y") setBefore(item);
     const saved = await save(owner, (raw) => patch(raw, ops), shown, other);
     setBusy(false);
-    if (saved && "error" in saved) return setMessage(saved.error);
+    if (saved && "error" in saved) {
+      setBefore(undefined);
+      return setMessage(saved.error);
+    }
     setSteps([
       ...steps,
       saved
@@ -327,13 +326,14 @@ export function Review({
         : { at, dx: 1 },
     ]);
     toast.success(other ? "Other note marked superseded" : DONE[key]);
-    // The dot settles and the check draws itself before the page leaves the pile. Nothing waits on it with motion off.
+    // The ring fills and its check is drawn before the page leaves the pile. Nothing waits on it with motion off.
     if (key === "y" && !calm()) {
       setSettled(true);
-      await new Promise((resolve) => void setTimeout(resolve, 420));
+      await new Promise((resolve) => void setTimeout(resolve, 480));
       setSettled(false);
     }
     if (key === "y") {
+      setBefore(undefined);
       setFly({ dx: 1, back: false });
       setAt(at + 1);
     }
@@ -361,13 +361,8 @@ export function Review({
   const onAction = useEffectEvent(act);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (document.querySelector("dialog[open]")) return;
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
-      if (
-        event.target instanceof HTMLElement &&
-        event.target.closest("input, textarea, select, [contenteditable]")
-      )
-        return;
+      // Held down, a key would answer one card after another.
+      if (event.repeat || !isShortcut(event)) return;
       const key = KEYS.find(([k]) => k === event.key)?.[0];
       if (key === undefined) return;
       event.preventDefault();
@@ -412,7 +407,7 @@ export function Review({
             </button>
           ) : (
             <Link to="/" className="button">
-              Back to your files
+              Back to your data
             </Link>
           )}
         </p>
@@ -426,7 +421,8 @@ export function Review({
   try {
     data = parseNote(raw).data;
   } catch {}
-  const verified = new Set(item.verified);
+  const { verified: fieldsVerified, bodyVerified } = before ?? item;
+  const verified = new Set(fieldsVerified);
   const spec = typeSpec(manifest, data["type"]);
   const fields = reviewFields(data, manifest);
   const body = reviewsBody(data, manifest) ? splitNote(raw).body : undefined;
@@ -452,7 +448,7 @@ export function Review({
             <div className="ask">
               <header>
                 <p className="kind">
-                  <MarkIcon mark={item.mark} />
+                  <MarkIcon mark={settled ? "checked" : item.mark} settles />
                   {typeLabel(item.type)}
                   {item.usedBy.length > 0 && ", used by an open application"}
                 </p>
@@ -475,7 +471,6 @@ export function Review({
                     disabled={busy}
                     onChange={(typed) => void change(focus.field, typed)}
                   />
-                  {settled && <Checked />}
                   <span>
                     {fieldLabel(focus.field)}
                     {verified.has(focus.field) && <Checked />}
@@ -565,7 +560,7 @@ export function Review({
                 <section className="review-body" aria-label="body">
                   <div className="review-body-name">
                     Text
-                    {item.bodyVerified && <Checked />}
+                    {bodyVerified && <Checked />}
                   </div>
                   {body.trim() !== "" ? (
                     <p className="text">{body}</p>

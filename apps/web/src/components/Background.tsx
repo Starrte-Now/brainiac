@@ -14,7 +14,7 @@ export function Background() {
     <fieldset className="background">
       <legend>Background</legend>
       {CHOICES.map(({ choice, label }) => (
-        <label key={choice} data-choice={choice}>
+        <label key={choice} title={label} data-choice={choice}>
           <input
             type="radio"
             name="background"

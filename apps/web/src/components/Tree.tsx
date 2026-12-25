@@ -20,6 +20,8 @@ const nameOfNote = ({ data, path }: NoteView, files: ReadonlyArray<FileItem>) =>
     ? nameOf(data["title"], fileOf(files, path, data["file"]))
     : (path.split("/").at(-1) ?? path);
 
+const SHORT = 20;
+
 export function Tree({
   notes,
   files,
@@ -50,7 +52,8 @@ export function Tree({
     renderRowDecoration: ({ item }) =>
       item.kind === "file" ? { text: item.path.split("/").at(-1) ?? item.path } : null,
     icons: { set: "minimal", colored: false },
-    initialExpansion: "open",
+    // A short record is seen whole. In a long one, one full folder would hide all the others.
+    initialExpansion: named.size > SHORT ? 1 : "open",
     flattenEmptyDirectories: false,
     onSelectionChange: (paths) => {
       const id = byPath.current.get(paths.at(-1) ?? "");
@@ -66,6 +69,10 @@ export function Tree({
   const selectedPath = [...named].find(([, id]) => id === selected)?.[0];
   useEffect(() => {
     if (!selectedPath) return;
+    for (let end = selectedPath.indexOf("/"); end > 0; end = selectedPath.indexOf("/", end + 1)) {
+      const folder = model.getItem(selectedPath.slice(0, end + 1));
+      if (folder && "expand" in folder) folder.expand();
+    }
     model.scrollToPath(selectedPath, { focus: false });
     const item = model.getItem(selectedPath);
     if (item && !item.isSelected()) item.select();

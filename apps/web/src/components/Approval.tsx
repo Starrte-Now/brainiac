@@ -52,8 +52,10 @@ export function Plan({ items }: { readonly items: ReadonlyArray<PlanItem> }) {
             )}
             {item.patch.live && item.baseRev > 0 && (
               <div>
-                <dt>Note</dt>
-                <dd>{item.patch.live.after ? "comes back" : "goes to Recently deleted for 30 days"}</dd>
+                <dt>{item.patch.live.after ? "Restore" : "Delete"}</dt>
+                <dd data-words>
+                  {item.patch.live.after ? "comes back" : "goes to Recently deleted for 30 days"}
+                </dd>
               </div>
             )}
             {item.patch.path && (
@@ -88,8 +90,11 @@ export const FIRST_APPROVAL =
 export function ApproveButton({
   approve,
   primary = false,
+  hotkey = false,
   online,
 }: {
+  /** Pressed with `y`: this is what its card decides. */
+  readonly hotkey?: boolean;
   readonly approve: () => Promise<{ readonly error: string } | undefined>;
   readonly primary?: boolean;
   readonly online?: boolean;
@@ -103,6 +108,7 @@ export function ApproveButton({
       <button
         type="button"
         data-usage="approve"
+        data-key={hotkey ? "y" : undefined}
         className={primary ? "primary" : undefined}
         disabled={busy || !connected}
         onClick={() => {
@@ -113,7 +119,7 @@ export function ApproveButton({
             .finally(() => setBusy(false));
         }}
       >
-        Approve with your passkey
+        Approve with your passkey{hotkey && <kbd aria-hidden>y</kbd>}
       </button>
       {!connected && <span className="small muted"> Go online to approve.</span>}
       {error && <span role="alert"> {error}</span>}

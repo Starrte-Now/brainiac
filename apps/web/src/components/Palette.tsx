@@ -1,7 +1,8 @@
 import type { SyncClient } from "@kipi/sync";
 import { Dialog } from "@base-ui/react/dialog";
-import { foldText, headline, placesIn, splitNote, str } from "@kipi/core";
+import { foldText, headline, placesIn, splitNote, str, ulidTime } from "@kipi/core";
 import type { Fields } from "@kipi/core";
+import { X } from "@phosphor-icons/react";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "@yusufceng1z/ding-react";
 import { Command } from "cmdk";
@@ -10,6 +11,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import { ask, jsonPost } from "../ask.ts";
+import { useCompanies } from "../companies.ts";
 import { foundOf } from "../decode.ts";
 import type { FileHit } from "../decode.ts";
 import { glance, scoreOf } from "../glance.ts";
@@ -17,7 +19,7 @@ import { useLoad } from "../load.ts";
 import { SPRING } from "../motion.ts";
 import { reopenChecklist, setLive } from "../onboarding.ts";
 import { arriving, fieldsIn, fileOf, notesOf, useRecord } from "../record.ts";
-import { groupLabel, nameOf } from "../names.ts";
+import { groupLabel, groupRank, nameOf } from "../names.ts";
 import { parsedNotes } from "../review.ts";
 import { setTheme, useTheme } from "../theme.ts";
 import { unlock, useUnlocked } from "../unlock.ts";
@@ -26,11 +28,12 @@ import { fileLabel } from "./Files.tsx";
 import { pageOf, Proof, proofOf } from "./Proof.tsx";
 
 const PAGES = [
-  { to: "/", label: "Files" },
-  { to: "/record", label: "Data" },
+  { to: "/", label: "Data" },
+  { to: "/files", label: "Files" },
   { to: "/diary", label: "Diary" },
-  { to: "/today", label: "Today" },
+  { to: "/today", label: "Needs you" },
   { to: "/review", label: "Review" },
+  { to: "/values", label: "Values to check" },
   { to: "/questions", label: "Questions" },
   { to: "/proposals", label: "Proposals" },
   { to: "/approvals", label: "Approvals" },
@@ -38,7 +41,26 @@ const PAGES = [
   { to: "/deleted", label: "Recently deleted" },
   { to: "/backup", label: "Backup" },
   { to: "/emails", label: "Emails" },
+  { to: "/companies/new", label: "Start a company" },
 ] as const satisfies ReadonlyArray<{ to: string; label: string }>;
+
+const THEME = "Switch background black cream white dark light theme";
+const KEYS = "Keyboard shortcuts hotkeys";
+const PAGE_ROWS = [
+  ...PAGES.map(({ label }) => label),
+  "Take the tour",
+  "Getting started",
+  KEYS,
+  THEME,
+  "Account",
+];
+
+/** What it opens with, before anything is typed or picked: enough to go back to, not the whole record. */
+const FIRST = 5;
+
+const COMPANIES = "companies";
+const PAGES_ONLY = "pages";
+const kindKey = (type: string) => `kind ${type}`;
 
 const summaryOf = (data: Fields | undefined, path: string) => ({
   file: data?.["file"],
@@ -51,6 +73,47 @@ export function noteTitle(client: SyncClient | undefined, noteId: string, notePa
   return !client || working === undefined
     ? (notePath.split("/").at(-1) ?? notePath)
     : summaryOf(fieldsIn(client, noteId, working), notePath).title;
+}
+
+interface Chip {
+  readonly key: string;
+  readonly label: string;
+  readonly count: number;
+}
+
+/** Narrows the list to one kind. Pressing the chosen one again goes back to everything. */
+function Chips({
+  chips,
+  chosen,
+  onChoose,
+}: {
+  readonly chips: ReadonlyArray<Chip>;
+  readonly chosen: string | undefined;
+  readonly onChoose: (key: string | undefined) => void;
+}) {
+  const chip = (key: string | undefined, label: string, count?: number) => (
+    <button
+      key={key ?? "all"}
+      type="button"
+      aria-pressed={chosen === key}
+      // The cursor stays in the search, so typing goes on.
+      onMouseDown={(event) => event.preventDefault()}
+      // The list takes Enter for its own row.
+      onKeyDown={(event) => {
+        if (event.key === "Enter") event.stopPropagation();
+      }}
+      onClick={() => onChoose(chosen === key ? undefined : key)}
+    >
+      {label}
+      {count !== undefined && <span className="count">{count}</span>}
+    </button>
+  );
+  return (
+    <div className="palette-chips" role="group" aria-label="Show only">
+      {chip(undefined, "All")}
+      {chips.map(({ key, label, count }) => chip(key, label, count))}
+    </div>
+  );
 }
 
 function Row({
@@ -96,6 +159,9 @@ const matches = (value: string, search: string) => {
 const rowOf = ({ title, path, name }: { title: string; path: string; name?: string | null | undefined }) =>
   `${title} ${path} ${name ?? ""}`.trim();
 
+/** Two companies can share a name, so the id tells their rows apart. */
+const companyRow = ({ id, name }: { id: string; name: string }) => `${name} company ${id}`;
+
 const TYPING_MS = 180;
 const SEARCHED_FROM = 2;
 const NOTES_INSIDE = 8;
@@ -136,11 +202,14 @@ function lineIn(body: string, asked: string): Line | undefined {
 }
 
 /** What ⌘K lists: every note this tab holds, by title, then the pages. Mounted only while the palette is open. */
-function Results({ close: shut }: { readonly close: () => void }) {
+function Results({ close: shut, onKeys }: { readonly close: () => void; readonly onKeys: () => void }) {
   const { client, files, manifest, status } = useRecord();
+  const companies = useCompanies(status === "live")?.companies ?? [];
   const theme = useTheme();
   const navigate = useNavigate();
   const [value, setValue] = useState("");
+  const [only, setOnly] = useState<string>();
+  const [every, setEvery] = useState(false);
   const [typed, setTyped] = useState("");
   const asked = useSettled(typed.trim());
   const searched = asked.length >= SEARCHED_FROM && status === "live" ? asked : undefined;
@@ -184,22 +253,55 @@ function Results({ close: shut }: { readonly close: () => void }) {
       };
     });
   }, [client, files, manifest]);
+  const found = (row: string) => matches(row, typed) === 1;
+  const chips: ReadonlyArray<Chip> = [
+    ...[...Map.groupBy(notes, ({ type }) => type)]
+      .filter(([type]) => type !== "")
+      .toSorted(([a], [b]) => groupRank(a) - groupRank(b))
+      .map(([type, group]) => ({
+        key: kindKey(type),
+        label: groupLabel(type),
+        count: group.filter((note) => found(rowOf(note))).length,
+      })),
+    {
+      key: COMPANIES,
+      label: "Companies",
+      count: companies.filter((company) => found(companyRow(company))).length,
+    },
+    { key: PAGES_ONLY, label: "Pages", count: PAGE_ROWS.filter(found).length },
+  ].filter(({ key, count }) => count > 0 || key === only);
+  const idle = typed.trim() === "" && only === undefined;
+  const short = idle && !every && notes.length > FIRST;
+  const listed = short
+    ? notes.toSorted((a, b) => ulidTime(b.id) - ulidTime(a.id)).slice(0, FIRST)
+    : notes.filter(({ type }) => only === undefined || only === kindKey(type));
+  const showCompanies = only === undefined || only === COMPANIES;
+  // The bar and the drawer already lead to pages, so they wait to be asked for, unless there is nothing else.
+  const showPages = only === PAGES_ONLY || (only === undefined && (!idle || notes.length === 0));
+  const choose = (key: string | undefined) => {
+    setOnly(key);
+    setEvery(false);
+    // Its first row, as when something is typed.
+    setValue("");
+  };
   const looked = useDeferredValue(typed.trim());
   const inside = useMemo(
     () =>
       looked.length < SEARCHED_FROM
         ? []
         : notes
+            .filter((note) => only === undefined || only === kindKey(note.type))
             .filter((note) => matches(rowOf(note), looked) === 0)
             .flatMap((note) => {
               const line = lineIn(splitNote(note.raw).body, looked);
               return line ? [{ note, line }] : [];
             })
             .slice(0, NOTES_INSIDE),
-    [notes, looked],
+    [notes, looked, only],
   );
   const hits =
-    searched !== undefined && answer?.kind === "ok"
+    // A file is no one kind of note, so its lines show only while everything does.
+    only === undefined && searched !== undefined && answer?.kind === "ok"
       ? answer.value.found.flatMap((hit) => {
           const file = files.find(({ sha256 }) => sha256 === hit.sha256);
           return file ? [{ hit, file, row: `inside ${hit.sha256} ${hit.page}` }] : [];
@@ -235,44 +337,99 @@ function Results({ close: shut }: { readonly close: () => void }) {
         placeholder="Find anything"
         // oxlint-disable-next-line jsx-a11y/no-autofocus -- the palette opens on a key press to be typed into.
         autoFocus
+        value={typed}
         onValueChange={(search) => {
           setTyped(search);
-          const rows = [...notes.map(rowOf), ...PAGES.map((p) => p.label)];
+          const rows = [...notes.map(rowOf), ...companies.map(companyRow), ...PAGES.map((p) => p.label)];
           const results = rows.filter((row) => matches(row, search)).length;
           tried.current = { chars: search.length, results, opened: false };
         }}
       />
+      {(notes.length > 0 || companies.length > 0) && <Chips chips={chips} chosen={only} onChoose={choose} />}
       <Command.List>
         {hits.length + inside.length === 0 && (
           <Command.Empty>
-            {arriving(status) ? "Your record is still opening…" : "Nothing says that, by name or inside."}
+            {arriving(status) ? (
+              "Your record is still opening…"
+            ) : only !== undefined && chips.some(({ count }) => count > 0) ? (
+              <>
+                Nothing here by that name, but there is elsewhere.{" "}
+                <button
+                  type="button"
+                  className="ghost"
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") event.stopPropagation();
+                  }}
+                  onClick={() => choose(undefined)}
+                >
+                  Search everything
+                </button>
+              </>
+            ) : (
+              "Nothing says that, by name or inside."
+            )}
           </Command.Empty>
         )}
-        <Command.Group heading="Notes">
-          {notes.map((note, index) => {
-            const rowValue = rowOf(note);
-            return (
+        {listed.length > 0 && (
+          <Command.Group
+            heading={short ? "Recently added" : (chips.find(({ key }) => key === only)?.label ?? "Notes")}
+          >
+            {listed.map((note, index) => {
+              const rowValue = rowOf(note);
+              return (
+                <Row
+                  key={note.id}
+                  value={rowValue}
+                  index={index}
+                  selected={value === rowValue}
+                  onSelect={() => {
+                    close();
+                    void navigate({ to: "/n/$noteId", params: { noteId: note.id } });
+                  }}
+                >
+                  <span className="n">
+                    {note.title}
+                    <small>
+                      {note.name && note.name !== note.title ? note.name : groupLabel(note.type) || note.path}
+                    </small>
+                  </span>
+                  {note.value !== undefined && <span className="v">{note.value}</span>}
+                </Row>
+              );
+            })}
+            {short && (
               <Row
-                key={note.id}
-                value={rowValue}
-                index={index}
-                selected={value === rowValue}
+                value="Show all notes"
+                index={FIRST}
+                selected={value === "Show all notes"}
                 onSelect={() => {
-                  close();
-                  void navigate({ to: "/n/$noteId", params: { noteId: note.id } });
+                  setEvery(true);
+                  setValue("");
                 }}
               >
-                <span className="n">
-                  {note.title}
-                  <small>
-                    {note.name && note.name !== note.title ? note.name : groupLabel(note.type) || note.path}
-                  </small>
-                </span>
-                {note.value !== undefined && <span className="v">{note.value}</span>}
+                <span className="all">Show all {notes.length} notes</span>
               </Row>
-            );
-          })}
-        </Command.Group>
+            )}
+          </Command.Group>
+        )}
+        {showCompanies && companies.length > 0 && (
+          <Command.Group heading="Companies">
+            {companies.map((company, index) => (
+              <Row
+                key={company.id}
+                value={companyRow(company)}
+                index={notes.length + index}
+                selected={value === companyRow(company)}
+                onSelect={() => {
+                  close();
+                  void navigate({ to: "/c/$companyId", params: { companyId: company.id } });
+                }}
+              >
+                <span>{company.name}</span>
+              </Row>
+            ))}
+          </Command.Group>
+        )}
         {hits.length + inside.length > 0 && (
           <Command.Group heading="Inside your files and notes" forceMount>
             {hits.map(({ hit, file, row }, index) => (
@@ -319,7 +476,7 @@ function Results({ close: shut }: { readonly close: () => void }) {
             ))}
           </Command.Group>
         )}
-        {searched !== undefined && locked > 0 && (
+        {only === undefined && searched !== undefined && locked > 0 && (
           <Command.Group forceMount>
             <Row
               value="inside private"
@@ -339,66 +496,79 @@ function Results({ close: shut }: { readonly close: () => void }) {
             </Row>
           </Command.Group>
         )}
-        <Command.Group heading="Pages">
-          {PAGES.map((page, index) => (
+        {showPages && (
+          <Command.Group heading="Pages">
+            {PAGES.map((page, index) => (
+              <Row
+                key={page.to}
+                value={page.label}
+                index={notes.length + index}
+                selected={value === page.label}
+                onSelect={() => {
+                  close();
+                  void navigate({ to: page.to });
+                }}
+              >
+                <span>{page.label}</span>
+              </Row>
+            ))}
             <Row
-              key={page.to}
-              value={page.label}
-              index={notes.length + index}
-              selected={value === page.label}
+              value="Take the tour"
+              index={notes.length + PAGES.length}
+              selected={value === "Take the tour"}
               onSelect={() => {
                 close();
-                void navigate({ to: page.to });
+                void navigate({ to: "/" }).then(() => setLive({ tour: "intro", offered: true }));
               }}
             >
-              <span>{page.label}</span>
+              <span>Take the tour</span>
             </Row>
-          ))}
-          <Row
-            value="Take the tour"
-            index={notes.length + PAGES.length}
-            selected={value === "Take the tour"}
-            onSelect={() => {
-              close();
-              void navigate({ to: "/record" }).then(() => setLive({ tour: "intro", offered: true }));
-            }}
-          >
-            <span>Take the tour</span>
-          </Row>
-          <Row
-            value="Getting started"
-            index={notes.length + PAGES.length + 1}
-            selected={value === "Getting started"}
-            onSelect={() => {
-              close();
-              reopenChecklist();
-              void navigate({ to: "/record" }).then(() =>
-                document.querySelector('[data-tour="checklist"]')?.scrollIntoView({ block: "nearest" }),
-              );
-            }}
-          >
-            <span>Getting started</span>
-          </Row>
-          <Row
-            value="Switch background black cream white dark light theme"
-            index={notes.length + PAGES.length + 2}
-            selected={value === "Switch background black cream white dark light theme"}
-            onSelect={() => setTheme(theme === "white" ? "black" : "white")}
-          >
-            <span>{theme === "white" ? "Use the black background" : "Use the cream background"}</span>
-          </Row>
-          <Row
-            value="Account"
-            index={notes.length + PAGES.length + 2}
-            selected={value === "Account"}
-            onSelect={() => {
-              close();
-              location.assign("/account");
-            }}
-          >
-            <span>Account</span>
-          </Row>
-        </Command.Group>
+            <Row
+              value="Getting started"
+              index={notes.length + PAGES.length + 1}
+              selected={value === "Getting started"}
+              onSelect={() => {
+                close();
+                reopenChecklist();
+                void navigate({ to: "/" }).then(() =>
+                  document.querySelector('[data-tour="checklist"]')?.scrollIntoView({ block: "nearest" }),
+                );
+              }}
+            >
+              <span>Getting started</span>
+            </Row>
+            <Row
+              value={KEYS}
+              index={notes.length + PAGES.length + 2}
+              selected={value === KEYS}
+              onSelect={() => {
+                close();
+                onKeys();
+              }}
+            >
+              <span>Keyboard shortcuts</span>
+            </Row>
+            <Row
+              value={THEME}
+              index={notes.length + PAGES.length + 2}
+              selected={value === THEME}
+              onSelect={() => setTheme(theme === "white" ? "black" : "white")}
+            >
+              <span>{theme === "white" ? "Use the black background" : "Use the cream background"}</span>
+            </Row>
+            <Row
+              value="Account"
+              index={notes.length + PAGES.length + 2}
+              selected={value === "Account"}
+              onSelect={() => {
+                close();
+                location.assign("/account");
+              }}
+            >
+              <span>Account</span>
+            </Row>
+          </Command.Group>
+        )}
       </Command.List>
       {page && (
         <div className="palette-page" aria-hidden>
@@ -431,7 +601,9 @@ function Results({ close: shut }: { readonly close: () => void }) {
 export function Palette({
   open,
   onOpenChange,
+  onKeys,
 }: {
+  readonly onKeys: () => void;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
 }) {
@@ -440,7 +612,11 @@ export function Palette({
       <Dialog.Portal>
         <Dialog.Backdrop className="palette-backdrop" />
         <Dialog.Popup className="palette" aria-label="Find anything">
-          <Results close={() => onOpenChange(false)} />
+          <Results close={() => onOpenChange(false)} onKeys={onKeys} />
+          {/* It fills the screen, and a phone has no Esc. */}
+          <Dialog.Close className="palette-close" aria-label="Close">
+            <X size={22} />
+          </Dialog.Close>
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>

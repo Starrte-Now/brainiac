@@ -112,7 +112,7 @@ export function ProposalCard({
   };
 
   return (
-    <div className="proposal" data-kind={proposal.kind}>
+    <div className="proposal" data-card data-kind={proposal.kind}>
       <p className="who">
         <span className="by">{proposal.by}</span>
         {conflict ? <span className="badge conflict">conflict</span> : null}
@@ -146,18 +146,23 @@ export function ProposalCard({
           type="button"
           className="primary"
           data-usage="proposal-accept"
+          // Once it asks for a passkey, that is what `y` presses.
+          data-key={plan ? undefined : "y"}
           disabled={busy || !online}
           onClick={() => void send("accept")}
         >
           {conflict ? "Use this version" : "Accept"}
+          <kbd aria-hidden>y</kbd>
         </button>
         <button
           type="button"
           data-usage="proposal-reject"
+          data-key="x"
           disabled={busy || !online}
           onClick={() => void send("reject")}
         >
           {conflict ? "Keep the note as it is" : "Reject"}
+          <kbd aria-hidden>x</kbd>
         </button>
       </div>
       {error && (
@@ -171,7 +176,7 @@ export function ProposalCard({
             This changes a value you verified, so it needs your passkey. Approving lets exactly this through:
           </p>
           <Plan items={plan.items} />
-          <ApproveButton approve={approve} />
+          <ApproveButton approve={approve} hotkey />
         </div>
       )}
     </div>
@@ -224,8 +229,8 @@ function Row({
   const open = pressed ?? why !== undefined;
   const { type, title, value } = lineOf(proposal, client);
   return (
-    <li data-open={open || undefined}>
-      <button type="button" className="line" aria-expanded={open} onClick={() => setPressed(!open)}>
+    <li data-open={open || undefined} data-card>
+      <button type="button" className="line" data-line aria-expanded={open} onClick={() => setPressed(!open)}>
         <span className="type">{type}</span>{" "}
         <span className="title">
           {title}

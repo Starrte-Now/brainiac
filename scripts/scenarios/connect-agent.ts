@@ -2,7 +2,7 @@ import { comeBack, press } from "./press.ts";
 import type { Scenario } from "./scenario.ts";
 
 export default {
-  next: "/record",
+  next: "/",
   agent: { level: "write", hold: "0" },
   steps: [
     {
@@ -105,7 +105,7 @@ export default {
     {
       name: "an agent appears only after using the record",
       run: async (page, { agent }) => {
-        const overview = new URL("/record", page.url()).href;
+        const overview = new URL("/", page.url()).href;
         const account = page.url();
         await page.goto(overview);
         await page.getByRole("button", { name: "Folders" }).click();

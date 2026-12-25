@@ -26,6 +26,7 @@ import {
   stringField,
 } from "./decode.ts";
 import type { Saved, SaveOnline } from "./fields.ts";
+import { inPathOrder } from "./names.ts";
 import { timed, track, watch } from "./usage.ts";
 
 export type Status = "loading" | "connecting" | "live" | "offline" | "signed-out";
@@ -160,7 +161,10 @@ function connect() {
     if (socket !== ws || typeof event.data !== "string") return;
     const message = decodeServerMessage(event.data);
     if ("invalid" in message) return ws.close();
-    if (message.type === "proposals") return void loadProposals();
+    if (message.type === "proposals") {
+      waitingChanged?.();
+      return void loadProposals();
+    }
     if (message.type === "manifest" || message.type === "files") return refreshSoon();
     client?.receive(message);
     const cursor = client?.state.cursor;
@@ -304,6 +308,12 @@ export async function refresh() {
   }
   changed();
 }
+
+let waitingChanged: (() => void) | undefined;
+/** The record says what waits for the person changed. Its proposals load here, and what needs a passkey in approve.ts. */
+export const onWaiting = (listener: () => void) => {
+  waitingChanged = listener;
+};
 
 export async function loadProposals() {
   const asked = ++proposalsAsked;
@@ -584,7 +594,7 @@ export function notesOf(sync: SyncClient | undefined, onlyType?: string): Array<
     if (type === "Question" || (onlyType !== undefined && type !== onlyType)) continue;
     notes.push({ id, path: remote.path, raw, class: remote.class, data });
   }
-  return notes.toSorted((a, b) => a.path.localeCompare(b.path));
+  return notes.toSorted((a, b) => inPathOrder(a.path, b.path));
 }
 
 /** The note a relation written in another note points at, by path or by id. */

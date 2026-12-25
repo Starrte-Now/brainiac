@@ -47,9 +47,9 @@ export const page = ({
 *{box-sizing:border-box}[hidden],input[type=hidden]{display:none!important}
 body{margin:0;min-height:100dvh;display:flex;flex-direction:column;font:16px/1.5 "Funnel Sans Variable",system-ui,sans-serif;color:var(--fg);background:var(--bg);-webkit-font-smoothing:antialiased}
 [data-theme=white] body{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .27 0 0 0 0 .12 0 0 0 .055 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E")}
-header,footer{display:flex;align-items:center;padding:14px clamp(18px,3vw,40px)}
+header,footer{display:flex;align-items:center;padding:12px max(24px,50% - 656px)}
 header a{display:flex;align-items:center;gap:9px;min-height:44px;font:600 20px var(--display);letter-spacing:-.03em;color:inherit;text-decoration:none}header svg{width:30px;height:30px}
-header nav{display:flex;flex:1;gap:26px;margin-left:26px}header nav a{font:500 16px "Funnel Sans Variable",system-ui,sans-serif;letter-spacing:0;color:var(--muted)}header nav a:hover,header nav a[aria-current]{color:var(--fg)}header nav a:last-child{margin-left:auto}
+header nav{display:flex;margin-left:10px}header :is(nav a,.me){padding:0 15px;border-radius:99px;font:500 16px "Funnel Sans Variable",system-ui,sans-serif;letter-spacing:0;color:var(--muted)}header :is(nav a:hover,.me){color:var(--fg)}header .me{margin-left:auto;background:var(--input)}
 main{width:100%;max-width:calc(36rem + 32px);margin:clamp(1.5rem,8vh,6rem) auto 4rem;padding:0 16px}
 footer{margin-top:auto;justify-content:flex-end;font-size:15px}footer a{color:var(--faint);text-decoration:none}
 h1{font:600 clamp(42px,6vw,76px)/.98 var(--display);letter-spacing:-.045em;text-wrap:balance;margin:0 0 34px}h1 span{display:block}
@@ -70,8 +70,8 @@ details{padding:.5rem 0;border-bottom:1px solid var(--line)}summary{min-height:4
 :where(#consent) ul{margin:0}:where(#consent) li{display:revert;padding:0;border-bottom:0}
 
 .can{border-top:1px solid var(--line);margin-bottom:18px}.can li{justify-content:flex-start;align-items:flex-start;gap:10px}.can svg{flex:none;width:16px;height:16px;margin-top:3px;color:var(--muted)}
-@media (max-width:600px){header,footer{padding:16px}main{margin-top:2.25rem}}@media (prefers-reduced-motion:reduce){button,summary::before{transition:none}}
-${styles}</style></head><body><header><a href="/">${MARK}Kipi</a>${places ? '<nav aria-label="Main"><a href="/">Today</a><a href="/record">Record</a><a href="/account" aria-current="page">Account</a></nav>' : ""}</header>
+@media (max-width:600px){header,footer{padding:16px}header:has(nav){flex-wrap:wrap}header nav{order:1;flex:1 0 100%;justify-content:space-between;margin:8px 0 0;white-space:nowrap}header nav a:first-child{padding-left:0}header nav a:last-child{padding-right:0}main{margin-top:2.25rem}}@media (prefers-reduced-motion:reduce){button,summary::before{transition:none}}
+${styles}</style></head><body><header><a href="/">${MARK}Kipi</a>${places ? '<nav aria-label="Main"><a href="/today">Needs you</a><a href="/">Data</a><a href="/files">Files</a><a href="/diary">Diary</a></nav><a class="me" href="/account" aria-current="page">Account</a>' : ""}</header>
 <main><h1>${heading}</h1>${body}<p id="error" role="alert"></p></main>
 <footer><a href="https://github.com/Starrte-Now/kipi">GitHub</a></footer>
 <script src="/auth.js"></script>

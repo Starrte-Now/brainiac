@@ -196,7 +196,7 @@ const pileAt = ({ x, y }: Point) =>
     .map((element) => element.closest<HTMLElement>("[data-pile]")?.dataset["pile"])
     .find((key) => key !== undefined && key !== "other");
 
-/** Home: what just arrived, then everything kept, in piles of its own pages. */
+/** What just arrived, then everything kept, in piles of its own pages. */
 export function FilesPage() {
   const { client, files, filesLoaded, status } = useRecord();
   const online = status === "live";
@@ -342,14 +342,19 @@ export function FilesPage() {
     );
   if (files.length === 0 && list.length === 0 && !arriving(status))
     return notesOf(client).length === 0 ? (
-      <Clear title="Start with your files.">
-        <Say>Drop a folder here, or add as many as you like at once. Then your Claude can put them away.</Say>
-        <AddFile />
-        <Checklist items={[]} files={0} quiet />
-      </Clear>
+      <section className="files-page">
+        <NeedsYou need={need} here="files" />
+        <Clear title="Start with your files.">
+          <Say>
+            Drop a folder here, or add as many as you like at once. Then your Claude can put them away.
+          </Say>
+          <AddFile />
+          <Checklist items={[]} files={0} quiet />
+        </Clear>
+      </section>
     ) : (
       <section className="files-page">
-        {need && <NeedsYou need={need} />}
+        <NeedsYou need={need} here="files" />
         <Clear title="No files yet." art="empty">
           <Say>Add as many as you like at once, or drop a whole folder here.</Say>
           <AddFile />
@@ -379,7 +384,7 @@ export function FilesPage() {
           <p role="status">{said}</p>
         </header>
         <Failed list={failed} />
-        {need && <NeedsYou need={need} />}
+        <NeedsYou need={need} here="files" />
         {!chosen && arrived && (
           <section className="tray" aria-labelledby="arrived">
             <header>

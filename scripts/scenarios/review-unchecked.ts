@@ -4,7 +4,7 @@ const TITLE = "Fixture profile awaiting an outside check";
 const WHY = "LinkedIn couldn't be checked: drift checks aren't set up here yet";
 
 export default {
-  next: "/record",
+  next: "/",
   agent: { level: "write", hold: "0" },
   steps: [
     {
@@ -48,7 +48,7 @@ export default {
       run: async (page) => {
         await page.getByRole("button", { name: /^Correct/ }).click();
         await page.getByText("Marked correct").first().waitFor();
-        await page.goto(new URL("/record", page.url()).toString());
+        await page.goto(new URL("/", page.url()).toString());
         await page
           .getByRole("listitem")
           .filter({ has: page.getByRole("link", { name: TITLE }) })

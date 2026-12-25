@@ -258,3 +258,7 @@ export const opensToAgents = (file: Pick<FileItem, "checks" | "confirmed" | "mim
   file.checks !== "found" &&
   (!file.mime.startsWith("image/") || file.mime === "image/svg+xml") &&
   !(kind === "passport" || kind === "national-id" || kind === "visa" || kind === "bank-statement");
+
+const paths = new Intl.Collator(undefined, { numeric: true });
+/** By name, with 2 before 10. One collator, since a list of a thousand asks it ten thousand times. */
+export const inPathOrder = (a: string, b: string) => paths.compare(a, b);

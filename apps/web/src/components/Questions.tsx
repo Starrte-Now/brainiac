@@ -60,7 +60,7 @@ export function QuestionCard({
   let control;
   if (kind.kind === "choice")
     control = (
-      <select id={id} value={String(input)} onChange={(e) => setInput(e.currentTarget.value)}>
+      <select id={id} data-key="e" value={String(input)} onChange={(e) => setInput(e.currentTarget.value)}>
         <option value="">Pick one</option>
         {kind.values.map((value) => (
           <option key={value} value={value}>
@@ -73,6 +73,7 @@ export function QuestionCard({
     control = (
       <input
         id={id}
+        data-key="e"
         type="checkbox"
         checked={input === true}
         onChange={(e) => setInput(e.currentTarget.checked)}
@@ -82,6 +83,7 @@ export function QuestionCard({
     control = (
       <input
         id={id}
+        data-key="e"
         type={kind.kind === "date" ? "date" : kind.kind === "number" ? "number" : "text"}
         inputMode={kind.kind === "number" ? "decimal" : undefined}
         step={kind.kind === "number" ? "any" : undefined}
@@ -92,7 +94,7 @@ export function QuestionCard({
     );
 
   return (
-    <li id={question.id} className="question" data-sensitive={question.sensitive || undefined}>
+    <li id={question.id} className="question" data-card data-sensitive={question.sensitive || undefined}>
       <label htmlFor={id}>{question.text}</label>
       <p className="muted small">
         {question.why}
@@ -185,7 +187,7 @@ export function Questions() {
       <header className="pane-head">
         <h1>Questions</h1>
         <p className="muted">
-          {`${open.length === 1 ? "1 question" : `${open.length} questions`}, soonest deadline first.`}
+          {`${asked.length === 1 ? "1 question" : `${asked.length} questions`}${asked.length < open.length ? " for now" : ""}, soonest deadline first.`}
         </p>
         {partial}
         {thanks}

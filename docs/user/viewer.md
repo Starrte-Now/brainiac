@@ -4,14 +4,33 @@ Every note and file opens in one pane, with its fields beside its body. The site
 
 ## Find a note
 
-- **Files** (site): Where you land. What just arrived comes first, then every file in piles of its own pages.
-- **Data** (site): Everything you've kept, grouped by kind, with each item's value and whether you checked it.
+- **Data** (site): Where you land, and where the Kipi mark takes you. What needs you comes first, then everything you've kept, grouped by kind, with each item's value and whether you checked it.
+- **Files** (site): What just arrived comes first, then every file in piles of its own pages.
 - **Find anything** (site): Press `⌘K` (`Ctrl+K` on Windows and Linux), or **Find** on a phone. It lists notes with every word you type in their title, path, or uploaded file name, so "ielts" lists your IELTS notes. Under those come the lines inside your files and notes that say what you typed, and pressing one opens the file there. Files are searched once you've said what they are, and only while you're online. Scans, photos and vault documents aren't. A file only your passkey opens is searched once you press **Search private files too** and use your passkey. `Enter` copies a note's score or grade, ready for a form, and `⌘Enter` opens the note. A note with no number opens with `Enter`. Names work offline.
-- **Folders** (site): The folder tree, with a search box. Notes go by their titles.
+- **Folders** (site): The button at the top left opens the folder tree, with a search box. Notes go by their titles. With more than 20 notes, only the top folders start open.
 - **Laptop**: Your notes are markdown files in your folder. See [Local copy](./local-copy.md).
 - **Agents**: Ask your Claude. It searches and cites notes by their stored values. See [Connect an agent](./connect-an-agent.md).
 
 Answered questions stay in your record for your agents, but the tree and **Find anything** hide them. You answer questions on the **Questions** page ([Questions](./questions.md)).
+
+## Keyboard shortcuts
+
+Press `?` on any page to see them all. They work whenever you aren't typing, and **Single-key shortcuts** there turns them off.
+
+| Key             | Action                                                                                   |
+| --------------- | ---------------------------------------------------------------------------------------- |
+| `1` `2` `3` `4` | Goes to **Needs you**, **Data**, **Files** or **Diary**. `5` and `6` are your companies. |
+| `/` or `⌘K`     | Opens **Find anything**.                                                                 |
+| `b`             | Opens **Folders**.                                                                       |
+| `j` `k`         | Moves to the next or previous item in a list. `Enter` opens it.                          |
+| `←` `→`         | Moves between tabs, or between files when one is open.                                   |
+| `Esc`           | Goes back from a note or file, or closes what's open.                                    |
+| `a`             | Adds files, on **Data** and **Files**.                                                   |
+| `e`             | Edits the note's text, answers the question, or starts writing in the diary.             |
+| `y` `x`         | Accepts or approves, or rejects. With several on the page, it's the one you're on.       |
+| `s`             | Puts it off for later.                                                                   |
+
+[Review](./review.md) has a few of its own.
 
 ## Edit a note
 

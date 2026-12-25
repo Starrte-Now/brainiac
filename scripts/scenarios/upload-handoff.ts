@@ -45,7 +45,7 @@ async function expectOriginal(page: Page, expected: Locator) {
 }
 
 export default {
-  next: "/record",
+  next: "/",
   steps: [
     {
       name: "her agent can't find the file she just uploaded",

@@ -1,4 +1,14 @@
-import { Archive, MagnifyingGlass, PlugsConnected, Trash } from "@phosphor-icons/react";
+import {
+  Archive,
+  Keyboard,
+  EnvelopeSimple,
+  Key,
+  MagnifyingGlass,
+  PlugsConnected,
+  SidebarSimple,
+  Trash,
+  X,
+} from "@phosphor-icons/react";
 import { Link, useLocation } from "@tanstack/react-router";
 import { Toaster } from "@yusufceng1z/ding-react";
 import { MotionConfig } from "motion/react";
@@ -9,8 +19,8 @@ import { Drawer } from "vaul";
 import { forgetSentBack, sentBack } from "../auth.ts";
 import { useMedia } from "../media.ts";
 import { BASE, PHONE } from "../motion.ts";
-import { useNeeds } from "../needs.ts";
 import { tourOpen } from "../onboarding.ts";
+import { useHotkeys } from "../hotkeys.ts";
 import { notesOf, start, useRecord } from "../record.ts";
 import { followDevice, useTheme } from "../theme.ts";
 import { viewed } from "../usage.ts";
@@ -20,45 +30,50 @@ import { Accounts } from "./Accounts.tsx";
 import { Background } from "./Background.tsx";
 import { Feedback } from "./Feedback.tsx";
 import { Files } from "./Files.tsx";
+import { HotkeysHelp } from "./Hotkeys.tsx";
 import { Mark } from "./Mark.tsx";
 import { ChecklistChip, Tour } from "./Onboarding.tsx";
 import { Palette } from "./Palette.tsx";
 import { Say } from "./Say.tsx";
 import { Tree } from "./Tree.tsx";
+import { NeedsPlace, WaitsNav } from "./Waits.tsx";
 
 const PLACES = [
-  { to: "/", label: "Files" },
-  { to: "/record", label: "Data" },
+  { to: "/", label: "Data" },
+  { to: "/files", label: "Files" },
   { to: "/diary", label: "Diary" },
 ] as const;
 
-/** Files come in and are asked about at home. Notes and what's behind them sit under Data. */
+/** Where what waits is decided. Each of these pages leads to the others. */
+const DECIDING = /^\/(?:today|review|values|questions|proposals|approvals)/;
+
+/** Home is the data. Notes and what's behind them sit under it. */
 const placeOf = (pathname: string) =>
-  /^\/(?:record|n\/|deleted|backup)/.test(pathname)
-    ? "/record"
+  /^\/(?:$|n\/|deleted|backup)/.test(pathname)
+    ? "/"
     : pathname === "/diary"
       ? "/diary"
-      : /^\/(?:$|files|today|review|questions|proposals|approvals)/.test(pathname)
-        ? "/"
-        : undefined;
+      : DECIDING.test(pathname)
+        ? "/today"
+        : pathname.startsWith("/files")
+          ? "/files"
+          : undefined;
 
 function Places({ here }: { readonly here: string | undefined }) {
-  return PLACES.map(({ to, label }) => (
-    <Link key={to} to={to} aria-current={here === to ? "page" : undefined}>
-      {label}
-    </Link>
-  ));
-}
-
-/** Its own component, so working out what waits never redraws the page under the header. */
-function Home({ asking }: { readonly asking: boolean }) {
-  const { proposals, questions, unsorted, review } = useNeeds();
-  const needed = proposals.length + questions.length + unsorted.length + review.length > 0;
   return (
-    <Link to="/" className="home" aria-label={needed ? "Your files: something needs you" : "Your files"}>
-      {/* Where something is asked, the dot is on the thing itself. */}
-      <Mark needed={needed && !asking} />
-    </Link>
+    <>
+      <NeedsPlace here={here === "/today"} />
+      {PLACES.map(({ to, label }, index) => (
+        <Link
+          key={to}
+          to={to}
+          aria-current={here === to ? "page" : undefined}
+          aria-keyshortcuts={String(index + 2)}
+        >
+          {label}
+        </Link>
+      ))}
+    </>
   );
 }
 
@@ -102,6 +117,12 @@ export function Shell({
   const { status, client, files } = useRecord();
   const [drawer, setDrawer] = useState(false);
   const [palette, setPalette] = useState(false);
+  const [help, setHelp] = useState(false);
+  useHotkeys({
+    find: () => setPalette(true),
+    folders: () => setDrawer(true),
+    help: () => setHelp(true),
+  });
   const phone = useMedia(PHONE);
   const pathname = useLocation({ select: (location) => location.pathname });
   const theme = useTheme();
@@ -140,6 +161,14 @@ export function Shell({
           <Trash size={15} aria-hidden />
           Recently deleted
         </Link>
+        <Link className="deleted-link" to="/secrets" onClick={() => setDrawer(false)}>
+          <Key size={15} aria-hidden />
+          Secrets
+        </Link>
+        <Link className="deleted-link" to="/emails" onClick={() => setDrawer(false)}>
+          <EnvelopeSimple size={15} aria-hidden />
+          Emails
+        </Link>
         <Link className="deleted-link" to="/backup" onClick={() => setDrawer(false)}>
           <Archive size={15} aria-hidden />
           Backup
@@ -148,6 +177,17 @@ export function Shell({
           <PlugsConnected size={15} aria-hidden />
           Connect an agent
         </a>
+        <button
+          type="button"
+          className="deleted-link keys-link"
+          onClick={() => {
+            setDrawer(false);
+            setHelp(true);
+          }}
+        >
+          <Keyboard size={15} aria-hidden />
+          Keyboard shortcuts
+        </button>
       </div>
       <Background />
       <ChecklistChip onOpen={() => setDrawer(false)} />
@@ -157,57 +197,81 @@ export function Shell({
     <MotionConfig reducedMotion="user" transition={BASE}>
       <div className="app">
         <header className="bar">
-          <Home asking={pathname === "/" || pathname === "/today"} />
+          {/* Opens what is beside the page, so it sits at that edge and not among the places to go. */}
+          <div className="bar-start">
+            <button
+              type="button"
+              className="side-toggle"
+              aria-label="Folders"
+              title="Folders"
+              aria-expanded={drawer}
+              onClick={() => setDrawer(true)}
+            >
+              <SidebarSimple size={23} />
+            </button>
+            <Link to="/" className="home" aria-label="Your data">
+              <Mark />
+            </Link>
+          </div>
           <nav data-tour="nav" aria-label="Main">
             <Places here={here} />
             <CompanyPlaces />
-            <button type="button" aria-expanded={drawer} onClick={() => setDrawer(true)}>
-              Folders
-            </button>
           </nav>
-          <button
-            type="button"
-            className="find"
-            data-tour="find"
-            aria-label="Find anything"
-            onClick={() => setPalette(true)}
-          >
-            <MagnifyingGlass size={17} />
-            <span className="find-label">Find anything</span>
-            <kbd>⌘K</kbd>
-          </button>
-          {status !== "live" && status !== "loading" && (
-            <span className="status" role="status">
-              {status === "offline" ? "Offline: this device's copy" : "Connecting…"}
-            </span>
-          )}
-          <Feedback />
-          <Accounts phone={phone} />
+          <div className="bar-end">
+            {status !== "live" && status !== "loading" && (
+              <span
+                className="status"
+                role="status"
+                title={status === "offline" ? "Your sensitive notes come in when you're online." : undefined}
+              >
+                {status === "offline" ? "Offline: this device's copy" : "Connecting…"}
+              </span>
+            )}
+            <button
+              type="button"
+              className="find"
+              data-tour="find"
+              aria-label="Find anything"
+              onClick={() => setPalette(true)}
+            >
+              <MagnifyingGlass size={17} />
+              <span className="find-label">Find anything</span>
+              <kbd>⌘K</kbd>
+            </button>
+            <Feedback />
+            <Accounts phone={phone} />
+          </div>
         </header>
         {/* handleOnly: dragging from anywhere captures the pointer, and then a click never reaches the tree's own rows. */}
         <Drawer.Root open={drawer} onOpenChange={setDrawer} direction="left" handleOnly>
           <Drawer.Portal>
             <Drawer.Overlay className="drawer-overlay" />
             <Drawer.Content className="drawer" aria-describedby={undefined}>
-              <Drawer.Title className="sr-only">Your notes</Drawer.Title>
+              <header className="drawer-head">
+                <Drawer.Title>Folders</Drawer.Title>
+                <Drawer.Close className="ghost" aria-label="Close folders">
+                  <X size={20} />
+                </Drawer.Close>
+              </header>
               {side}
             </Drawer.Content>
           </Drawer.Portal>
         </Drawer.Root>
-        <main className="main">{children}</main>
-        <nav className="tabs" aria-label="Main, at the bottom">
+        <main className="main">
+          {DECIDING.test(pathname) && <WaitsNav />}
+          {children}
+        </main>
+        <nav className="tabs" data-tour="nav" aria-label="Main, at the bottom">
           <Places here={here} />
-          <button type="button" onClick={() => setPalette(true)}>
+          <button type="button" data-tour="find" onClick={() => setPalette(true)}>
             Find
-          </button>
-          <button type="button" onClick={() => setDrawer(true)}>
-            Folders
           </button>
         </nav>
         {/* A file dropped goes in the person's own record, so never while a company's page is open. */}
         {companyId === undefined && <DropAnywhere />}
-        <AddingDock shown={pathname !== "/"} />
-        <Palette open={palette} onOpenChange={setPalette} />
+        <AddingDock shown={!/^\/files\/?$/.test(pathname)} />
+        <Palette open={palette} onOpenChange={setPalette} onKeys={() => setHelp(true)} />
+        <HotkeysHelp open={help} onOpenChange={setHelp} />
         <Tour phone={phone} />
         <Toaster position="top-center" theme={theme === "white" ? "light" : "dark"} />
       </div>

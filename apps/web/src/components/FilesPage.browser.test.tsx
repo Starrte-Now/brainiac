@@ -169,3 +169,12 @@ it("asks one thing at a time: a suggestion takes the dot from what just arrived"
     .element(screen.getByRole("heading", { name: "Just arrived" }))
     .not.toHaveAttribute("data-needed");
 });
+
+it("shows what an agent suggested before there is a single file or note", async () => {
+  withRecord([], [CHANGE]);
+  answers(false);
+  await using screen = await render(<FilesPage />);
+  await expect.element(screen.getByRole("heading", { name: "Start with your files." })).toBeVisible();
+  await expect.element(screen.getByText("Claude suggests")).toBeVisible();
+  await expect.element(screen.getByRole("link", { name: "See it" })).toHaveAttribute("href", "/today");
+});

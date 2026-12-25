@@ -1,6 +1,12 @@
-import { createFileRoute, Navigate } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 
-/** Where the files were before they became home. Links from then still land on them. */
+import { FilesPage } from "../components/FilesPage.tsx";
+import { Shell } from "../components/Shell.tsx";
+
 export const Route = createFileRoute("/files/")({
-  component: () => <Navigate to="/" replace />,
+  component: () => (
+    <Shell>
+      <FilesPage />
+    </Shell>
+  ),
 });

@@ -100,6 +100,7 @@ export function FileSheet({
         <button
           type="button"
           className="shelved-open"
+          data-line
           aria-pressed={picked}
           onClick={() => choosing.toggle(sha256)}
         >
@@ -110,6 +111,7 @@ export function FileSheet({
           to="/files/$fileId"
           params={{ fileId: sha256 }}
           className="shelved-open"
+          data-line
           draggable={false}
           onClick={beginWalk}
         >

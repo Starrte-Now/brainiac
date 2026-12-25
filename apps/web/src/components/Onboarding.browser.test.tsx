@@ -51,6 +51,19 @@ it("hides to a chip in the sidebar, and the chip brings it back", async () => {
   await expect.element(hide).toHaveFocus();
 });
 
+it("can be removed for good before every step is done", async () => {
+  await using screen = await render(
+    <>
+      {checklist}
+      <ChecklistChip onOpen={() => {}} />
+    </>,
+  );
+  await screen.getByRole("button", { name: "Remove getting started" }).click();
+  await expect.element(screen.getByRole("region", { name: "Getting started" })).not.toBeInTheDocument();
+  await expect.element(screen.getByRole("button", { name: "Getting started" })).not.toBeInTheDocument();
+  expect(savedFor().dismissed).toBe(true);
+});
+
 it("offers setup without manual completion and explains unobservable reads", async () => {
   await using screen = await render(checklist);
   const connect = screen.getByRole("button", { name: /Connect an agent/ });
@@ -105,7 +118,7 @@ it("a hidden checklist is not a tour stop", async () => {
     </>,
   );
   await expect.element(screen.getByRole("button", { name: "Got it" })).toBeVisible();
-  await expect.element(screen.getByRole("dialog")).toHaveAccessibleName("Three places");
+  await expect.element(screen.getByRole("dialog")).toHaveAccessibleName("Four places");
 });
 
 it("Escape skips the tour, but not an Escape something else already handled", async () => {

@@ -188,7 +188,7 @@ export const projectProposal = {
 
 export const firstProject = {
   empty: true,
-  next: "/record",
+  next: "/",
   steps: [
     {
       name: "describe connects and a proposed project can be rejected and corrected",
@@ -207,7 +207,7 @@ export const firstProject = {
         const saved = page.waitForEvent("load");
         await page.getByRole("button", { name: "Save access" }).click();
         await saved;
-        await page.goto(new URL("/record", page.url()).href);
+        await page.goto(new URL("/", page.url()).href);
         await page.getByRole("button", { name: "Copy example" }).waitFor();
         for (const decision of ["Reject", "Accept"]) {
           const result = await createProject();
@@ -216,7 +216,7 @@ export const firstProject = {
           await page.getByRole("link", { name: "Open Proposals" }).click();
           await page.getByRole("button", { name: decision, exact: true }).click();
           await page.getByText("Nothing waits for you.").waitFor();
-          await page.goto(new URL("/record", page.url()).href);
+          await page.goto(new URL("/", page.url()).href);
         }
         await page.getByRole("button", { name: "Save one project (done)" }).waitFor();
       },
@@ -228,7 +228,7 @@ export const firstProject = {
         await page.getByText(summary).waitFor();
         await page.getByRole("button", { name: /^Correct/ }).click();
         await page.getByText("All 1 reviewed.").waitFor();
-        await page.goto(new URL("/record", page.url()).href);
+        await page.goto(new URL("/", page.url()).href);
         await page.getByRole("button", { name: "Copy question" }).waitFor();
         await page.getByText(/No matching second read/).waitFor();
         await busKoi(freshAgent());
@@ -236,7 +236,7 @@ export const firstProject = {
         await page.getByText(/The same client fetched/).waitFor();
         await page.getByRole("button", { name: "Ask in a fresh chat", exact: true }).waitFor();
         await page.getByRole("button", { name: "Answer and citation match" }).click();
-        await page.getByRole("button", { name: "Dismiss", exact: true }).waitFor();
+        await page.getByRole("button", { name: "Remove getting started" }).waitFor();
         await page.getByRole("button", { name: "Ask in a fresh chat (done)" }).click();
         await page.getByRole("button", { name: "Undo confirmation" }).click();
       },

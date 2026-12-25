@@ -6,18 +6,26 @@ import {
   Compass,
   FileArrowUp,
   ListChecks,
-  Minus,
   PlugsConnected,
   SealCheck,
 } from "@phosphor-icons/react";
 import type { Icon } from "@phosphor-icons/react";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
+import { toast } from "@yusufceng1z/ding-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { calm, GLIDE } from "../motion.ts";
-import { save, setLive, startTour, tourOpen, stepsOf, useOnboarding } from "../onboarding.ts";
+import {
+  reopenChecklist,
+  save,
+  setLive,
+  startTour,
+  tourOpen,
+  stepsOf,
+  useOnboarding,
+} from "../onboarding.ts";
 import type { Activity, Step, StepId } from "../onboarding.ts";
 import { ask } from "../ask.ts";
 import { activityOf } from "../decode.ts";
@@ -227,6 +235,12 @@ function Task({
   );
 }
 
+/** Hidden, it waits under Folders. Dismissed, it's gone until someone looks for it. */
+function putAway(how: { readonly hidden: true } | { readonly dismissed: true }) {
+  flushSync(() => save((s) => ({ ...s, ...how })));
+  (document.querySelector<HTMLElement>(".checklist-chip:not([inert] *)") ?? targetOf("find"))?.focus();
+}
+
 export function Checklist({
   items,
   files,
@@ -302,20 +316,30 @@ export function Checklist({
             <span className="checklist-count">
               <NumberFlow value={count} /> of {required.length}
             </span>
+            {!all && (
+              <button
+                type="button"
+                className="ghost"
+                aria-label="Hide getting started"
+                title="Keep it under Folders"
+                onClick={() => putAway({ hidden: true })}
+              >
+                Hide
+              </button>
+            )}
             <button
               type="button"
               className="ghost"
-              aria-label={all ? undefined : "Hide getting started"}
-              title={all ? undefined : "Hide for now"}
+              aria-label="Remove getting started"
               onClick={() => {
-                flushSync(() => save((s) => (all ? { ...s, dismissed: true } : { ...s, hidden: true })));
-                (
-                  document.querySelector<HTMLElement>(".checklist-chip:not([inert] *)") ??
-                  document.querySelector<HTMLElement>('[data-tour="find"]')
-                )?.focus();
+                putAway({ dismissed: true });
+                toast.success("Guide removed", {
+                  duration: 6000,
+                  action: { label: "Undo", onClick: reopenChecklist },
+                });
               }}
             >
-              {all ? "Dismiss" : <Minus size={14} />}
+              Remove
             </button>
           </header>
           <div className="checklist-bar" aria-hidden>
@@ -341,7 +365,7 @@ export function ChecklistChip({ onOpen }: { readonly onOpen: () => void }) {
       onClick={() => {
         flushSync(() => save((s) => ({ ...s, hidden: false })));
         onOpen();
-        void navigate({ to: "/record" }).then(() =>
+        void navigate({ to: "/" }).then(() =>
           document.querySelector<HTMLElement>('[data-tour="checklist"] header button')?.focus(),
         );
       }}
@@ -355,11 +379,11 @@ export function ChecklistChip({ onOpen }: { readonly onOpen: () => void }) {
 const STOPS = [
   {
     target: "nav",
-    title: "Three places",
-    body: "Files is what you've added and how it's sorted. Data is what your Claude read from it, for you to check. Diary is there when you want to write.",
+    title: "Four places",
+    body: "Needs you is everything waiting for your answer, with a count. Data is what your Claude read from your files, for you to check. Files is what you've added and how it's sorted. Diary is there when you want to write.",
   },
   {
-    target: "stats",
+    target: "marks",
     title: "What's been checked",
     body: "A tick means you checked the value yourself. Everything else says it hasn't been.",
   },
@@ -376,8 +400,12 @@ const STOPS = [
   },
 ] as const;
 
-const targetOf = (name: string | undefined) =>
-  name ? document.querySelector<HTMLElement>(`[data-tour="${name}"]`) : null;
+/** The bar and a phone's tabs hold the same places, and only one of them is on screen. */
+const targetOf = (name: string | undefined) => {
+  if (!name) return null;
+  const all = [...document.querySelectorAll<HTMLElement>(`[data-tour="${name}"]`)];
+  return all.find((element) => element.getBoundingClientRect().width > 0) ?? all[0] ?? null;
+};
 const shown = (name: string) => {
   const element = targetOf(name);
   if (element?.closest("[data-shut]")) return false;
@@ -483,8 +511,7 @@ function Coach({ intro, phone }: { readonly intro: boolean; readonly phone: bool
         before.focus({ preventScroll: true });
       else
         (
-          document.querySelector<HTMLElement>('[data-row="tour"]:not([inert] *) > button') ??
-          document.querySelector<HTMLElement>('[data-tour="find"]')
+          document.querySelector<HTMLElement>('[data-row="tour"]:not([inert] *) > button') ?? targetOf("find")
         )?.focus({ preventScroll: true });
     },
     [before],
@@ -564,7 +591,7 @@ function Coach({ intro, phone }: { readonly intro: boolean; readonly phone: bool
       <motion.div
         ref={attachCard}
         inert={tuck !== undefined}
-        className={phone ? "coach sheet" : "coach"}
+        className={phone ? "coach coach-sheet" : "coach"}
         role="dialog"
         aria-modal="true"
         aria-labelledby="coach-title"
@@ -616,8 +643,8 @@ function Coach({ intro, phone }: { readonly intro: boolean; readonly phone: bool
 
 export function Tour({ phone }: { readonly phone: boolean }) {
   const { tour } = useOnboarding();
-  // Where the checklist can be: Files while the record is empty, then Data.
-  const home = useLocation({ select: ({ pathname }) => pathname === "/" || pathname === "/record" });
+  // Where the checklist can be: Data, and Files while the record is empty.
+  const home = useLocation({ select: ({ pathname }) => pathname === "/" || pathname === "/files" });
   useEffect(() => {
     if (tour && !home) setLive({ tour: undefined });
   }, [tour, home]);

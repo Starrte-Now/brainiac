@@ -94,7 +94,7 @@ export default {
     {
       name: "her years are laid out on the record, and one of them opens its note",
       run: async (page) => {
-        await page.goto(new URL("/record", page.url()).toString());
+        await page.goto(new URL("/", page.url()).toString());
         const years = page.getByRole("region", { name: "Your years" });
         await years.getByRole("link", { name: "IELTS Academic 8.0" }).waitFor();
         await years.getByRole("link", { name: "BSc Computer Science" }).click();
@@ -110,7 +110,7 @@ export default {
         await page.goto(new URL("/account", page.url()).toString());
         await page.getByRole("radio", { name: "Cream" }).check({ force: true });
         const cream = await background();
-        for (const path of ["/record", "/no-such-page", "/account"]) {
+        for (const path of ["/", "/no-such-page", "/account"]) {
           await page.goto(new URL(path, page.url()).toString());
           await page.getByRole("heading", { level: 1 }).waitFor();
           if ((await background()) !== cream) throw new Error(`${path} lost the background she picked`);

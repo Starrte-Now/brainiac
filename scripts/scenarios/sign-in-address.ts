@@ -43,9 +43,9 @@ export default {
     {
       name: "signed out, any page of the site goes straight to sign-in and remembers where she was",
       run: async (page) => {
-        await page.goto(new URL("/record?from=mail", page.url()).toString());
+        await page.goto(new URL("/?from=mail", page.url()).toString());
         await page.waitForURL(
-          (url) => url.pathname === "/sign-in" && url.searchParams.get("next") === "/record?from=mail",
+          (url) => url.pathname === "/sign-in" && url.searchParams.get("next") === "/?from=mail",
         );
       },
     },
@@ -59,9 +59,9 @@ export default {
             body: `window.kipiAuth = { ready: Promise.resolve(), fresh: async () => {}, signedIn: async () => true, go: (url) => location.replace(url) };`,
           }),
         );
-        await page.goto(new URL("/record", page.url()).toString());
+        await page.goto(new URL("/", page.url()).toString());
         await page.getByText("Sign in to see your record.").waitFor();
-        if (new URL(page.url()).pathname !== "/record") throw new Error(`it stopped at ${page.url()}`);
+        if (new URL(page.url()).pathname !== "/") throw new Error(`it stopped at ${page.url()}`);
         await page.goto(new URL("/account", page.url()).toString());
         await page.getByText("Sign in to see your record.").waitFor();
       },

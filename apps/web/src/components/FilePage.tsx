@@ -124,7 +124,7 @@ function Walk({
           <ArrowRight size={18} aria-hidden />
         </button>
       ) : (
-        <Link to="/" className="button">
+        <Link to="/files" className="button">
           Done
         </Link>
       )}
@@ -169,14 +169,16 @@ export function FilePage({ fileId }: { readonly fileId: string }) {
   const leave = () => {
     const next = order[at + 1] ?? order[at - 1];
     void (next === undefined
-      ? navigate({ to: "/", replace: true })
+      ? navigate({ to: "/files", replace: true })
       : navigate({ to: "/files/$fileId", params: { fileId: next }, replace: true, viewTransition: false }));
   };
   return (
     <article className="note file-page" data-proof data-walk={order.length > 1 || undefined}>
       <header className="pane-head">
         <p className="place">
-          <Link to="/">Your files</Link>
+          <Link to="/files" data-back>
+            Your files
+          </Link>
           {order.length > 1 && <span>{`${at + 1} of ${order.length}`}</span>}
         </p>
         {client && sidecar && titled ? (

@@ -91,7 +91,7 @@ describe("the shared look", () => {
     expect(faint, "WCAG AA needs 4.5").toEqual([]);
   });
 
-  // Amber means "this needs you": the logo's ninth hole, the point of a value being checked, what's waiting, a
+  // Amber means "this needs you": the count beside Needs you, the point of a value being checked, what's waiting, a
   // text cursor and the highlighter. As a warning, a badge, a hover or decoration it stops meaning that.
   it("keeps amber for what needs the person", () => {
     const uses = [...`${LOOK}\n${APP}`.matchAll(/([^{}]+)\{([^{}]*var\(--amber\)[^{}]*)\}/g)].map((match) =>
@@ -102,12 +102,12 @@ describe("the shared look", () => {
     );
     expect(uses.toSorted()).toEqual(
       [
-        ".card:not(:has(.focus)) .mark-icon::after",
+        ".card:not(:has(.focus)) .settling:not([data-done]) .fill",
         ".diary-entry mark",
         ".dot, .tray h2[data-needed]::before",
         ".drop-anywhere::before",
         ".figure .point",
-        ".mark .need",
+        ".needs-place b",
         ".palette [cmdk-input]",
         ".requirements li[data-next] > svg",
         ".requirements li[data-next] > svg path",

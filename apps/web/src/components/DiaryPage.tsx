@@ -37,6 +37,7 @@ function Write({ online, today }: { readonly online: boolean; readonly today: st
       <span className="grow" data-value={text}>
         <textarea
           rows={1}
+          data-key="e"
           aria-label="What happened today?"
           placeholder={online ? "What happened today?" : "Go online to write."}
           value={text}
