@@ -159,6 +159,50 @@ it("gives a CV's printed text its pages beside its headshot, and invisible text 
   expect(embedded).toEqual(["title: none | text: [document · page 1]\nHobbies: chess"]);
 });
 
+it("shows an agent a PDF's rows whole, and has the checks read both readings", async () => {
+  const work = file(pdfOf("BT /F1 12 Tf (Reading) Tj ET", false));
+  const read = async (pages: () => Promise<ReadonlyArray<string> | undefined>) => {
+    let installed: Extracted | undefined;
+    const record = {
+      ...jobRecord,
+      jobInput: async () => work,
+      installFile: async (_: string, extracted: Extracted) => {
+        installed = extracted;
+        return "installed" as const;
+      },
+    };
+    await consume(
+      { messages: [{ body: { base: "ada", jobId: "1" }, ack: () => {}, retry: () => {} }] },
+      {
+        BASE: { idFromString: (id: string) => id, get: () => record },
+        OCR: { read: async () => undefined },
+        READER: { pages },
+        AI: {
+          toMarkdown: async () => ({
+            id: "1",
+            name: "f.pdf",
+            mimeType: "application/pdf",
+            tokens: 1,
+            format: "markdown" as const,
+            data: "Title=Scores\n## Contents\n### Page 1\nReading\n28\nWriting\n26\n",
+          }),
+          run: async (_model: string, { input }: { input: Array<string> }) => ({
+            data: input.map(() => ({ embedding: [1, 0, 0] })),
+          }),
+        },
+      },
+    );
+    return installed;
+  };
+  const whole = await read(async () => ["Reading  28\nWriting  26"]);
+  expect(whole?.pages).toEqual(["Reading  28\nWriting  26"]);
+  expect(whole?.text).toContain("Title=Scores");
+  expect(whole?.text).toContain("Reading  28");
+  const before = ["Reading\n28\nWriting\n26\n"];
+  expect((await read(async () => ["Reading  28"]))?.pages).toEqual(before);
+  expect((await read(() => Promise.reject(new Error("The reader is down"))))?.pages).toEqual(before);
+});
+
 it.each([
   ["quick jobs all at once", ["index", "remind", "project"], 10],
   ["files two at a time, so no more than two files' bytes are held at once", ["file"], 2],

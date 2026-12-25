@@ -1,12 +1,13 @@
 import type { Base, JobMessage } from "./base.ts";
 import type { Typst } from "./drafts.ts";
-import type { Ocr } from "./jobs.ts";
+import type { Ocr, Reader } from "./jobs.ts";
 
 export interface Env {
   ASSETS: Fetcher;
   AI?: Ai;
   OCR: Ocr;
   TYPST?: Typst;
+  READER?: Reader;
   BASE: DurableObjectNamespace<Base>;
   BLOBS: R2Bucket;
   VAULT_KEY: SecretsStoreSecret;

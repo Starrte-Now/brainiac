@@ -300,6 +300,12 @@ importers:
         specifier: 5.20261114.1
         version: 5.20261114.1
 
+  apps/reader:
+    devDependencies:
+      '@cloudflare/workers-types':
+        specifier: 5.20261114.1
+        version: 5.20261114.1
+
   apps/typst:
     dependencies:
       '@myriaddreamin/typst-ts-web-compiler':

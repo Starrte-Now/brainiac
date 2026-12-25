@@ -2,7 +2,7 @@ import "vite-plus/test/config";
 import cloudflare from "@cloudflare/oxlint-config/vite-plus";
 import { defineConfig } from "vite-plus";
 
-// TanStack Router writes the route tree on every build, in its own format.
+// TanStack Router writes the route tree on every build, in its own format, and wasm-bindgen writes the PDF reader's.
 const IGNORED = [
   ".repos/**",
   ".alchemy/**",
@@ -11,6 +11,7 @@ const IGNORED = [
   "pnpm-lock.yaml",
   "fixtures/**",
   "**/routeTree.gen.ts",
+  "apps/reader/engine/**",
 ];
 
 export default defineConfig({
@@ -157,7 +158,14 @@ export default defineConfig({
         },
       },
       {
-        files: ["apps/cli/**", "apps/worker/**", "evals/**", "scripts/**", "**/test/bun.ts"],
+        files: [
+          "apps/cli/**",
+          "apps/worker/**",
+          "apps/reader/**",
+          "evals/**",
+          "scripts/**",
+          "**/test/bun.ts",
+        ],
         rules: {
           "no-console": "off",
         },

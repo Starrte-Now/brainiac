@@ -810,3 +810,35 @@ export function pdfJpegs(bytes: Uint8Array, max = MAX_JPEGS): Array<Uint8Array> 
   }
   return jpegs;
 }
+
+const numbersIn = (text: string) => text.match(/\p{N}+(?:[.,:/-]\p{N}+)*/gu) ?? [];
+
+/** How often each letter and digit is in a text. NFKC, as one reader writes the ligature "ﬁ" where another writes "fi". */
+const inkOf = (text: string) =>
+  Map.groupBy(text.normalize("NFKC").match(/[\p{L}\p{N}]/gu) ?? [], (character) => character);
+
+/** Whether `rows` has every number in `page` and every letter as often: a grade can be a single one. */
+function holds(rows: string, page: string): boolean {
+  const numbers = new Set(numbersIn(rows));
+  const ink = inkOf(rows);
+  return (
+    numbersIn(page).every((number) => numbers.has(number)) &&
+    [...inkOf(page)].every(([character, { length }]) => (ink.get(character)?.length ?? 0) >= length)
+  );
+}
+
+/**
+ * A PDF's pages as a second reader laid them out, each row whole, or undefined to keep `pages` as they are. The second
+ * reader only ever adds order: it isn't used where either reading is in doubt, or where it lacks anything the first has.
+ */
+export function inRows(
+  pages: ReadonlyArray<string>,
+  laidOut: ReadonlyArray<string> | undefined,
+): Array<string> | undefined {
+  if (laidOut?.length !== pages.length) return undefined;
+  const whole = laidOut.every((rows, i) => {
+    const page = pages[i] ?? "";
+    return !needsReading(page) && !needsReading(rows) && holds(rows, page);
+  });
+  return whole ? laidOut.map((rows) => rows.replaceAll(/[ \t]+$/gm, "").trim()) : undefined;
+}

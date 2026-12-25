@@ -39,12 +39,12 @@ People bring their own Claude, so there is no model bill and no Anthropic accoun
 
 ## Tier 3: only when a feature or an eval needs it
 
-| Service                 | Add when                                                                                                       |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------- |
-| **Reducto** (or Extend) | The `filing` eval shows `toMarkdown` plus the user's Claude reading page images still misses transcript values |
-| **Nango**               | More than about 3 OAuth connectors beyond GitHub and ORCID                                                     |
-| **Browserbase**         | Hosted form filling for cloud-only users (the extension covers it first)                                       |
-| **Sentry** (free tier)  | The CLI has outside users and needs crash reports                                                              |
+| Service                 | Add when                                                                                                                                                                  |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Reducto** (or Extend) | The `filing` eval shows Kipi's own two readings (`toMarkdown`, then `apps/reader` for the rows) plus the user's Claude reading page images still misses transcript values |
+| **Nango**               | More than about 3 OAuth connectors beyond GitHub and ORCID                                                                                                                |
+| **Browserbase**         | Hosted form filling for cloud-only users (the extension covers it first)                                                                                                  |
+| **Sentry** (free tier)  | The CLI has outside users and needs crash reports                                                                                                                         |
 
 ## Not used, on purpose
 
