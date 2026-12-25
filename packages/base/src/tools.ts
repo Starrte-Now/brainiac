@@ -6,6 +6,8 @@ import {
   broken,
   BUILT_IN_TYPES,
   CATALOG,
+  CONTEXT,
+  contextsOf,
   detect,
   FieldSpec,
   fieldsText,
@@ -1240,15 +1242,17 @@ function countsOf(sql: Sql, reader: Principal, ctx: Call) {
 }
 
 const describe = tool(
-  `Call FIRST, except for a question (ask) or a form (draft). Follow settings and guide for offers. Level, sensitive/directReads grants, sections (default all but secrets): map (each note's key facts, path, id), me, types (schema: folders, fields, values, held facts), catalog, counts, work (questions/proposals), secrets (names).`,
+  `Call FIRST, except for questions (ask) or forms (draft). Follow settings and guide for offers. Sections (default all but secrets): map (key facts, path, id), me, types (folders, fields), catalog, counts, work, secrets (names). folder ("applications", "/"): its guide.`,
   type({
     "+": "reject",
+    "folder?": "string | null",
     "sections?": type
       .enumerated(...SECTIONS)
       .array()
       .or("null"),
   }),
   (sql, args, ctx) => {
+    if (args.folder !== undefined) return folderGuide(sql, ctx, args.folder);
     const wanted = new Set(args.sections ?? DEFAULT_SECTIONS);
     if (wanted.has("secrets") && ctx.connection?.selection)
       return fail("Selected connections cannot access saved secrets.");
@@ -1303,6 +1307,16 @@ const describe = tool(
     });
   },
 );
+
+/** One folder's guide, as a laptop's folder holds it (apps/cli/src/folder-guide.ts). */
+function folderGuide(sql: Sql, ctx: Call, folder: string) {
+  const guides = contextsOf(visibleManifest(sql, principal(ctx)));
+  const area = folder.replaceAll(/^\/+|\/+$/g, "").split("/")[0] ?? "";
+  const guide = guides.get(area === "" ? CONTEXT : `${area}/${CONTEXT}`);
+  if (guide !== undefined) return ok({ folder: area === "" ? "/" : area, guide });
+  const areas = [...guides.keys()].filter((path) => path !== CONTEXT).map((path) => path.split("/")[0]);
+  return fail(`No guide for ${folder}. These folders have one: ${areas.join(", ")}.`);
+}
 
 function meOf(sql: Sql, ctx: Call): string | null {
   const me = project(getNoteByPath(sql, "me.md"), principal(ctx));

@@ -232,7 +232,9 @@ class Laptop {
   paths(): Array<string> {
     return readdirSync(this.root, { recursive: true, encoding: "utf8" })
       .map((path) => path.replaceAll(sep, "/"))
-      .filter((path) => !path.startsWith(".") && !["AGENTS.md", "CLAUDE.md", "INDEX.md"].includes(path))
+      .filter(
+        (path) => !path.startsWith(".") && !/^(?:AGENTS|CLAUDE|INDEX)\.md$|(?:^|\/)CONTEXT\.md$/.test(path),
+      )
       .filter((path) => /\.\w+$/.test(path));
   }
 }
