@@ -10,12 +10,15 @@ export function NoteText({
   text,
   from,
   company,
+  images = true,
 }: {
   readonly text: string;
   /** Where the text is kept, which its links are written from. Without it, they name nothing. */
   readonly from: string | undefined;
   /** The company whose record it's in, when it isn't the person's own. */
   readonly company?: CompanyRecord | undefined;
+  /** Off for a file from anywhere: loading a picture tells the site it is on that someone opened the file. */
+  readonly images?: boolean;
 }) {
   const router = useRouter();
   const { client, files } = useRecord();
@@ -24,5 +27,5 @@ export function NoteText({
     if (company) return companyPageAt(company, from, link);
     return client && pageAt(client, files, from, link);
   };
-  return <Markdown text={text} pageOf={pageOf} open={(page) => router.history.push(page)} />;
+  return <Markdown text={text} pageOf={pageOf} images={images} open={(page) => router.history.push(page)} />;
 }

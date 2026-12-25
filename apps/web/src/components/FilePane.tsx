@@ -161,9 +161,9 @@ function Viewer({
         {(bytes) => {
           const { yaml, body } = splitNote(new TextDecoder().decode(bytes));
           return (
-            <div className="paper">
+            <div className="paper" data-theme="white">
               {yaml && <pre className="value">{yaml}</pre>}
-              <NoteText text={body} from={file.path ?? undefined} company={company} />
+              <NoteText text={body} from={file.path ?? undefined} company={company} images={false} />
             </div>
           );
         }}

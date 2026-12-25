@@ -18,10 +18,20 @@ const COMPONENTS = {
     }),
 };
 
+/** A picture's description in its place. Words has escaped it already. */
+const described = (html: string) => / alt="([^"]*)"/.exec(html)?.[1] ?? "";
+
+interface MarkdownOptions {
+  readonly pageOf: PageOf;
+  readonly images: boolean;
+  /** Sets this text's footnotes apart from any other's on the page. */
+  readonly id: string;
+}
+
 /** Safe to put on a page: Words drops raw HTML and any URL that could run a script. */
-export function markdownHtml(text: string, { pageOf, id }: { readonly pageOf: PageOf; readonly id: string }) {
+export function markdownHtml(text: string, { pageOf, images, id }: MarkdownOptions): string {
   const renderer = createHtmlRenderer({
-    components: COMPONENTS,
+    components: images ? COMPONENTS : { ...COMPONENTS, img: described },
     controls: false,
     idPrefix: `${id}-`,
     lineNumbers: false,

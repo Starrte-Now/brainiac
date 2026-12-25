@@ -84,8 +84,7 @@
   --amber: #ffb000;
   --pile: #8d8b85;
 }
-[data-theme="white"],
-.paper {
+[data-theme="white"] {
   color-scheme: light;
   --bg: #f6f1e6;
   --bg-raised: #fffaf0;

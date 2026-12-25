@@ -58,7 +58,7 @@ Uploaded files open in the browser. Nothing you open runs code on the site.
 | Images                  | As images. An iPhone's HEIC photo opens in every browser. A photo of you says which passport photo size it is. |
 | Audio and video         | In the browser's own player.                                                                                   |
 | HTML and SVG            | In a sandbox with scripts off.                                                                                 |
-| Markdown                | Formatted, with its links to your notes and files opening them. Any front-matter is above it as plain text.    |
+| Markdown                | Formatted, with its links to your notes and files opening them. Pictures show only their descriptions.         |
 | Other text              | As plain text. Code, JSON and YAML have no highlighting yet.                                                   |
 | Anything else           | Not shown. You can download it.                                                                                |
 

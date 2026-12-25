@@ -63,10 +63,12 @@ it("links to a note that arrives after the text is shown", async () => {
     .toHaveAttribute("href", `/n/${IELTS_2026.id}`);
 });
 
-it("shows a markdown file formatted, with its front-matter above it", async () => {
+it("shows a markdown file formatted, with its front-matter above it and no pictures from other sites", async () => {
   show(IELTS_2025);
   const url = URL.createObjectURL(
-    new Blob(["---\nsource: kaggle\n---\n## Related\n\n- [March](../ielts-2025-03.md): first\n"]),
+    new Blob([
+      "---\nsource: kaggle\n---\n## Related\n\n- [March](../ielts-2025-03.md): first\n\n![A chart](https://example.org/a.png)\n",
+    ]),
   );
   onTestFinished(() => URL.revokeObjectURL(url));
   const fetched = vi.spyOn(globalThis, "fetch");
@@ -75,6 +77,8 @@ it("shows a markdown file formatted, with its front-matter above it", async () =
   await using screen = await render(<FileView file={TRANSCRIPT} />);
   await expect.element(screen.getByRole("heading", { name: "Related" })).toBeVisible();
   await expect.element(screen.getByText("source: kaggle")).toBeVisible();
+  await expect.element(screen.getByText("A chart")).toBeVisible();
+  expect(screen.container.querySelector("img")).toBeNull();
   await expect
     .element(screen.getByRole("link", { name: "March" }))
     .toHaveAttribute("href", `/n/${IELTS_2025.id}`);

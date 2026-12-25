@@ -7,11 +7,13 @@ import type { PageOf } from "./words.ts";
 export interface MarkdownProps {
   readonly text: string;
   readonly pageOf: PageOf;
+  /** Whether pictures load from the sites they are on. Without them, their descriptions show. */
+  readonly images: boolean;
   /** Goes to one of the app's own pages without loading the site again. */
   readonly open: (page: string) => void;
 }
 
-export default function Formatted({ text, pageOf, open }: MarkdownProps) {
+export default function Formatted({ text, pageOf, images, open }: MarkdownProps) {
   const id = useId();
   const follow = (event: MouseEvent) => {
     const link = event.target instanceof Element ? event.target.closest("a") : null;
@@ -25,7 +27,7 @@ export default function Formatted({ text, pageOf, open }: MarkdownProps) {
     <div
       className="markdown"
       onClick={follow}
-      dangerouslySetInnerHTML={{ __html: markdownHtml(text, { pageOf, id }) }}
+      dangerouslySetInnerHTML={{ __html: markdownHtml(text, { pageOf, images, id }) }}
     />
   );
 }

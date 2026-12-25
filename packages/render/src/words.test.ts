@@ -3,7 +3,8 @@ import { describe, expect, it } from "vite-plus/test";
 import { markdownHtml } from "./words.ts";
 
 const PAGES: Readonly<Record<string, string>> = { "../facts/profile.md": "/n/PROFILE" };
-const html = (text: string) => markdownHtml(text, { id: "n", pageOf: (link) => PAGES[link] });
+const html = (text: string, images = true) =>
+  markdownHtml(text, { id: "n", images, pageOf: (link) => PAGES[link] });
 
 const link = (text: string) => /<a[^>]*>/.exec(html(text))?.[0];
 
@@ -65,6 +66,23 @@ describe("markdown", () => {
     expect(out).toContain("And me.");
     expect(out).toContain("Said [!TIP] in passing.");
   });
+
+  it.each([
+    ["on its own", "![A <chart>](https://example.org/a.png)"],
+    ["by reference", "![A <chart>][b]\n\n[b]: https://example.org/b.png"],
+    ["in a link", "[![A <chart>](https://example.org/a.png)](../facts/profile.md)"],
+    ["in a heading", "# ![A <chart>](https://example.org/a.png 'title')"],
+    ["in a table", "| a |\n|---|\n| ![A <chart>](https://example.org/a.png) |"],
+    ["in a list in a quote", "> - ![A <chart>](https://example.org/a.png)"],
+    ["in a footnote", "Said[^1]\n\n[^1]: ![A <chart>](https://example.org/a.png)"],
+  ])("shows what a picture %s is of, and loads nothing, when pictures are off", (_, text) => {
+    const out = html(text, false);
+    expect(out).not.toMatch(/<img|src=|example\.org/);
+    expect(out).toContain("A &lt;chart&gt;");
+  });
+
+  it("shows pictures when they are on", () =>
+    expect(html("![A chart](https://example.org/a.png)")).toContain('src="https://example.org/a.png"'));
 
   it("opens a site in a new tab, a note in this one, and links nothing where no note is", () => {
     expect(link("[site](https://example.org)")).toContain(
