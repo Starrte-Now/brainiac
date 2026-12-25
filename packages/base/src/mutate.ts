@@ -58,7 +58,6 @@ import {
   putNote,
   toldOf,
   TOMBSTONE_MS,
-  toldOf,
   usedPaths,
 } from "./notes.ts";
 import type { NoteClass, NoteRow } from "./notes.ts";

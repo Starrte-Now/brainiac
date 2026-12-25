@@ -29,6 +29,7 @@ import { diaryCases } from "./diary-cases.ts";
 import { fillCases } from "./fill-cases.ts";
 import { githubCases } from "./github-cases.ts";
 import { handoffCases } from "./handoff-cases.ts";
+import { backupCases } from "./backup-cases.ts";
 import { importCases } from "./import-cases.ts";
 import { ruleCases } from "./rule-cases.ts";
 import { ingestCases } from "./ingest-cases.ts";
@@ -179,6 +180,7 @@ export const cases: Record<string, Case> = {
   ...toolCases,
   ...githubCases,
   ...orcidCases,
+  ...backupCases,
   ...importCases,
   ...ruleCases,
   ...organizeCases,

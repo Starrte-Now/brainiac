@@ -1,5 +1,18 @@
 import { createHash } from "node:crypto";
 import {
+  askBackup,
+  BACKUP_TEXT,
+  backupView,
+  endRestore,
+  installBackup,
+  openBackup,
+  readBackup,
+  restoring,
+  sentFiles,
+  spendBackup,
+  stage,
+  startRestore,
+  takeBackup,
   addNote,
   agentSeat,
   companyName,
@@ -189,6 +202,8 @@ import type {
   Observed,
   AcceptedAll,
   Approved,
+  BackupView,
+  Restored,
   WaitingPlan,
   ChunkInput,
   Connection,
@@ -233,7 +248,9 @@ import type {
 import { DurableObject } from "cloudflare:workers";
 import { Client } from "pg";
 
+import { contents, digestOf, isSealed, readUpTo, restoreHash } from "./backup.ts";
 import { polarApp } from "./billing.ts";
+import { zipping } from "./zip.ts";
 import type { PacketFiles, PacketParts } from "./drafts.ts";
 import { asksPassages } from "./env.ts";
 import type { Env } from "./env.ts";
@@ -860,6 +877,156 @@ export class Base extends DurableObject<Env> {
     return { name: packet.name, parts, missing };
   }
 
+  async backupView(caller: Caller): Promise<(BackupView & { readonly missing: number }) | Forbidden> {
+    const refused = this.#notPerson(caller);
+    if (refused) return refused;
+    return { ...backupView(this.sql), missing: (await this.#missingFiles()).size };
+  }
+
+  /** The files the record lists whose bytes aren't in storage. A backup says so up front and names them inside. */
+  async #missingFiles(): Promise<Set<string>> {
+    const files = this.sql.all<{ sha256: string; r2Key: string }>("SELECT sha256, r2Key FROM files");
+    const there = new Set<string>();
+    let cursor: string | undefined;
+    do {
+      const page = await this.env.BLOBS.list({
+        prefix: this.#blobKey(""),
+        ...(cursor !== undefined && { cursor }),
+      });
+      for (const { key } of page.objects) there.add(key);
+      cursor = page.truncated ? page.cursor : undefined;
+    } while (cursor !== undefined);
+    return new Set(files.filter(({ r2Key }) => !there.has(r2Key)).map(({ sha256 }) => sha256));
+  }
+
+  #blobKey(sha256: string): string {
+    return `blobs/${this.ctx.id.toString()}/${sha256}`;
+  }
+
+  /** Asks for a passkey, then gives the one download it opens. */
+  startBackup(
+    caller: Caller,
+    signed?: Signed,
+  ): { readonly challenge: string } | { readonly token: string } | { readonly error: string } | Forbidden {
+    const refused = this.#notPerson(caller);
+    if (refused) return refused;
+    if (backupView(this.sql).tooLong)
+      return {
+        error: "Your notes and their versions are longer than one backup can hold. Tell the Kipi team.",
+      };
+    const now = Date.now();
+    const token = signed && openBackup(this.sql, signed.challenge, signed.signature, now);
+    return token === undefined ? { challenge: askBackup(this.sql, now) } : { token };
+  }
+
+  async backup(token: string, caller: Caller): Promise<ReadableStream | undefined> {
+    if (this.#notPerson(caller) || !spendBackup(this.sql, token, Date.now())) return undefined;
+    const [key, missing] = await Promise.all([this.dataKey(), this.#missingFiles()]);
+    const draft = takeBackup(this.sql, Date.now(), missing);
+    const open = async (id: string) => {
+      const object = await this.env.BLOBS.get(this.#blobKey(id));
+      return object ? unseal(key, new Uint8Array(await object.arrayBuffer()), `file:${id}`) : undefined;
+    };
+    const { readable, writable } = new IdentityTransformStream();
+    const send = async () => {
+      const writer = writable.getWriter();
+      try {
+        for await (const piece of zipping(contents(draft, this.env.SIGNING_SECRET, open)))
+          await writer.write(piece);
+        await writer.close();
+      } catch (error) {
+        console.error("backup stopped", error);
+        await writer.abort(error).catch(() => {});
+      }
+    };
+    this.ctx.waitUntil(send());
+    return readable;
+  }
+
+  startRestore(
+    index: { readonly digest: string; readonly seal: string },
+    caller: Caller,
+    signed?: Signed,
+  ):
+    | { readonly challenge: string }
+    | { readonly sent: Array<string> }
+    | { readonly error: string }
+    | Forbidden {
+    const refused = this.#notPerson(caller);
+    if (refused) return refused;
+    if (!backupView(this.sql).empty)
+      return { error: "A backup goes only into an empty Kipi, and this one isn't empty." };
+    const now = Date.now();
+    const challenge = restoreHash(index.digest);
+    const open = restoring(this.sql, now);
+    // Signed for already: it goes on from the files it has.
+    if (open?.digest !== index.digest || open.seal !== index.seal) {
+      if (signed?.challenge !== challenge || !startRestore(this.sql, index, signed, now))
+        return { challenge };
+      this.#scheduleAndNotify();
+    }
+    return { sent: [...sentFiles(this.sql, (id) => this.#blobKey(id)).keys()] };
+  }
+
+  async restoreFile(
+    id: string,
+    bytes: Uint8Array,
+    caller: Caller,
+  ): Promise<{ readonly sent: true } | { readonly error: string } | Forbidden> {
+    const refused = this.#notPerson(caller);
+    if (refused) return refused;
+    const { sha256, sealed } = sealFile(await this.dataKey(), bytes);
+    const r2Key = this.#blobKey(sha256);
+    return this.#onBlob(r2Key, async () => {
+      const open = restoring(this.sql, Date.now());
+      if (!open) return { error: "This restore ended. Start it again." };
+      const full = overLimit(this.sql, Date.now(), { bytes: open.bytes + bytes.byteLength });
+      if (full !== undefined) return { error: full };
+      await this.env.BLOBS.put(r2Key, sealed);
+      const still = restoring(this.sql, Date.now());
+      if (still?.digest !== open.digest) {
+        await this.#dropBlob(r2Key, sha256, sealed);
+        return { error: "This restore ended. Start it again." };
+      }
+      stage(this.sql, still, id, { sha256, r2Key, bytes: bytes.byteLength, digest: digestOf(bytes) });
+      this.#scheduleAlarm();
+      return { sent: true };
+    });
+  }
+
+  async finishRestore(
+    index: ReadableStream<Uint8Array>,
+    caller: Caller,
+  ): Promise<Restored | { readonly error: string } | Forbidden> {
+    const refused = this.#notPerson(caller);
+    if (refused) return refused;
+    const bytes = await readUpTo(index, 2 * BACKUP_TEXT);
+    const now = Date.now();
+    const open = restoring(this.sql, now);
+    if (!bytes || !open || digestOf(bytes) !== open.digest)
+      return { error: "This isn't the backup you approved. Start the restore again." };
+    const backup = readBackup(new TextDecoder().decode(bytes));
+    if ("error" in backup) return backup;
+    const before = currentSeq(this.sql);
+    const restored = installBackup(this.sql, backup, {
+      genuine: isSealed(this.env.SIGNING_SECRET, open.digest, open.seal),
+      now,
+      sent: sentFiles(this.sql, (id) => this.#blobKey(id)),
+    });
+    if ("error" in restored) return restored;
+    endRestore(this.sql, now);
+    this.changed(before);
+    return restored;
+  }
+
+  cancelRestore(caller: Caller): Forbidden | undefined {
+    const refused = this.#notPerson(caller);
+    if (refused) return refused;
+    endRestore(this.sql, Date.now());
+    this.#scheduleAndNotify();
+    return undefined;
+  }
+
   checkProfiles(): { readonly checking: number; readonly cached: number } {
     const asked = requestChecks(this.sql, Date.now());
     this.#scheduleAndNotify();
@@ -1201,7 +1368,7 @@ export class Base extends DurableObject<Env> {
     if (refused) return refused;
     const key = await this.dataKey();
     const { sha256, sealed } = sealFile(key, bytes);
-    const r2Key = `blobs/${this.ctx.id.toString()}/${sha256}`;
+    const r2Key = this.#blobKey(sha256);
     return this.#onBlob(r2Key, async (): Promise<Uploaded> => {
       const kept = getFile(this.sql, sha256) !== undefined;
       if (!kept) {
@@ -1743,7 +1910,7 @@ export class Base extends DurableObject<Env> {
     if (pdf && overLimit(this.sql, Date.now(), { notes: 1, bytes: pdf.byteLength }) === undefined) {
       const key = await this.dataKey();
       const { sha256, sealed } = sealFile(key, pdf);
-      const r2Key = `blobs/${this.ctx.id.toString()}/${sha256}`;
+      const r2Key = this.#blobKey(sha256);
       return this.#onBlob(r2Key, async () => {
         if (!getFile(this.sql, sha256)) await this.env.BLOBS.put(r2Key, sealed);
         return this.#installLink(jobId, seen, { sha256, r2Key, bytes: pdf.byteLength, key });

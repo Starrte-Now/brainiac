@@ -320,6 +320,37 @@ function openByItself(sql: Sql, sha256: string, now: number): boolean {
   return true;
 }
 
+export function insertFile(sql: Sql, row: FileRow): void {
+  sql.all(
+    `INSERT INTO files (${CURRENT}, encrypted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+    row.sha256,
+    row.r2Key,
+    row.mime,
+    row.bytes,
+    row.pages,
+    row.class,
+    row.checks,
+    row.findings,
+    row.kind,
+    row.confirmedAt,
+    row.noteId,
+    row.rev,
+    row.pipelineVersion,
+    row.uploadedBy,
+    row.path,
+    row.name,
+    row.uploadedAt,
+    row.sharedAt,
+    row.shares,
+    row.textRead,
+    row.textConsent,
+    row.deletedBy,
+    row.pageImages,
+    row.reading,
+    row.openedBy,
+  );
+}
+
 export interface Upload {
   readonly sha256: string;
   readonly r2Key: string;
@@ -390,34 +421,7 @@ export function recordUpload(sql: Sql, key: Uint8Array, upload: Upload, ctx: Con
         reading: null,
         openedBy: null,
       };
-      sql.all(
-        `INSERT INTO files (${CURRENT}, encrypted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
-        row.sha256,
-        row.r2Key,
-        row.mime,
-        row.bytes,
-        row.pages,
-        row.class,
-        row.checks,
-        row.findings,
-        row.kind,
-        row.confirmedAt,
-        row.noteId,
-        row.rev,
-        row.pipelineVersion,
-        row.uploadedBy,
-        row.path,
-        row.name,
-        row.uploadedAt,
-        row.sharedAt,
-        row.shares,
-        row.textRead,
-        row.textConsent,
-        row.deletedBy,
-        row.pageImages,
-        row.reading,
-        row.openedBy,
-      );
+      insertFile(sql, row);
       followUp(sql, row);
       const sidecar = placed(sql, row, upload.name, ctx);
       openByItself(sql, row.sha256, ctx.now);

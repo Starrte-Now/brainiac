@@ -88,6 +88,25 @@ export { CLIENT_SHOWS } from "./forms.ts";
 export { handoff, type Handoff } from "./handoff.ts";
 export { notePrivacy, type NotePrivacy, type PrivacyNoteRef } from "./privacy.ts";
 export { writeDiary, type Written } from "./day-notes.ts";
+export {
+  backupView,
+  BACKUP_TEXT,
+  askBackup,
+  endRestore,
+  installBackup,
+  openBackup,
+  restoring,
+  sentFiles,
+  spendBackup,
+  stage,
+  startRestore,
+  readBackup,
+  takeBackup,
+  type Backup,
+  type BackupDraft,
+  type BackupView,
+  type Restored,
+} from "./backup.ts";
 export { repoKey, type DiaryWork, type Logged, type WorkMonth } from "./diary.ts";
 export {
   GITHUB_ACTOR,
