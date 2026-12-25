@@ -148,14 +148,23 @@ const slug = (text: string) =>
     .slice(0, 60)
     .replace(/-$/, "");
 
+export const notePaths = (sql: Sql): Array<string> =>
+  sql.all<{ path: string }>("SELECT path FROM notes WHERE deletedAt IS NULL").map((row) => row.path);
+
+/** A deleted file keeps its place until it is purged, since bringing its note back brings it back too. */
+export const filePaths = (sql: Sql): Array<string> =>
+  sql.all<{ path: string }>("SELECT path FROM files WHERE path IS NOT NULL").map((row) => row.path);
+
+/** Every place a note or a file has. The two share one folder, so neither may take the other's. */
+export const usedPaths = (sql: Sql): Array<string> => [...notePaths(sql), ...filePaths(sql)];
+
 function takenPaths(sql: Sql): Array<string> {
-  const live = sql.all<{ path: string }>("SELECT path FROM notes WHERE deletedAt IS NULL").map((r) => r.path);
   const proposed = sql
     .all<{ patch: Json<ReadonlyArray<PlanItem>> }>(
       "SELECT patch FROM proposals WHERE status = 'open' AND kind = 'change'",
     )
     .flatMap((row) => fromJson(row.patch).map((item) => item.path));
-  return [...live, ...proposed];
+  return [...usedPaths(sql), ...proposed];
 }
 
 export function freePath(sql: Sql, type: string, name: string, id: string): string {

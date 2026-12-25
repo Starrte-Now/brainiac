@@ -16,7 +16,7 @@ import { alsoRequested, unused } from "./approvals.ts";
 import { connectionOf } from "./connections.ts";
 import { mutate, propose } from "./mutate.ts";
 import type { Context, MutationResult } from "./mutate.ts";
-import { getNote, TOMBSTONE_MS } from "./notes.ts";
+import { getNote, TOMBSTONE_MS, usedPaths } from "./notes.ts";
 import type { NoteRow } from "./notes.ts";
 import { proposalNotes } from "./proposals.ts";
 import { project } from "./project.ts";
@@ -397,11 +397,7 @@ function apply(sql: Sql, message: Mutate, ctx: Context, reader: Principal): Resu
       return { ...done, ok: false, restoreFailure: { gone: true } };
     if (reader.selection && change.rename !== undefined)
       return { ...done, ok: false, error: "Move this note on the site." };
-    const paths = new Set(
-      sql
-        .all<{ path: string }>("SELECT path FROM notes WHERE deletedAt IS NULL")
-        .map(({ path }) => pathKey(path)),
-    );
+    const paths = new Set(usedPaths(sql).map(pathKey));
     const alternate = (rename: number) => `${current.path.replace(/\.md$/i, "")}-restored-${rename}.md`;
     const path = change.rename === undefined ? current.path : alternate(change.rename);
     if (paths.has(pathKey(path))) {
