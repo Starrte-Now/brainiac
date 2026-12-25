@@ -108,4 +108,16 @@ describe("what loads at startup", () => {
     expect(files.size).toBeLessThanOrEqual(8);
     expect(files.has("apps/cli/src/mcp.ts")).toBe(true);
   });
+
+  it("loads no package for the CLI's hook, which runs before every tool call an agent makes", () => {
+    const { packages } = loadedAtStartup("apps/cli/src/hook.ts");
+    expect([...packages].filter((name) => !name.startsWith("node:"))).toEqual([]);
+  });
+
+  it("splits the compiled CLI, so a command never waits for the code of the others", () => {
+    const { scripts } = S.decodeSync(S.fromJsonString(S.Struct({ scripts: S.Struct({ build: S.String }) })))(
+      readFileSync(join(ROOT, "apps/cli/package.json"), "utf8"),
+    );
+    expect(scripts.build).toContain("--compile --splitting");
+  });
 });

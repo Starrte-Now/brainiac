@@ -6,7 +6,7 @@
   },
   "type": "module",
   "scripts": {
-    "build": "bun build --compile src/main.ts src/embed-worker.ts src/embed-thread.ts --outfile dist/kipi",
+    "build": "bun build --compile --splitting src/main.ts src/embed-worker.ts src/embed-thread.ts --outfile dist/kipi",
     "typecheck": "effect-tsgo tsc -p .",
     "test": "vp test run --dir ."
   },

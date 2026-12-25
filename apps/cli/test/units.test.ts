@@ -28,8 +28,7 @@ import {
   otherSyncTools,
   unplaceable,
 } from "../src/guards.ts";
-import type { ToolCall } from "../src/hook.ts";
-import { refusal, slashed } from "../src/hook.ts";
+import { refusal, toolCall, slashed } from "../src/hook.ts";
 import { logout, startLogin } from "../src/login.ts";
 import type { Waiting } from "../src/login.ts";
 import { serveStdio } from "../src/mcp.ts";
@@ -233,7 +232,7 @@ describe("kipi hook", () => {
   mkdirSync(code);
   symlinkSync(join(vault, "identity"), join(code, "ids"), "junction");
   afterAll(() => rmSync(home, { recursive: true, force: true }));
-  const check = (tool_name: string, tool_input: ToolCall["tool_input"], cwd = code) =>
+  const check = (tool_name: string, tool_input: object, cwd = code) =>
     refusal({ tool_name, tool_input, cwd }, vault, { home });
 
   it.each(SENSITIVE_AREAS)("keeps agents from reading %s off the disk", (area) => {
@@ -241,7 +240,7 @@ describe("kipi hook", () => {
   });
 
   it("refuses edits and shell commands anywhere in the vault", () => {
-    const calls: Array<[string, ToolCall["tool_input"], string?]> = [
+    const calls: Array<[string, object, string?]> = [
       ["Edit", { file_path: join(vault, "facts/roles/acme-intern-2025.md") }],
       ["MultiEdit", { file_path: "~/kipi/me.md" }],
       ["Write", { file_path: join(vault, "new/folder/a.md") }],
@@ -278,7 +277,7 @@ describe("kipi hook", () => {
   });
 
   it("refuses reads of sensitive folders, vault documents and the inbox, and searches that reach them", () => {
-    const calls: Array<[string, ToolCall["tool_input"], string?]> = [
+    const calls: Array<[string, object, string?]> = [
       ["Read", { file_path: join(vault, "identity/passport.md") }],
       ["Read", { file_path: join(vault, "facts/tests/ielts-2026-11.md") }],
       ["Read", { file_path: join(vault, "facts/education/bsc-northvale.md") }],
@@ -309,7 +308,7 @@ describe("kipi hook", () => {
   });
 
   it("lets everything else through", () => {
-    const calls: Array<[string, ToolCall["tool_input"], string?]> = [
+    const calls: Array<[string, object, string?]> = [
       ["Read", { file_path: join(vault, "facts/roles/acme-intern-2025.md") }],
       ["Read", { file_path: join(code, "main.ts") }],
       ["Read", { file_path: join(code, "files/main.ts") }],
@@ -357,6 +356,20 @@ describe("kipi hook", () => {
     expect(refused.status).toBe(2);
     expect(refused.stderr).toMatch(/inbox holds sensitive notes/);
     expect(run(false).status).toBe(0);
+  });
+
+  it("takes only a whole tool call, so a changed format fails loudly instead of letting everything through", () => {
+    const call = { tool_name: "Read", tool_input: { file_path: "a.md" }, cwd: code };
+    expect(toolCall(JSON.stringify({ session_id: "s", ...call }))).toEqual(call);
+    for (const broken of [
+      null,
+      [],
+      { ...call, tool_name: undefined },
+      { ...call, tool_input: null },
+      { ...call, tool_input: "a.md" },
+      { ...call, cwd: 1 },
+    ])
+      expect(() => toolCall(JSON.stringify(broken)), JSON.stringify(broken)).toThrow(/needs a tool call/);
   });
 });
 
