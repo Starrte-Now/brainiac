@@ -244,7 +244,7 @@ export function FilePage({ fileId }: { readonly fileId: string }) {
                   onDeleted={leave}
                 />
                 <Link to="/n/$noteId" params={{ noteId: sidecar.id }}>
-                  Privacy and more
+                  Move or change privacy
                 </Link>
                 <SyncState client={client} noteId={sidecar.id} />
               </section>

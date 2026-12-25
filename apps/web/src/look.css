@@ -765,6 +765,13 @@ select:focus {
   padding: 10px 14px;
   border-radius: 14px;
 }
+/* Unpositioned, so its ::after covers the row: all of what lights up under the pointer opens the item. */
+.item > .headline {
+  position: static;
+}
+.item .headline > * {
+  position: relative;
+}
 .item .headline {
   flex: 1;
   min-width: 0;
@@ -775,6 +782,7 @@ select:focus {
   content: "";
   position: absolute;
   inset: 0;
+  z-index: 1;
 }
 .item small {
   display: block;
@@ -793,16 +801,15 @@ select:focus {
   font: 600 27px / 1 var(--display);
   letter-spacing: -0.035em;
 }
-.row-hover {
-  border-radius: 14px;
-  background: var(--bg-raised);
-}
 .mark-icon {
   display: inline-grid;
   place-items: center;
   width: 20px;
   flex: none;
   color: var(--fg-faint);
+}
+.item > .mark-icon {
+  z-index: 1;
 }
 [data-mark="checked"] .mark-icon {
   color: var(--ok);
@@ -921,15 +928,21 @@ select:focus {
 .more {
   border-top: 1px solid var(--border);
 }
-.more > summary {
-  display: flex;
-  align-items: center;
-  min-height: 60px;
-  color: var(--fg-muted);
-  cursor: pointer;
+.note-manage {
+  padding-top: 22px;
+  border-top: 1px solid var(--border);
 }
-.more > summary:hover {
-  color: var(--fg);
+.note-manage > .choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.note-manage > .choices > button[aria-expanded="true"] {
+  background: var(--bg-hover);
+}
+.note-manage > .chosen {
+  padding-top: 20px;
+  scroll-margin-bottom: 24px;
 }
 .requirements {
   padding: 0 0 26px;
@@ -1301,10 +1314,10 @@ button.line:not(.switch, .primary, .ghost, .image):hover {
   }
 }
 /* The whole row is what Enter opens, so the outline goes around it. */
-.item:has(.row-hover) [data-line]:focus-visible {
+.record-list [data-line]:focus-visible {
   outline: none;
 }
-.item:has([data-line]:focus-visible) .row-hover {
+.record-list .item:has([data-line]:focus-visible) {
   outline: 2px solid var(--accent);
 }
 [data-line] {
@@ -2821,7 +2834,7 @@ button.title-edit:active:not(:disabled) {
 .badge {
   display: inline-block;
 }
-.more > .path {
+.note-manage .path {
   margin: 0 0 18px;
   color: var(--fg-muted);
   font: 400 16px / 1.5 var(--font);
@@ -3527,11 +3540,6 @@ button.pile-of:not(.ghost)[data-size="count"] {
   padding: 0 14px;
   font: 500 var(--small) var(--font);
 }
-.note-actions[aria-label="Delete"] > button {
-  margin-left: -18px;
-  background: none;
-  color: var(--fg-muted);
-}
 @media (max-width: 760px) {
   .fields > .from {
     grid-template-columns: 104px minmax(0, 1fr);
@@ -3951,11 +3959,10 @@ button.shelved-open:hover:not(.primary) {
   min-height: 48px;
   padding-block: 8px;
 }
-.record-list .item[data-open] {
+/* An opened row half covers the one below, which fades out from under it. */
+.record-list .item[data-covers] {
   z-index: 1;
-}
-/* What an opened row half covers fades out from under it. */
-.record-list .item[data-open] .row-hover {
+  background: var(--bg-raised);
   box-shadow: 0 12px 12px -2px var(--bg);
 }
 .record-list .name {
@@ -5269,20 +5276,6 @@ button.reader-copy {
 /* What a press reveals opens from the line that was pressed, and closes faster than it opened. */
 :root {
   interpolate-size: allow-keywords;
-}
-.more::details-content {
-  height: 0;
-  overflow: clip;
-  opacity: 0;
-  transition:
-    height 180ms var(--ease),
-    opacity 120ms ease,
-    content-visibility 180ms allow-discrete;
-}
-.more[open]::details-content {
-  height: auto;
-  opacity: 1;
-  transition-duration: 240ms, 200ms, 240ms;
 }
 .timeline li {
   overflow: clip;

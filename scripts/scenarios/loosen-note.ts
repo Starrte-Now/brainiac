@@ -62,7 +62,7 @@ export default {
       name: "the note's page says why it is sensitive, and her passkey makes it normal so the agent reads it",
       run: async (page, { agent }) => {
         const rail = privacyRail(page);
-        await page.getByText("Move, privacy, delete").click();
+        await page.getByRole("button", { name: "Privacy", exact: true }).click();
         await rail.getByText("Holds grade field").waitFor();
         await rail.getByText("grade", { exact: true }).waitFor();
 

@@ -331,3 +331,41 @@ it("opens a note as its own page on a phone", async () => {
   await expect.poll(() => screen.router.state.location.pathname).toBe(`/n/${id(0)}`);
   expect(panels()).toBe(0);
 });
+
+it("opens an item from anywhere in the row that lights up, not only from its words", async () => {
+  const { screen, line } = await beside();
+  await using _ = screen;
+  await expect.element(line("Piece 1")).toBeVisible();
+  await line("Piece 1").hover();
+  const link = line("Piece 1").element();
+  const lit = () => link.closest(".rows")?.querySelector(".row-hover[data-on]")?.getBoundingClientRect();
+  const row = link.closest("li")?.getBoundingClientRect();
+  await expect.poll(() => lit()?.top).toBe(row?.top);
+  expect(lit()?.height).toBe(row?.height);
+  if (!row) throw new Error("no row");
+  const middle = row.left + row.width / 2;
+  for (const [x, y] of [
+    [middle, row.top + 2],
+    [middle, row.bottom - 2],
+    [row.left + 6, row.top + row.height / 2],
+    [row.right - 6, row.top + row.height / 2],
+  ] as const)
+    expect(document.elementFromPoint(x, y)?.closest("a"), `${x}, ${y}`).toBe(link);
+});
+
+it("offers Move, Privacy and Delete as buttons at the end of a note", async () => {
+  const { screen, line, title } = await beside();
+  await using _ = screen;
+  await line("Piece 0").click();
+  await expect.element(title("Piece 0")).toBeVisible();
+  const manage = screen.getByRole("region", { name: "Manage this note" });
+  const move = manage.getByRole("button", { name: "Move", exact: true }).first();
+  await expect.element(manage.getByRole("button", { name: "Delete" })).toBeVisible();
+  await expect.element(manage.getByLabelText("Folder")).not.toBeInTheDocument();
+  await move.click();
+  await expect.element(move).toHaveAttribute("aria-expanded", "true");
+  await expect.element(manage.getByText("Kept at facts/piano-0.md")).toBeVisible();
+  await manage.getByRole("button", { name: "Privacy" }).click();
+  await expect.element(move).toHaveAttribute("aria-expanded", "false");
+  await expect.element(manage.getByRole("button", { name: "Make sensitive" })).toBeInViewport({ ratio: 1 });
+});
