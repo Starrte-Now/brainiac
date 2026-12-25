@@ -1,13 +1,19 @@
 import { useCallback, useState } from "react";
+import type { CSSProperties } from "react";
 
-import { lanesOf, yearOf } from "../years.ts";
-import type { Years } from "../years.ts";
+import { layOut } from "../years.ts";
+import type { Drawn, Laid, Moment, Years } from "../years.ts";
 import { NoteLink } from "./Beside.tsx";
+import { Hint } from "./Hint.tsx";
 
+const BAR = 34;
 const LANE = 38;
-const SHOWN = 5;
+/** How far apart things that happened close together stack. */
+const LEVEL = 15;
+const SMALL = 20;
+const SHOWN = 8;
 
-const FONT = '500 15px "Funnel Sans Variable", system-ui, sans-serif';
+const FONT = '500 14px "Funnel Sans Variable", system-ui, sans-serif';
 let ruler: CanvasRenderingContext2D | null | undefined;
 function textWidth(text: string) {
   ruler ??= document.createElement("canvas").getContext("2d");
@@ -16,16 +22,52 @@ function textWidth(text: string) {
   return ruler.measureText(text).width;
 }
 
-/** The record laid out in years: what lasted as bars, what happened as points, and what's still to come. */
+const heightOf = ({ row, lanes }: Laid) =>
+  row.of === "place" ? lanes * LANE - (LANE - BAR) : Math.max(BAR, 13 + lanes * LEVEL);
+
+/** When a thing on a row ended. A pile isn't one thing, and says its own. */
+const endOf = (drawn: Drawn) => (drawn.as === "pile" ? 0 : drawn.moment.to);
+
+const until = ({ row }: Laid) => Math.max(...row.moments.map(({ to }) => to));
+
+/** The rows that fit. Places left longest ago go first, and what happened is always kept. */
+function shortened(rows: ReadonlyArray<Laid>): ReadonlyArray<Laid> {
+  if (rows.length <= SHOWN + 1) return rows;
+  const oldest = new Set(
+    rows
+      .filter(({ row }) => row.of === "place")
+      .toSorted((a, b) => until(a) - until(b))
+      .slice(0, rows.length - SHOWN),
+  );
+  return rows.filter((row) => !oldest.has(row));
+}
+
+function placeOf(drawn: Drawn, kind: Laid["row"]["of"], height: number): CSSProperties {
+  const { left, lane } = drawn;
+  if (drawn.as === "bar" || drawn.as === "year") return { left, width: drawn.width, top: lane * LANE };
+  if (drawn.as === "pile")
+    return drawn.size === "dots"
+      ? { left, top: 0, height }
+      : { left, top: (height - SMALL) / 2, height: SMALL };
+  if (drawn.as === "flag") return { left, top: 5 };
+  return { left, top: kind === "place" ? lane * LANE + 10 : height - 23 - lane * LEVEL };
+}
+
+const said = (name: string, when: string) => (
+  <>
+    {name}
+    <small>{when}</small>
+  </>
+);
+
+/** The record laid out in years: what lasted as bars, what happened as dots, and what's still to come. */
 export function Timeline({
   years,
-  now,
   beside,
   open,
   onPoint,
 }: {
   readonly years: Years;
-  readonly now: number;
   /** Whether a note opens beside the record, and the one that is open there. */
   readonly beside: boolean;
   readonly open: string | undefined;
@@ -33,59 +75,137 @@ export function Timeline({
 }) {
   const [width, setWidth] = useState(0);
   const [all, setAll] = useState(false);
+  const [picked, setPicked] = useState<number>();
   const measure = useCallback((element: HTMLElement | null) => {
     if (!element) return;
     const sized = new ResizeObserver(([entry]) => entry && setWidth(entry.contentRect.width));
     sized.observe(element);
     return () => sized.disconnect();
   }, []);
-  const { from, to } = years;
-  const placed = width > 0 ? lanesOf(years, width, textWidth) : [];
-  const lanes = Math.max(0, ...placed.map(({ lane }) => lane + 1));
-  const shown = all ? lanes : Math.min(lanes, SHOWN);
-  const today = ((yearOf(new Date(now).toISOString()) ?? to) - from) / (to - from);
-  // As many years as fit are named, always whole steps from the first.
-  const step = Math.max(1, Math.ceil(((to - from) * 54) / Math.max(width, 1)));
-  const named = Array.from(
-    { length: Math.floor((to - from - 0.5) / step) + 1 },
-    (_, i) => from + i * step,
-  ).filter(
-    // A year too near the end to be read in full isn't named.
-    (year) => ((to - year) / (to - from)) * width > 40,
-  );
+  const year = picked !== undefined && picked >= years.from && picked < years.to ? picked : years.latest;
+  const laid = layOut(years, year, width, textWidth);
+  const fewer = shortened(laid.rows);
+  const rows = width === 0 ? [] : all ? laid.rows : fewer;
+  const opened = laid.years.find((one) => one.year === year);
+  // Beside the year's own name, if there's room for both.
+  const sayToday = opened !== undefined && laid.now - opened.left > 110 && Math.floor(years.now) === year;
+
+  const link = (moment: Moment, label: string) => ({
+    noteId: moment.noteId,
+    beside,
+    open,
+    className: "moment",
+    "data-going": moment.going || undefined,
+    "data-loose": moment.loose || undefined,
+    "data-untitled": moment.untitled || undefined,
+    "aria-label": [moment.name, label, moment.when].join(", "),
+    onPointerEnter: () => onPoint(moment.noteId),
+    onFocus: () => onPoint(moment.noteId),
+  });
+
   return (
-    <section className="timeline" aria-label="Your years">
-      <div className="timeline-field" ref={measure} style={{ height: shown * LANE + 34 }}>
-        {named.map((year) => (
-          <span key={year} className="year" style={{ left: `${((year - from) / (to - from)) * 100}%` }}>
-            {year}
-          </span>
-        ))}
-        <span className="now" style={{ left: `${today * 100}%` }} aria-hidden />
-        <ul>
-          {placed
-            .filter(({ lane }) => lane < shown)
-            .map(({ moment, name, lane, left, width: size, label, room }) => (
-              <li key={moment.noteId} style={{ left, top: lane * LANE, width: size }}>
-                <NoteLink
-                  noteId={moment.noteId}
-                  beside={beside}
-                  open={open}
-                  className="moment"
-                  data-kind={moment.kind}
-                  data-type={moment.kind === "span" ? moment.type : undefined}
-                  data-label={label}
-                  onPointerEnter={() => onPoint(moment.noteId)}
-                  onFocus={() => onPoint(moment.noteId)}
-                >
-                  <i aria-hidden />
-                  <span style={{ maxWidth: Math.ceil(room) }}>{name}</span>
-                </NoteLink>
-              </li>
+    <section
+      className="timeline"
+      aria-label="Your years"
+      data-slides={picked !== undefined || undefined}
+      data-all={all || undefined}
+    >
+      <div className="charted">
+        <div className="years" ref={measure}>
+          {width > 0 &&
+            laid.years.map((one) => (
+              <button
+                key={one.year}
+                type="button"
+                className="year"
+                aria-pressed={one.year === year}
+                aria-label={`${one.year}`}
+                style={{ left: one.left, width: one.width }}
+                onClick={() => setPicked(one.year)}
+              >
+                {one.named && one.year}
+              </button>
             ))}
+        </div>
+        <ul>
+          {rows.map((one) => {
+            const { row, drawn } = one;
+            const height = heightOf(one);
+            const last = drawn.toSorted((a, b) => endOf(a) - endOf(b)).at(-1);
+            // A name is said once: beside the row only when it isn't on what's drawn there.
+            const unsaid = last?.as === "bar" && last.text === undefined;
+            const sum = unsaid ? last.moment.name : last?.as === "year" && drawn.length === 1 ? "" : row.sum;
+            return (
+              <li key={`${row.of} ${row.label}`}>
+                <div className="whose">
+                  <span>
+                    {row.label}
+                    {row.moments.some(({ untitled }) => untitled) && <i className="dot" aria-hidden />}
+                  </span>
+                  {sum && sum !== row.label && <small>{sum}</small>}
+                </div>
+                <div className="lanes" style={{ height }}>
+                  {drawn.map((thing) => {
+                    const style = placeOf(thing, row.of, height);
+                    if (thing.as === "pile")
+                      return (
+                        <Hint
+                          key={thing.year}
+                          hint={said(
+                            `${row.label} in ${thing.year}`,
+                            thing.moments.map(({ name }) => name).join(", "),
+                          )}
+                          render={
+                            <button
+                              type="button"
+                              className="pile-of"
+                              data-size={thing.size}
+                              style={style}
+                              aria-label={`${row.label} in ${thing.year}: ${thing.moments.length}`}
+                              onClick={() => setPicked(thing.year)}
+                            />
+                          }
+                        >
+                          {thing.size !== "count" &&
+                            thing.moments
+                              .slice(0, thing.size === "dots" ? 3 : 1)
+                              .map(({ noteId }) => <i key={noteId} />)}
+                          {thing.size !== "dot" && thing.moments.length}
+                        </Hint>
+                      );
+                    const { moment } = thing;
+                    const text = "text" in thing ? thing.text : undefined;
+                    return (
+                      <Hint
+                        key={moment.noteId}
+                        hint={said(moment.name, moment.when)}
+                        render={
+                          <NoteLink
+                            {...link(moment, row.label)}
+                            data-as={thing.as}
+                            data-tight={
+                              ("width" in thing && textWidth(text ?? "") > thing.width - 22) || undefined
+                            }
+                            style={style}
+                          />
+                        }
+                      >
+                        {text !== undefined && <span>{text}</span>}
+                      </Hint>
+                    );
+                  })}
+                </div>
+              </li>
+            );
+          })}
         </ul>
+        <div className="timeline-now" aria-hidden>
+          {width > 0 && (
+            <span style={{ left: Math.min(laid.now, width - 2) }}>{sayToday && <b>Today</b>}</span>
+          )}
+        </div>
       </div>
-      {lanes > SHOWN && (
+      {fewer.length < laid.rows.length && (
         <button type="button" className="ghost" onClick={() => setAll(!all)}>
           {all ? "Show fewer" : "Show all of it"}
         </button>

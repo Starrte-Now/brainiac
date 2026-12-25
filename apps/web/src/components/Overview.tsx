@@ -408,7 +408,7 @@ export function Overview() {
       {groups.length > 1 && <Kinds groups={groups} />}
       {kind === undefined && <Checklist items={items} files={files.length} />}
       {kind === undefined && years && (
-        <Timeline years={years} now={now} beside={beside} open={openNote} onPoint={point} />
+        <Timeline years={years} beside={beside} open={openNote} onPoint={point} />
       )}
       <div className="record-list">
         {open.map(([type, group], index) => (

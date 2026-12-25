@@ -1,7 +1,8 @@
 import type { Fields, Item } from "@kipi/core";
+import { ulid } from "@kipi/core";
 import { describe, expect, it } from "vite-plus/test";
 
-import { lanesOf, yearOf, yearsOf } from "./years.ts";
+import { layOut, widthsOf, yearOf, yearsOf } from "./years.ts";
 
 const NOW = Date.UTC(2026, 11, 23);
 
@@ -26,7 +27,16 @@ const record = (
     NOW,
   );
 
-const role = (data: Fields) => ({ type: "Role", headline: "Engineer", data });
+const role = (org: string, headline: string, data: Fields) => ({
+  type: "Role",
+  headline: `${headline} · ${org}`,
+  data: { org, ...data },
+});
+const paper = (headline: string, data: Fields) => ({ type: "Paper", headline, data });
+const apply = (headline: string, deadline: string) => ({ type: "Application", headline, data: { deadline } });
+const sat = (headline: string, date: string) => ({ type: "TestScore", headline, data: { date } });
+const kinds = (years: ReturnType<typeof record>) =>
+  years?.rows.map(({ label, moments }) => [label, moments.map(({ name, kind }) => `${kind} ${name}`)]);
 
 describe("the years of a record", () => {
   it("reads a day, a month or a year", () => {
@@ -37,36 +47,94 @@ describe("the years of a record", () => {
     expect(yearOf(7)).toBeUndefined();
   });
 
-  it("draws what lasted, what happened and the deadline ahead, with its score in the name", () => {
+  it("gives each place a row in the order they began, then what happened, then what's ahead", () => {
     const years = record({
-      bsc: {
-        type: "Education",
-        headline: "BSc Computer Science · Northvale University · 2021–2025",
-        data: { start: "2021-09-01", end: "2025-06-30" },
-      },
+      tum: { type: "Application", headline: "TUM MSc", data: { deadline: "2027-05-31" } },
       ielts: {
         type: "TestScore",
         headline: "ielts-academic · 8.0 · 2026-11-02",
         data: { date: "2026-11-02" },
       },
-      tum: { type: "Application", headline: "TUM MSc", data: { deadline: "2027-05-31" } },
-      paper: { type: "Document", headline: "Transcript", data: { issued: "2019-01-01", date: "2019-01-01" } },
+      lead: role("Acme Robotics", "Lead", { start: "2026-03", current: true }),
+      intern: role("Acme Robotics", "Intern, Acme Robotics", { start: "2025-07", end: "2025-09" }),
+      bsc: {
+        type: "Education",
+        headline: "BSc Computer Science · Northvale University · 2021–2025",
+        data: { institution: "Northvale University", start: "2021-09-01", end: "2025-06-30" },
+      },
+      scan: { type: "Document", headline: "Transcript", data: { issued: "2019-01-01", date: "2019-01-01" } },
     });
-    expect(years?.moments.map(({ kind, name }) => [kind, name])).toEqual([
-      ["span", "BSc Computer Science"],
-      ["day", "IELTS Academic 8.0"],
-      ["deadline", "TUM MSc"],
+    expect(kinds(years)).toEqual([
+      ["Northvale University", ["span BSc Computer Science"]],
+      ["Acme Robotics", ["span Intern", "span Lead"]],
+      ["Tests", ["day IELTS Academic 8.0"]],
+      ["Applying to", ["deadline TUM MSc"]],
     ]);
-    expect([years?.from, years?.to]).toEqual([2021, 2028]);
+    expect([years?.from, years?.to, years?.latest]).toEqual([2021, 2028, 2026]);
+  });
+
+  it("dates a paper by its DOI when the note has no date of its own, and counts first authorship", () => {
+    const years = record({
+      a: paper("Leaf disease", { position: 1, synced: { published: "2025-06-27" } }),
+      b: paper("Bird calls", { position: 2, published: "2026-01", synced: { published: "2026" } }),
+      c: paper("In press", { position: 1 }),
+    });
+    expect(years?.rows).toMatchObject([
+      {
+        label: "Papers",
+        sum: "2 out, 1 as first author",
+        moments: [{ when: "27 June 2025" }, { when: "January 2026", loose: false }],
+      },
+    ]);
+  });
+
+  it("leaves out a fact dated the day it was written down, but never an award", () => {
+    const at = Date.UTC(2026, 11, 20);
+    const today = { date: "2026-12-20" };
+    const years = record({
+      [ulid(at)]: { type: "Fact", headline: "Stars on GitHub", data: { ...today, tags: ["stats"] } },
+      [ulid(at + 1)]: { type: "Fact", headline: "Best poster", data: { ...today, tags: ["award"] } },
+      [ulid(at + 2)]: { type: "Fact", headline: "Grade 8 piano", data: { date: "2024-05-02" } },
+    });
+    expect(kinds(years)).toEqual([
+      ["Awards", ["day Best poster"]],
+      ["Facts", ["day Grade 8 piano"]],
+    ]);
+  });
+
+  it("says the next deadline and the last test beside their rows", () => {
+    const years = record({
+      far: apply("TUM MSc", "2027-05-31"),
+      near: apply("Kestrel Scholarship", "2027-01-15"),
+      old: sat("gre · 325", "2025-02-02"),
+      latest: sat("ielts-academic · 8.0", "2026-11-02"),
+    });
+    expect(years?.rows.map(({ sum }) => sum)).toEqual([
+      "Last: IELTS Academic 8.0",
+      "Next: Kestrel Scholarship",
+    ]);
+  });
+
+  it("asks for a title the note says isn't known", () => {
+    const years = record({
+      a: role("Acme Robotics", "Title not stated", { start: "2025-01", current: true }),
+      b: role("Fjordlast", "Not known for his cooking, cook", { start: "2024-01", end: "2024-06" }),
+    });
+    expect(years?.rows.map(({ moments }) => moments[0])).toMatchObject([
+      { untitled: false },
+      { name: "Add a title", untitled: true },
+    ]);
   });
 
   it("never invents an end: a role with none is only its first day, unless the note says it's current", () => {
     const years = record({
-      past: role({ start: "2020-01" }),
-      now: role({ start: "2022-01", current: true }),
+      past: role("Harbour General", "Nurse", { start: "2020-01" }),
+      now: role("St Brannock's", "Ward manager", { start: "2022-01", current: true }),
     });
-    expect(years?.moments.map((moment) => moment.kind)).toEqual(["day", "span"]);
-    expect(years?.moments[1]).toMatchObject({ to: yearOf("2026-12-23") });
+    expect(years?.rows.map(({ moments }) => moments[0])).toMatchObject([
+      { kind: "day", when: "since January 2020" },
+      { kind: "span", going: true, to: yearOf("2026-12-23"), when: "January 2022 to now" },
+    ]);
   });
 
   it("leaves out a replaced score and a deadline that has passed, and stays away with one thing to show", () => {
@@ -78,38 +146,116 @@ describe("the years of a record", () => {
       }),
     ).toBeUndefined();
   });
+
+  it("opens on the last year something happened, not on a new year that is still empty", () => {
+    const years = record({
+      a: role("Fjordlast", "Engineer", { start: "2019-04", current: true }),
+      b: paper("Leaf disease", { published: "2024-06" }),
+    });
+    expect(years?.latest).toBe(2024);
+  });
 });
 
-describe("placing them", () => {
-  const years = {
-    from: 2020,
-    to: 2030,
-    moments: [
-      { kind: "span", noteId: "a", name: "Long", type: "Education", from: 2020, to: 2026 },
-      { kind: "day", noteId: "b", name: "Meets it", from: 2024 },
-      { kind: "day", noteId: "c", name: "At the edge", from: 2029.9 },
-    ],
-  } as const;
+const wide = (text: string) => text.length * 7;
+const draw = (notes: Parameters<typeof record>[0], open: number, width = 700) => {
+  const years = record(notes);
+  if (!years) throw new Error("nothing to draw");
+  return layOut(years, open, width, wide);
+};
 
-  it("gives touching things their own lines, and turns a name back from the edge", () => {
-    const placed = lanesOf(years, 1000, () => 90);
-    expect(placed.map(({ lane, label }) => [lane, label])).toEqual([
-      [0, "inside"],
-      [1, "right"],
-      [0, "left"],
+describe("placing them", () => {
+  it("fills the width, with the open year widest and every year reachable, however many there are", () => {
+    const long = { from: 2010, to: 2027, now: 2026.9, latest: 2026, rows: [] };
+    for (const width of [340, 700])
+      for (const open of [2010, 2018, 2026]) {
+        const years = widthsOf(long, open, width);
+        expect(years.at(0)?.left).toBe(0);
+        for (const [i, { left, width: own }] of years.entries())
+          expect(left + own).toBeCloseTo(years[i + 1]?.left ?? width);
+        expect(years.find(({ year }) => year === open)).toMatchObject({ named: true });
+        expect(Math.max(...years.map((year) => year.width))).toBeGreaterThanOrEqual(width / 2);
+        const named = years.filter((year) => year.named);
+        for (const [i, { left }] of named.entries())
+          expect((named[i + 1]?.left ?? Infinity) - left).toBeGreaterThanOrEqual(46);
+      }
+  });
+
+  it("puts one job after another on one line, and jobs held together on their own", () => {
+    const { rows } = draw(
+      {
+        intern: role("Acme", "Intern", { start: "2026-02", end: "2026-03" }),
+        engineer: role("Acme", "Engineer", { start: "2026-03", end: "2026-08" }),
+        tutor: role("Acme", "Tutor", { start: "2026-04", end: "2026-10" }),
+      },
+      2026,
+    );
+    expect(rows[0]?.lanes).toBe(2);
+    const [intern, engineer, tutor] = rows[0]?.drawn ?? [];
+    expect([intern?.lane, engineer?.lane, tutor?.lane]).toEqual([0, 0, 1]);
+    // They share March, and meet in the middle of it rather than overlap.
+    if (intern?.as !== "bar") throw new Error("not a bar");
+    expect(intern.left + intern.width).toBeLessThanOrEqual(engineer?.left ?? 0);
+  });
+
+  it("names a bar in what fits: all of it, what comes before the comma, or nothing", () => {
+    const notes = {
+      a: role("Acme", "Team Lead, Platform and Deployments", { start: "2026-01", end: "2026-04" }),
+      b: role("Fjordlast", "Engineer", { start: "2025-01", end: "2025-12" }),
+    };
+    const text = (open: number, width: number) => {
+      const drawn = draw(notes, open, width).rows.flatMap((row) => row.drawn);
+      return drawn.map((one) => (one.as === "bar" ? one.text : one.as));
+    };
+    expect(text(2026, 1200)).toEqual(["Engineer", "Team Lead, Platform and Deployments"]);
+    expect(text(2026, 700)).toEqual(["Engineer", "Team Lead"]);
+    expect(text(2025, 300)).toEqual(["Engineer", undefined]);
+  });
+
+  it("piles up a folded year, and stacks what's too close to stand side by side in the open one", () => {
+    const notes = {
+      a: paper("One", { published: "2025-12-19" }),
+      b: paper("Two", { published: "2025-12-19" }),
+      c: paper("Three", { published: "2026-03-01" }),
+    };
+    expect(draw(notes, 2026).rows[0]?.drawn).toMatchObject([
+      { as: "pile", year: 2025, moments: [{ name: "One" }, { name: "Two" }] },
+      { as: "dot", moment: { name: "Three" } },
+    ]);
+    expect(draw(notes, 2025).rows[0]?.drawn.map(({ as, lane }) => [as, lane])).toEqual([
+      ["dot", 0],
+      ["dot", 1],
+      ["dot", 0],
     ]);
   });
 
-  it("shortens a name that fits on neither side to the room it has", () => {
-    const [, meets] = lanesOf(years, 100, () => 90);
-    expect(meets).toMatchObject({ label: "right", room: 38 });
-    const role = {
-      kind: "day",
-      noteId: "r",
-      name: "Ward Manager, St Brannock's Hospital",
-      from: 2024,
-    } as const;
-    const [short] = lanesOf({ ...years, moments: [role] }, 200, (name) => name.length * 8);
-    expect(short).toMatchObject({ name: "Ward Manager", label: "right" });
+  it("shrinks a pile to what its folded year has room for, so neighbours never overlap", () => {
+    const notes = Object.fromEntries(
+      Array.from({ length: 12 }, (_, i) => 2015 + i).flatMap((year) =>
+        [1, 2].map((n) => [`${year}-${n}`, paper(`${year} ${n}`, { published: `${year}-0${n}` })]),
+      ),
+    );
+    const piles = (width: number) =>
+      draw(notes, 2026, width).rows.flatMap(({ drawn }) =>
+        drawn.flatMap((one) => (one.as === "pile" ? [one] : [])),
+      );
+    expect(new Set(piles(1600).map(({ size }) => size))).toEqual(new Set(["dots"]));
+    for (const [width, size, own] of [
+      [700, "count", 20],
+      [340, "dot", 13],
+    ] as const) {
+      const lefts = piles(width).map(({ left }) => left);
+      expect(new Set(piles(width).map((one) => one.size))).toEqual(new Set([size]));
+      for (const [i, left] of lefts.slice(1).entries()) expect(left - (lefts[i] ?? 0)).toBeGreaterThan(own);
+    }
+  });
+
+  it("draws a year alone as the whole year, or a hollow dot where its name has no room", () => {
+    const notes = {
+      prize: { type: "Award", headline: "Best Thesis Poster", data: { date: "2026" } },
+      job: role("Acme", "Engineer", { start: "2025-01", current: true }),
+    };
+    const drawn = (open: number) => draw(notes, open, 500).rows.at(-1)?.drawn;
+    expect(drawn(2026)).toMatchObject([{ as: "year", text: "Best Thesis Poster" }]);
+    expect(drawn(2025)).toMatchObject([{ as: "dot", moment: { loose: true } }]);
   });
 });
