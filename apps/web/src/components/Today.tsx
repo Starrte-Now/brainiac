@@ -60,7 +60,7 @@ function Later({ onPress }: { readonly onPress: () => void }) {
 
 /** One thing at a time: what someone waits on first, then the record's own checks, then nothing. */
 export function Today() {
-  const { client, status } = useRecord();
+  const { client, status, proposals: listed } = useRecord();
   const online = status === "live";
   const { proposals, questions, review } = useNeeds();
   const plans = useWaitingPlans(online);
@@ -84,6 +84,9 @@ export function Today() {
     setSaid(message);
   };
 
+  // Someone may be waiting, and nobody has said yet. Review begun now would hide them until its end.
+  const asking = online ? listed === undefined || plans === undefined : status === "connecting";
+  if (phase === "asking" && !ask && asking) return <Clear title="Opening your record" />;
   // Once review has begun it stays until its own end, so a new proposal never takes a card out of someone's hands.
   if (phase === "asking" && !ask && review.length > 0) setPhase("reviewing");
   if (phase === "reviewing") return <Review said={said} onDone={() => setPhase("reviewed")} />;

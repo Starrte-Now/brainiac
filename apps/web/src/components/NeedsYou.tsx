@@ -12,7 +12,7 @@ interface Need {
   /** A value to check is shown as large as one. */
   readonly value?: boolean;
   readonly press: string;
-  readonly to: "/today" | "/review";
+  readonly to: "/today" | "/review" | "/proposals";
 }
 
 /** The first thing someone waits on, then a value to check. What just arrived is asked about before any value. */
@@ -28,6 +28,15 @@ export function useNeed(arrived: boolean): Need | undefined {
       to: "/today",
     };
   const [proposal] = proposals;
+  const theirs = proposals.filter(({ by, kind }) => kind === "change" && by === proposal?.by).length;
+  // An import is a list to read down, not a hundred cards to press through.
+  if (proposal?.kind === "change" && theirs > 1)
+    return {
+      about: `${proposal.by} suggests`,
+      said: `${theirs} changes to your record`,
+      press: "See them",
+      to: "/proposals",
+    };
   if (proposal)
     return {
       about: proposal.kind === "conflict" ? "Two versions of a note" : `${proposal.by} suggests`,

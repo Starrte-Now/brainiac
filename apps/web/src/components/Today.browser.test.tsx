@@ -32,7 +32,10 @@ const CHANGE: ProposalItem = {
   ],
 };
 
-function withRecord(notes: ReadonlyArray<typeof PIANO>, proposals: ReadonlyArray<ProposalItem> = []) {
+function withRecord(
+  notes: ReadonlyArray<typeof PIANO>,
+  proposals: ReadonlyArray<ProposalItem> | undefined = [],
+) {
   vi.mocked(useRecord).mockReturnValue({
     client: tab(...notes).client,
     status: "live",
@@ -63,4 +66,16 @@ it("asks one thing at a time, and brings back what was put off", async () => {
   await expect.element(screen.getByRole("link", { name: "Back to your files" })).toBeVisible();
   await screen.getByRole("button", { name: "Show what you put off" }).click();
   await expect.element(screen.getByRole("button", { name: "Accept" })).toBeVisible();
+});
+
+it("waits to hear whether someone needs an answer before it starts a review", async () => {
+  withRecord([PIANO]);
+  const loading = { ...vi.mocked(useRecord)(), proposals: undefined };
+  vi.mocked(useRecord).mockReturnValue(loading);
+  await using screen = await render(<Today />);
+  await expect.element(screen.getByRole("heading", { name: "Opening your record" })).toBeVisible();
+  withRecord([PIANO], [CHANGE]);
+  await screen.rerender(<Today />);
+  await expect.element(screen.getByRole("button", { name: "Accept" })).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: /^Correct/ })).not.toBeInTheDocument();
 });

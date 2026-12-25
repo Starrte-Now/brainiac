@@ -73,6 +73,9 @@ function Html({ html, onSlots }: { readonly html: string; readonly onSlots: (slo
   useLayoutEffect(() => {
     if (!root.current) return;
     root.current.innerHTML = html;
+    // The page's own title is its one first-level heading, so what the text calls its first is the second here.
+    for (const heading of root.current.querySelectorAll("h1, h2, h3, h4, h5"))
+      heading.ariaLevel = String(Number(heading.tagName.slice(1)) + 1);
     onSlots(slotsOf(root.current));
   }, [html, onSlots]);
   return <div className="markdown" ref={root} />;

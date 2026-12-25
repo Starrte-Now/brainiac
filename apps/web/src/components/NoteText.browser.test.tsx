@@ -168,3 +168,13 @@ it("copies a block of code as it was written", async () => {
   expect(copied).toHaveBeenCalledWith("deadline: 2027-05-31\n");
   await expect.element(screen.getByRole("button", { name: "Copied" })).toBeVisible();
 });
+
+it("puts a note's headings one level under the page's own title", async () => {
+  show();
+  await using screen = await render(<NoteText text={"# What I did\n\n## Later"} from={undefined} />);
+  // By its attribute: the test's own role lookup goes by the tag, which browsers let this outrank.
+  await expect
+    .element(screen.getByRole("heading", { name: "What I did" }))
+    .toHaveAttribute("aria-level", "2");
+  await expect.element(screen.getByRole("heading", { name: "Later" })).toHaveAttribute("aria-level", "3");
+});
