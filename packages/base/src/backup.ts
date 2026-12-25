@@ -7,11 +7,12 @@ import {
   patch,
   PathError,
   pathKey,
-  startsSensitive,
 } from "@kipi/core";
 import { type } from "arktype";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 
+import { recordCheck } from "./approvals.ts";
+import type { Signature } from "./approvals.ts";
 import { diff, stateOf } from "./diff.ts";
 import { enqueue } from "./jobs.ts";
 import { getNote, putNote } from "./notes.ts";
@@ -24,7 +25,7 @@ import type { Sql } from "./sql.ts";
 import { insertFile, needsJob } from "./vault.ts";
 import type { FileRow } from "./vault.ts";
 
-export const BACKUP_FORMAT = 1;
+const BACKUP_FORMAT = 1;
 
 const Time = "number.integer >= 0";
 const Sha = type(/^[0-9a-f]{64}$/);
@@ -46,7 +47,10 @@ const BackupVersion = type({
   at: Time,
 });
 const BackupFile = type({
-  sha256: Sha,
+  /** What this record called it. The id is made with the record's own key, so another record calls it something else. */
+  id: Sha,
+  /** SHA-256 of its bytes, which is the same everywhere. */
+  digest: Sha,
   mime: "string <= 200",
   bytes: "number.integer >= 1",
   pages: "number.integer | null",
@@ -61,6 +65,11 @@ const BackupFile = type({
   uploadedAt: `${Time} | null`,
   textConsent: "0 | 1",
   deletedBy: "string | null",
+  uploadedBy: "string | null",
+  /** The laptop that opened it with nobody looking, so it still says so. */
+  openedBy: "string | null",
+  /** Where its bytes are in the zip. */
+  in: "string",
 });
 const BackupSpec = type({
   format: "number.integer",
@@ -73,6 +82,11 @@ const BackupSpec = type({
   left: { secrets: "string[]", proposals: "number.integer", missing: "string[]" },
 });
 export type Backup = typeof BackupSpec.infer;
+type BackupFile = Backup["files"][number];
+/** A backup before its files are read, so before their digests are known. */
+export type BackupDraft = Omit<Backup, "files"> & {
+  readonly files: ReadonlyArray<Omit<BackupFile, "digest">>;
+};
 
 const count = (sql: Sql, query: string) =>
   sql.all<{ n: number }>(`SELECT count(*) AS n FROM ${query}`)[0]?.n ?? 0;
@@ -85,6 +99,7 @@ export interface BackupView {
   readonly bytes: number;
   readonly secrets: ReadonlyArray<string>;
   readonly proposals: number;
+  readonly tooLong: boolean;
   /** Whether a backup can be restored here: only into a record that holds nothing yet. */
   readonly empty: boolean;
 }
@@ -100,34 +115,54 @@ export function backupView(sql: Sql): BackupView {
     bytes: sql.all<{ n: number | null }>("SELECT sum(bytes) AS n FROM files")[0]?.n ?? 0,
     secrets: secretsOf(sql),
     proposals: count(sql, OPEN),
+    tooLong: textIn(sql) > BACKUP_TEXT,
     empty: isEmpty(sql),
   };
 }
 
+const textIn = (sql: Sql) =>
+  sql.all<{ n: number | null }>(
+    "SELECT (SELECT sum(length(raw)) FROM notes) + (SELECT sum(length(raw)) FROM revisions) AS n",
+  )[0]?.n ?? 0;
+
 const isEmpty = (sql: Sql) => count(sql, "notes") + count(sql, "files") + count(sql, OPEN) === 0;
 
+/** Beside its note, as on a laptop. One with no note goes by its own name, after enough of its hash to be alone there. */
+const placeIn = ({ path, name, id }: Pick<BackupFile, "path" | "name" | "id">) =>
+  `files/${path ?? `unorganized/${id.slice(0, 12)}-${(name ?? "file").replaceAll(/[^\p{L}\p{N}. _-]/gu, "_")}`}`;
+
+/** How much text a backup's index may hold: it is read whole when it's restored. */
+export const BACKUP_TEXT = 40 * 1024 * 1024;
+
 /** The whole record as it is now, but for the files' bytes. Read in one go, so no edit lands halfway through it. */
-export function takeBackup(sql: Sql, now: number, missing: ReadonlyArray<string>): Backup {
-  return sql.transaction(() => ({
-    format: BACKUP_FORMAT,
-    at: now,
-    types:
-      sql.all<{ manifest: string }>("SELECT manifest FROM schema ORDER BY version DESC LIMIT 1")[0]
-        ?.manifest ?? null,
-    notes: sql.all<Backup["notes"][number]>(
-      "SELECT id, path, rev, class, raw, deletedAt, deletedFile FROM notes ORDER BY path, id",
-    ),
-    versions: sql.all<Backup["versions"][number]>(
-      "SELECT noteId, rev, raw, actor, runId, at FROM revisions ORDER BY noteId, rev",
-    ),
-    files: sql
-      .all<Omit<Backup["files"][number], "findings"> & Pick<FileRow, "findings">>(
-        `SELECT sha256, mime, bytes, pages, class, checks, findings, kind, confirmedAt, noteId, path, name, uploadedAt,
-         textConsent, deletedBy FROM files ORDER BY sha256`,
+export function takeBackup(sql: Sql, now: number, missing: ReadonlySet<string>): BackupDraft {
+  return sql.transaction(() => {
+    const files = sql
+      .all<Omit<BackupFile, "digest" | "findings" | "in"> & Pick<FileRow, "findings">>(
+        `SELECT sha256 AS id, mime, bytes, pages, class, checks, findings, kind, confirmedAt, noteId, path, name,
+           uploadedAt, textConsent, deletedBy, uploadedBy, openedBy FROM files ORDER BY sha256`,
       )
-      .map((file) => ({ ...file, findings: [...fromJson(file.findings)] })),
-    left: { secrets: secretsOf(sql), proposals: count(sql, OPEN), missing: [...missing] },
-  }));
+      .map((file) => ({ ...file, findings: [...fromJson(file.findings)], in: placeIn(file) }));
+    return {
+      format: BACKUP_FORMAT,
+      at: now,
+      types:
+        sql.all<{ manifest: string }>("SELECT manifest FROM schema ORDER BY version DESC LIMIT 1")[0]
+          ?.manifest ?? null,
+      notes: sql.all<Backup["notes"][number]>(
+        "SELECT id, path, rev, class, raw, deletedAt, deletedFile FROM notes ORDER BY path, id",
+      ),
+      versions: sql.all<Backup["versions"][number]>(
+        "SELECT noteId, rev, raw, actor, runId, at FROM revisions ORDER BY noteId, rev",
+      ),
+      files: files.filter(({ id }) => !missing.has(id)),
+      left: {
+        secrets: secretsOf(sql),
+        proposals: count(sql, OPEN),
+        missing: files.filter(({ id }) => missing.has(id)).map((file) => file.in),
+      },
+    };
+  });
 }
 
 /** A backup from its text, or why it can't be one. The text is whatever file the person chose, so all of it is checked. */
@@ -174,7 +209,7 @@ function problemIn(backup: Backup): { readonly error: string } | undefined {
       return damaged("a note's history doesn't fit it");
     seen.add(key);
   }
-  if (new Set(backup.files.map(({ sha256 }) => sha256)).size !== backup.files.length)
+  if (new Set(backup.files.map(({ id }) => id)).size !== backup.files.length)
     return damaged("it names a file twice");
   const paths = backup.files.flatMap(({ path }) => (path === null ? [] : [path]));
   if (clashIn(paths) !== undefined) return damaged("two files share a place");
@@ -218,6 +253,19 @@ const withoutCheck = (raw: string) => {
   }
 };
 
+/** What this record calls each of the backup's files, and what arrived under that name. */
+export type Sent = ReadonlyMap<
+  string,
+  Pick<FileRow, "sha256" | "r2Key" | "bytes"> & { readonly digest: string }
+>;
+
+/** A note's text, citing each file by the id it has here. */
+const citing = (raw: string, sent: Sent) =>
+  raw.replaceAll(/\bfile:([0-9a-f]{64})/g, (whole, id: string) => {
+    const file = sent.get(id);
+    return file ? fileOwner(file.sha256) : whole;
+  });
+
 /**
  * Puts a whole backup into a record that holds nothing yet, all of it or none. `genuine` is Kipi's own seal on it: only
  * that lets a note stay checked and a file stay opened, because the file has been out of Kipi's hands since.
@@ -225,15 +273,27 @@ const withoutCheck = (raw: string) => {
 export function installBackup(
   sql: Sql,
   backup: Backup,
-  {
-    genuine,
-    now,
-    keyOf,
-  }: { readonly genuine: boolean; readonly now: number; readonly keyOf: (sha256: string) => string },
+  { genuine, now, sent }: { readonly genuine: boolean; readonly now: number; readonly sent: Sent },
 ): Restored | { readonly error: string } {
   return sql.transaction(() => {
     if (!isEmpty(sql)) return { error: "This record isn't empty, so nothing was restored." };
-    const { notes, files, versions } = backup;
+    const { files } = backup;
+    if (files.some(({ id }) => !sent.has(id)))
+      return {
+        error: "Some of this backup's files didn't arrive. Restore it again, and only those are sent.",
+      };
+    const altered = files.find(({ id, digest, bytes }) => {
+      const here = sent.get(id);
+      return here?.digest !== digest || here.bytes !== bytes;
+    });
+    if (altered)
+      return { error: `${altered.in} isn't the file this backup was made with, so nothing was restored.` };
+    const notes = backup.notes.map((note) => ({
+      ...note,
+      raw: citing(note.raw, sent),
+      deletedFile: note.deletedFile === null ? null : (sent.get(note.deletedFile)?.sha256 ?? null),
+    }));
+    const versions = backup.versions.map((version) => ({ ...version, raw: citing(version.raw, sent) }));
     const full = overLimit(sql, now, {
       notes: notes.filter(({ deletedAt }) => deletedAt === null).length,
       bytes: files.reduce((sum, { bytes }) => sum + bytes, 0),
@@ -246,25 +306,29 @@ export function installBackup(
         backup.types,
         now,
       );
-    for (const file of files) installFile(sql, file, keyOf(file.sha256), { genuine, now });
+    for (const file of files) {
+      const here = sent.get(file.id);
+      if (here) installFile(sql, file, here, { genuine, now });
+    }
     const history = Map.groupBy(versions, ({ noteId }) => noteId);
     let unchecked = 0;
     for (const note of notes) {
       const raw = genuine ? note.raw : withoutCheck(note.raw);
       if (raw !== note.raw && note.deletedAt === null) unchecked++;
       const past = (history.get(note.id) ?? []).filter(({ rev }) => rev < note.rev);
+      // Nothing vouches for what an unsealed backup calls normal, so the person loosens those notes again themselves.
+      const cls = genuine ? note.class : "sensitive";
       let before: NoteRow | undefined;
       for (const version of past) {
         const was = genuine ? version : { ...version, raw: withoutCheck(version.raw), runId: null };
         before = step(
           sql,
-          { ...note, raw: was.raw, rev: was.rev, deletedAt: null, deletedFile: null },
+          { ...note, class: cls, raw: was.raw, rev: was.rev, deletedAt: null, deletedFile: null },
           was,
           before,
         );
       }
       const last = history.get(note.id)?.find(({ rev }) => rev === note.rev);
-      const cls = genuine || !startsSensitive(parseNote(raw).data, note.path) ? note.class : "sensitive";
       step(
         sql,
         { ...note, raw, class: cls },
@@ -331,8 +395,8 @@ function step(
 
 function installFile(
   sql: Sql,
-  file: Backup["files"][number],
-  r2Key: string,
+  { id: _id, digest: _digest, in: _in, ...file }: BackupFile,
+  here: Pick<FileRow, "sha256" | "r2Key">,
   { genuine, now }: { readonly genuine: boolean; readonly now: number },
 ): void {
   // Nothing vouches for what an unsealed backup says of a file, so it waits for the person like a new upload does.
@@ -344,23 +408,156 @@ function installFile(
         kind: null,
         confirmedAt: null,
         textConsent: 0,
+        // Not the person's own act, so nothing read out of it is written as theirs.
+        uploadedBy: "connection:restored",
+        openedBy: null,
       } as const);
   const row: FileRow = {
     ...file,
     findings: toJson(genuine ? file.findings : []),
     ...known,
-    r2Key,
+    sha256: here.sha256,
+    r2Key: here.r2Key,
     rev: 0,
     pipelineVersion: 0,
-    uploadedBy: "human",
     uploadedAt: file.uploadedAt ?? now,
     sharedAt: null,
     shares: 0,
     textRead: 0,
     pageImages: null,
     reading: null,
-    openedBy: null,
   };
   insertFile(sql, row);
-  if (needsJob(row)) enqueue(sql, "file", fileOwner(file.sha256), row.rev);
+  if (needsJob(row)) enqueue(sql, "file", fileOwner(row.sha256), row.rev);
+}
+
+const Backing = type("string.json.parse").to({ nonce: "string", until: "number", signed: "boolean" });
+const Restoring = type("string.json.parse").to({
+  digest: "string",
+  seal: "string",
+  until: "number",
+  bytes: "number",
+});
+export type Restoring = typeof Restoring.infer;
+
+type Key = "backup" | "restore" | `restore:${string}`;
+const kept = (sql: Sql, key: Key) =>
+  sql.all<{ value: string }>("SELECT value FROM meta WHERE key = ?", key)[0]?.value;
+const keep = (sql: Sql, key: Key, value: object | string) =>
+  sql.all(
+    "INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+    key,
+    typeof value === "string" ? value : JSON.stringify(value),
+  );
+const forget = (sql: Sql, key: "backup" | "restore") => sql.all("DELETE FROM meta WHERE key = ?", key);
+
+const BACKUP_MS = 10 * 60_000;
+const random = () => randomBytes(32).toString("base64url");
+
+/** What the person's passkey signs to take one backup. A new one each time, so no old signature takes another. */
+export function askBackup(sql: Sql, now: number): string {
+  const nonce = `backup-${random()}`;
+  keep(sql, "backup", { nonce, until: now + BACKUP_MS, signed: false });
+  return nonce;
+}
+
+/** Once signed, the one download that follows. */
+export function openBackup(
+  sql: Sql,
+  challenge: string,
+  signature: Signature,
+  now: number,
+): string | undefined {
+  return sql.transaction(() => {
+    const asked = Backing(kept(sql, "backup"));
+    if (asked instanceof type.errors || asked.signed || asked.nonce !== challenge || asked.until <= now)
+      return undefined;
+    if (!recordCheck(sql, challenge, { op: "backup" }, signature, now)) return undefined;
+    const token = random();
+    keep(sql, "backup", { nonce: token, until: now + BACKUP_MS, signed: true });
+    return token;
+  });
+}
+
+export function spendBackup(sql: Sql, token: string, now: number): boolean {
+  const open = Backing(kept(sql, "backup"));
+  if (open instanceof type.errors || !open.signed || open.nonce !== token) return false;
+  forget(sql, "backup");
+  return open.until > now;
+}
+
+/** How long an unfinished restore keeps what was sent. After that its files go with the other blobs nothing names. */
+const RESTORE_MS = 24 * 60 * 60_000;
+
+export function restoring(sql: Sql, now: number): Restoring | undefined {
+  const open = Restoring(kept(sql, "restore"));
+  return open instanceof type.errors || open.until <= now ? undefined : open;
+}
+
+export function startRestore(
+  sql: Sql,
+  { digest, seal }: { readonly digest: string; readonly seal: string },
+  signed: { readonly challenge: string; readonly signature: Signature },
+  now: number,
+): boolean {
+  return sql.transaction(() => {
+    if (
+      !isEmpty(sql) ||
+      !recordCheck(sql, signed.challenge, { op: "restore", digest }, signed.signature, now)
+    )
+      return false;
+    const before = restoring(sql, now);
+    if (before?.digest !== digest) endRestore(sql, now);
+    keep(sql, "restore", {
+      digest,
+      seal,
+      until: now + RESTORE_MS,
+      bytes: before?.digest === digest ? before.bytes : 0,
+    });
+    return true;
+  });
+}
+
+const SENT = "restore:";
+
+/** The files already sent, so a restore that stopped goes on from there. */
+export const sentFiles = (sql: Sql, keyOf: (sha256: string) => string): Sent =>
+  new Map(
+    sql
+      .all<{ key: string; value: string }>("SELECT key, value FROM meta WHERE key LIKE ?", `${SENT}%`)
+      .map(({ key, value }) => {
+        const [sha256 = "", digest = "", bytes] = value.split(" ");
+        return [key.slice(SENT.length), { sha256, digest, bytes: Number(bytes), r2Key: keyOf(sha256) }];
+      }),
+  );
+
+/** Notes a file as sent and named by nothing yet, so it goes by itself unless the restore ends. */
+export function stage(
+  sql: Sql,
+  open: Restoring,
+  id: string,
+  file: Pick<FileRow, "sha256" | "r2Key" | "bytes"> & { readonly digest: string },
+): void {
+  sql.transaction(() => {
+    keep(sql, "restore", { ...open, bytes: open.bytes + file.bytes });
+    keep(sql, `restore:${id}`, `${file.sha256} ${file.digest} ${file.bytes}`);
+    sql.all(
+      `INSERT INTO blobs_gone (r2Key, sha256, at) VALUES (?, ?, ?)
+       ON CONFLICT (r2Key) DO UPDATE SET at = excluded.at`,
+      file.r2Key,
+      file.sha256,
+      open.until,
+    );
+  });
+}
+
+/** Ends a restore, done or not. What nothing names goes at the next wake. */
+export function endRestore(sql: Sql, now: number): void {
+  sql.transaction(() => {
+    if (kept(sql, "restore") === undefined) return;
+    forget(sql, "restore");
+    sql.all("DELETE FROM meta WHERE key LIKE ?", `${SENT}%`);
+    sql.all("DELETE FROM blobs_gone WHERE sha256 IN (SELECT sha256 FROM files)");
+    sql.all("UPDATE blobs_gone SET at = ?", now);
+  });
 }

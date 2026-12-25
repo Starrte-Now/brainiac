@@ -26,9 +26,23 @@ import { as, connection, indexed, record } from "./tool-cases.ts";
 const T0 = Date.UTC(2026, 10, 15);
 const DAY = 24 * 60 * 60_000;
 const human = { actor: "human", now: T0 };
-const keyOf = (sha256: string) => `blobs/new/${sha256}`;
 const SCAN = "a".repeat(64);
 const PDF = "b".repeat(64);
+const DIGEST = "e".repeat(64);
+/** A new record has its own key, so it calls the same bytes something else. */
+const here = (id: string) => ({
+  sha256: id.replaceAll(/./g, (c) => (c === "a" ? "c" : "d")),
+  r2Key: `blobs/new/${id}`,
+  digest: DIGEST,
+  bytes: 1000,
+});
+const sent = new Map([SCAN, PDF].map((id) => [id, here(id)]));
+const NONE: ReadonlySet<string> = new Set();
+/** A backup whose files have been read, as the zip's index has them. */
+const taken = (sql: Sql, now: number): Backup => {
+  const draft = takeBackup(sql, now, NONE);
+  return { ...draft, files: draft.files.map((file) => ({ ...file, digest: DIGEST })) };
+};
 
 /** A record with a past: an edit, a deleted note, a checked value, two files, a password and a waiting suggestion. */
 function lived(sql: Sql, fixtures: ReadonlyArray<Fixture>) {
@@ -115,10 +129,10 @@ export const backupCases: Record<string, Case> = {
     const { empty, secrets, proposals, files } = backupView(sql);
     same([empty, secrets, proposals, files], [false, ["portal.tum"], 1, 2]);
     const types = sql.all("SELECT manifest FROM schema ORDER BY version DESC LIMIT 1");
-    const text = JSON.stringify(takeBackup(sql, T0 + DAY, []));
+    const text = JSON.stringify(taken(sql, T0 + DAY));
     const before = startOver(sql);
 
-    const restored = installBackup(sql, read(text), { genuine: true, now: T0 + 2 * DAY, keyOf });
+    const restored = installBackup(sql, read(text), { genuine: true, now: T0 + 2 * DAY, sent });
     same(restored, {
       notes: before.notes.length,
       versions: before.past.length,
@@ -130,8 +144,20 @@ export const backupCases: Record<string, Case> = {
     same(past(sql), before.past);
     same(sql.all("SELECT manifest FROM schema ORDER BY version DESC LIMIT 1"), types);
     same(sql.all("SELECT sha256, r2Key, class, kind, confirmedAt FROM files ORDER BY sha256"), [
-      { sha256: SCAN, r2Key: keyOf(SCAN), class: "vault", kind: "passport", confirmedAt: 5 },
-      { sha256: PDF, r2Key: keyOf(PDF), class: "sensitive", kind: "transcript", confirmedAt: 5 },
+      {
+        sha256: here(SCAN).sha256,
+        r2Key: here(SCAN).r2Key,
+        class: "vault",
+        kind: "passport",
+        confirmedAt: 5,
+      },
+      {
+        sha256: here(PDF).sha256,
+        r2Key: here(PDF).r2Key,
+        class: "sensitive",
+        kind: "transcript",
+        confirmedAt: 5,
+      },
     ]);
     same(
       listDeleted(sql, PERSON, T0 + 2 * DAY).map(({ id }) => id),
@@ -155,7 +181,7 @@ export const backupCases: Record<string, Case> = {
     lived(sql, fixtures);
     const checked = listNotes(sql).filter(({ raw }) => /^verified:/m.test(raw)).length;
     ok(checked > 0);
-    const backup = takeBackup(sql, T0 + DAY, []);
+    const backup = taken(sql, T0 + DAY);
     const loosened = {
       ...backup,
       notes: backup.notes.map((note) => ({ ...note, class: "normal" as const })),
@@ -165,7 +191,7 @@ export const backupCases: Record<string, Case> = {
     const restored = installBackup(sql, read(JSON.stringify(loosened)), {
       genuine: false,
       now: T0 + DAY,
-      keyOf,
+      sent,
     });
     ok("unchecked" in restored);
     equal(restored.unchecked, checked);
@@ -177,14 +203,45 @@ export const backupCases: Record<string, Case> = {
     same(sql.all("SELECT DISTINCT class, kind, confirmedAt FROM files"), [
       { class: "unclassified", kind: null, confirmedAt: null },
     ]);
-    for (const note of listNotes(sql))
-      if (note.path.startsWith("facts/tests/")) equal(note.class, "sensitive", note.path);
+    same([...new Set(listNotes(sql).map((note) => note.class))], ["sensitive"]);
+    same(sql.all("SELECT DISTINCT uploadedBy, openedBy FROM files"), [
+      { uploadedBy: "connection:restored", openedBy: null },
+    ]);
   },
+
+  "a note goes on citing its file by the id the new record gives it, and a file that didn't arrive stops it all":
+    (sql, fixtures) => {
+      lived(sql, fixtures);
+      const id = "01M6A6FT00TTWJ9B75727G2EWP";
+      const raw = `---\nid: ${id}\ntype: Fact\ntitle: Grade\n---\nFrom file:${PDF}#p2.\n`;
+      equal(
+        mutate(sql, { op: "create", path: "facts/grade.md", raw, class: "normal" }, human).status,
+        "applied",
+      );
+      const backup = taken(sql, T0);
+      startOver(sql);
+      const short = installBackup(sql, backup, {
+        genuine: true,
+        now: T0,
+        sent: new Map([[SCAN, here(SCAN)]]),
+      });
+      ok("error" in short);
+      match(short.error, /didn't arrive/);
+      const swapped = new Map([...sent, [PDF, { ...here(PDF), digest: "f".repeat(64) }]]);
+      const other = installBackup(sql, backup, { genuine: true, now: T0, sent: swapped });
+      ok("error" in other);
+      match(other.error, /transcript-bsc\.pdf isn't the file/);
+      const smaller = { ...backup, files: backup.files.map((file) => ({ ...file, bytes: 1 })) };
+      ok("error" in installBackup(sql, smaller, { genuine: true, now: T0, sent }));
+      equal(backupView(sql).empty, true);
+      installBackup(sql, backup, { genuine: true, now: T0, sent });
+      ok(getNote(sql, id)?.raw.includes(`file:${here(PDF).sha256}#p2`));
+    },
 
   "a backup goes only into an empty record, all of it or none": (sql, fixtures) => {
     lived(sql, fixtures);
-    const backup = takeBackup(sql, T0, []);
-    const options = { genuine: true, now: T0, keyOf };
+    const backup = taken(sql, T0);
+    const options = { genuine: true, now: T0, sent };
     const refused = installBackup(sql, backup, options);
     ok("error" in refused);
     match(refused.error, /isn't empty/);
@@ -205,7 +262,7 @@ export const backupCases: Record<string, Case> = {
 
   "a damaged or newer backup is refused by name before anything is written": (sql, fixtures) => {
     lived(sql, fixtures);
-    const backup = takeBackup(sql, T0, []);
+    const backup = taken(sql, T0);
     const [note, other] = backup.notes;
     const [version] = backup.versions;
     ok(note && other && version);
@@ -233,10 +290,10 @@ export const backupCases: Record<string, Case> = {
 
   "a suggestion that waited isn't accepted by a restore": (sql, fixtures) => {
     lived(sql, fixtures);
-    const text = JSON.stringify(takeBackup(sql, T0, []));
+    const text = JSON.stringify(taken(sql, T0));
     ok(!text.includes("facts/waits.md"));
     startOver(sql);
-    installBackup(sql, read(text), { genuine: true, now: T0, keyOf });
+    installBackup(sql, read(text), { genuine: true, now: T0, sent });
     equal(getNoteByPath(sql, "facts/waits.md"), undefined);
     equal(decide(sql, "none", "accept", human).status, "invalid");
   },

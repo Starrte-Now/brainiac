@@ -54,12 +54,17 @@ interface RequestFields {
   readonly policy?: unknown;
   readonly raw?: unknown;
   readonly rev?: unknown;
+  readonly digest?: unknown;
+  readonly seal?: unknown;
   readonly review?: unknown;
   readonly selection?: unknown;
   readonly url?: unknown;
   readonly text?: unknown;
   readonly value?: unknown;
 }
+
+/** The routes sent a file or a backup's index as it is, and not JSON to read here. */
+const SENDS_BYTES = /^\/api\/(?:files|restore\/(?:files\/[^/]+|finish))$/;
 
 const isRequestFields = (input: unknown): input is RequestFields =>
   typeof input === "object" && input !== null && !Array.isArray(input);
@@ -118,7 +123,7 @@ export async function serveApi(
   const post = request.method === "POST";
   if (post ? !trusted(request, pathname) : request.method !== "GET") return failed(403, "Forbidden");
   const file = /^\/api\/files\/([^/]+)\/(token|kind|share|retry)$/.exec(pathname);
-  const input: unknown = post && pathname !== "/api/files" ? await request.json().catch(() => null) : null;
+  const input: unknown = post && !SENDS_BYTES.test(pathname) ? await request.json().catch(() => null) : null;
   const body = isRequestFields(input) ? input : {};
   const person = await session();
   if (!person) return failed(401, "Sign in first.");
@@ -184,6 +189,8 @@ export async function serveApi(
     if (note[3] === "delete") return deleteNote(body, record, caller, note[1]);
     return saveNote(body, record, caller, note[1]);
   }
+  if (pathname.startsWith("/api/backup") || pathname.startsWith("/api/restore"))
+    return serveBackup(request, body, record, caller, signedFor);
   if (pathname === "/api/proposals" && !post) {
     const proposals = await record.listProposals(caller);
     return "status" in proposals ? refusal(proposals) : json({ proposals });
@@ -622,6 +629,69 @@ async function deleteNote(
     case "needsApproval":
       return approvalRequired(result);
   }
+}
+
+async function serveBackup(
+  request: Request,
+  body: RequestFields,
+  record: ReturnType<Env["BASE"]["get"]>,
+  caller: Caller,
+  signedFor: (named: unknown) => Promise<Signed | "refused" | undefined>,
+): Promise<Response> {
+  const { pathname } = new URL(request.url);
+  const post = request.method === "POST";
+  if (pathname === "/api/backup" && !post) {
+    const view = await record.backupView(caller);
+    return "status" in view ? refusal(view) : json(view);
+  }
+  const token = /^\/api\/backup\/([\w-]{43})$/.exec(pathname)?.[1];
+  if (token !== undefined && !post) {
+    const zip = await record.backup(token, caller);
+    if (!zip) return failed(404, "This download was used or ran out. Start a new backup.");
+    const day = new Date().toISOString().slice(0, 10);
+    return new Response(zip, {
+      headers: {
+        "content-type": "application/zip",
+        "content-disposition": `attachment; filename="kipi-backup-${day}.zip"`,
+        "cache-control": "no-store",
+      },
+    });
+  }
+  if (!post) return failed(404, "Not found");
+  const signed = await signedFor(body.challenge);
+  if (signed === "refused") return refused();
+  if (pathname === "/api/backup") {
+    const started = await record.startBackup(caller, signed);
+    if ("challenge" in started)
+      return json({ needsApproval: true, challenge: started.challenge } satisfies ApiRefusal, 409);
+    return "token" in started ? json(started) : refusal(started);
+  }
+  if (pathname === "/api/restore") {
+    const { digest, seal } = body;
+    if (typeof digest !== "string" || !SHA.test(digest) || typeof seal !== "string" || seal.length > 200)
+      return failed(400, "Send the backup's digest and its seal.");
+    const started = await record.startRestore({ digest, seal }, caller, signed);
+    if ("challenge" in started)
+      return json({ needsApproval: true, challenge: started.challenge } satisfies ApiRefusal, 409);
+    return "sent" in started ? json(started) : refusal(started);
+  }
+  if (pathname === "/api/restore/cancel") {
+    const cancelled = await record.cancelRestore(caller);
+    return cancelled ? refusal(cancelled) : json({ cancelled: true });
+  }
+  if (pathname === "/api/restore/finish") {
+    const index: ReadableStream<Uint8Array> | null = request.body;
+    if (!index) return failed(400, "Send the backup's index.");
+    const restored = await record.finishRestore(index, caller);
+    return "status" in restored || "error" in restored ? refusal(restored) : json(restored);
+  }
+  const id = /^\/api\/restore\/files\/([0-9a-f]{64})$/.exec(pathname)?.[1];
+  if (id === undefined) return failed(404, "Not found");
+  if (Number(request.headers.get("content-length") ?? 0) > MAX_UPLOAD_BYTES) return tooLarge();
+  const bytes = new Uint8Array(await request.arrayBuffer());
+  if (bytes.byteLength > MAX_UPLOAD_BYTES) return tooLarge();
+  const sent = await record.restoreFile(id, bytes, caller);
+  return "sent" in sent ? json(sent) : refusal(sent);
 }
 
 async function decideProposal(
