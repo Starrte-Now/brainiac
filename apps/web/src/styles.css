@@ -84,7 +84,8 @@
   --amber: #ffb000;
   --pile: #8d8b85;
 }
-[data-theme="white"] {
+[data-theme="white"],
+.paper {
   color-scheme: light;
   --bg: #f6f1e6;
   --bg-raised: #fffaf0;
@@ -756,6 +757,9 @@ kbd,
 .markdown ol {
   padding-left: 18px;
 }
+.markdown li:has(> input) {
+  list-style: none;
+}
 .markdown table {
   border-collapse: collapse;
 }
@@ -797,9 +801,16 @@ kbd,
 .markdown img {
   max-width: 100%;
 }
-.math-display {
-  display: block;
-  overflow-x: auto;
+.markdown.unformatted {
+  white-space: pre-wrap;
+}
+.markdown [data-markdown="code-header"] {
+  display: none;
+}
+/* The math font's letters are small beside the text's. */
+.markdown [data-markdown^="math"] {
+  font-size: 1.3em;
+  max-width: 100%;
 }
 
 .file-view {
@@ -811,6 +822,12 @@ kbd,
   gap: var(--gap);
   background: var(--bg-raised);
   min-height: 60vh;
+}
+/* A file that is only words is printed on paper, whichever background is behind it. */
+.paper {
+  padding: 20px;
+  background: var(--paper);
+  color: var(--fg);
 }
 .file-view pre.value {
   white-space: pre-wrap;

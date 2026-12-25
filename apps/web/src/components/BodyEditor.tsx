@@ -4,7 +4,6 @@ import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
-import { Markdown } from "@kipi/render";
 import type { SyncClient } from "@kipi/sync";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -14,6 +13,7 @@ import { bodyOf } from "../fields.ts";
 import type { Approval } from "../fields.ts";
 import { saveOnline } from "../record.ts";
 import { HeldEdit } from "./Approval.tsx";
+import { NoteText } from "./NoteText.tsx";
 
 const TYPING_MS = 150;
 
@@ -172,7 +172,7 @@ export function BodyEditor({
           if (!readOnly && !pressed && getSelection()?.isCollapsed !== false) edit();
         }}
       >
-        <Markdown text={preview} />
+        <NoteText text={preview} from={client.state.remote.get(noteId)?.path} />
       </div>
     </div>
   );
