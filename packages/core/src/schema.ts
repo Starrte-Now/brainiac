@@ -271,7 +271,7 @@ export const BUILT_IN_TYPES: Manifest["types"] = {
     version: 1,
     folder: "profiles",
     fields: {
-      site: { values: ["linkedin", "x", "scholar"], required: true },
+      site: { values: ["linkedin", "x", "scholar", "github"], required: true },
       url: { kind: "text", required: true, example: "https://www.linkedin.com/in/nadia-karim" },
       name: { kind: "text" },
       headline: { kind: "text" },

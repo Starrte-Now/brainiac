@@ -1,10 +1,10 @@
 # Profiles and drift checks
 
-Kipi checks your LinkedIn, X and Google Scholar profiles against your record and tells you where they disagree, with your record's text ready to paste.
+Kipi checks your LinkedIn, X, GitHub and Google Scholar profiles against your record and tells you where they disagree, with your record's text ready to paste.
 
 ## Add a profile
 
-A profile is a note in `profiles/` that names the site (`linkedin`, `x` or `scholar`), the profile's link, and what it should say: `name`, `headline`, `about` and `location`. Ask your Claude to add one, or add the note in your [local copy](./local-copy.md).
+A profile is a note in `profiles/` that names the site (`linkedin`, `x`, `github` or `scholar`), the profile's link, and what it should say: `name`, `headline`, `about` and `location`. Ask your Claude to add one, or add the note in your [local copy](./local-copy.md).
 
 Kipi reads a new profile once. After that, it reads again only when you change the link or click **Check now**, in the overview's Profile group or on the profile's page. A check costs money, so a profile read in the last day keeps that answer. A profile that couldn't be read, or isn't shown to be yours yet, is read again at once.
 
@@ -27,6 +27,10 @@ headline: LinkedIn says "BSc student at Northvale"   Paste: MSc Informatics appl
 ```
 
 A profile Kipi couldn't read (blocked, not found, or checks not set up) says why. Nothing from that read is compared, so a failed read never shows as drift.
+
+## GitHub
+
+Kipi reads your GitHub profile from the account you [connect](./projects.md#connect-github), so it needs no code. It's free and read once a day, so **Check now** leaves it out. Your follower count is kept with the profile.
 
 ## Google Scholar
 

@@ -2,7 +2,7 @@ import { type } from "arktype";
 import { Buffer } from "../bytes.ts";
 import { createHash, generateKeyPairSync } from "node:crypto";
 
-import type { Repo } from "@kipi/base";
+import type { GithubAccount, Repo } from "@kipi/base";
 import { importSPKI, jwtVerify } from "jose";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 
@@ -43,7 +43,18 @@ const apiRepo = (name: string, stars: number, extra: object = {}) => ({
   ...extra,
 });
 
+const merged = (repo: string, number: number, at: string) => ({
+  title: `Change ${number}`,
+  url: `https://github.com/${repo}/pull/${number}`,
+  mergedAt: `${at}T09:00:00Z`,
+  repository: { id: `R_${repo}`, nameWithOwner: repo, url: `https://github.com/${repo}` },
+});
+
 class FakeGithub {
+  /** The account's name on GitHub now, which may not be the one it was connected with. */
+  login = "nadia-karim";
+  pulls = [merged("transit-tools/timetables", 31, "2026-10-04")];
+  searches: Array<string> = [];
   repos = [apiRepo("library-seat-finder", 214)];
   reachable = [INSTALLATION];
   limited = new Set<number>();
@@ -78,6 +89,33 @@ class FakeGithub {
       } else if (body.code !== "good-code") return Response.json({ error: "bad_verification_code" });
       this.refresh++;
       return Response.json({ access_token: "user-token", refresh_token: `refresh-${this.refresh}` });
+    }
+    if (/^\/app\/installations\/\d+$/.test(url.pathname))
+      return Response.json({ id: INSTALLATION, account: { login: this.login } });
+    if (url.pathname === "/graphql") {
+      const { variables } = type({
+        variables: { login: "string", merged: "string", after: "string | null" },
+      }).assert(await new Request(input, init).json());
+      if (variables.login !== this.login) return Response.json({ data: { user: null }, errors: [{}] });
+      this.searches.push(variables.merged);
+      const start = Number(variables.after ?? 0);
+      const next = start + 100;
+      return Response.json({
+        data: {
+          user: {
+            id: "U_nadia",
+            url: `https://github.com/${this.login}`,
+            name: "Nadia Karim",
+            bio: "  Bus maps\n",
+            location: null,
+            followers: { totalCount: 39 },
+          },
+          search: {
+            pageInfo: { hasNextPage: next < this.pulls.length, endCursor: String(next) },
+            nodes: this.pulls.slice(start, next),
+          },
+        },
+      });
     }
     if (url.pathname === "/user") return Response.json({ id: 1001, login: "nadia-karim" });
     if (url.pathname === "/user/installations")
@@ -117,12 +155,14 @@ class FakeGithub {
 
 class FakeRecords {
   readonly told = new Map<string, Array<Repo | { deleted: string }>>();
+  readonly accounts = new Map<string, GithubAccount>();
   record = (baseId: string): GithubRecord => {
     const log = this.told.get(baseId) ?? [];
     this.told.set(baseId, log);
     return {
       githubRepos: async (repos) => void log.push(...repos),
       githubRepoDeleted: async (repoId) => void log.push({ deleted: repoId }),
+      githubAccount: async (account) => void this.accounts.set(baseId, account),
     };
   };
 }
@@ -208,7 +248,7 @@ describe("linking an installation", () => {
 describe("the daily sweep", () => {
   it("reads only pages that changed since the last sweep, by ETag", async () => {
     await link();
-    expect(await sweep(deps)).toEqual({ swept: 1, failed: 0, requests: 2 });
+    expect(await sweep(deps)).toEqual({ swept: 1, failed: 0, requests: 4 });
     expect(records.told.get(BASE)).toHaveLength(1);
 
     await sweep(deps);
@@ -233,11 +273,53 @@ describe("the daily sweep", () => {
     expect(records.told.get(BASE)).toHaveLength(150);
   });
 
+  it("reads the account's public profile, and what it got merged in repos that aren't its own", async () => {
+    const [kept, other] = ["transit-tools/timetables", "seat-lab/maps"];
+    gh.pulls = [
+      ...Array.from({ length: 104 }, (_, n) => merged(kept ?? "", 200 - n, "2026-10-04")),
+      merged(other ?? "", 7, "2026-01-02"),
+    ];
+    gh.login = "nadia-k";
+    await link();
+    await sweep(deps);
+    const account = records.accounts.get(BASE);
+    expect(account).toMatchObject({
+      id: "U_nadia",
+      url: "https://github.com/nadia-k",
+      followers: 39,
+      says: { name: "Nadia Karim", about: "Bus maps" },
+    });
+    expect(account?.says).not.toHaveProperty("location");
+    expect(account?.merged.map(({ name, total, pulls }) => [name, total, pulls.length])).toEqual([
+      [kept, 104, 30],
+      [other, 1, 1],
+    ]);
+    expect(account?.merged[0]?.pulls[0]).toEqual({
+      title: "Change 200",
+      url: `https://github.com/${kept}/pull/200`,
+      merged: "2026-10-04",
+    });
+    expect(gh.searches).toHaveLength(2);
+    expect(gh.searches[0]).toBe("is:pr is:merged is:public author:nadia-k -user:nadia-k sort:created-desc");
+  });
+
+  it("still brings the repos when the account can't be read", async () => {
+    await link();
+    const { fetch } = gh;
+    const failing: typeof fetch = async (input, init) =>
+      new Request(input, init).url.endsWith("/graphql")
+        ? new Response("down", { status: 502 })
+        : fetch(input, init);
+    expect(await sweep({ ...deps, fetch: failing })).toMatchObject({ swept: 1, failed: 0 });
+    expect(records.told.get(BASE)).toHaveLength(1);
+    expect(records.accounts.size).toBe(0);
+  });
+
   it("logs a rate-limited installation and carries on with the rest", async () => {
     await link(INSTALLATION);
     await link(7777, OTHER_BASE);
     gh.limited.add(INSTALLATION);
-    expect(await sweep(deps)).toEqual({ swept: 1, failed: 1, requests: 4 });
+    expect(await sweep(deps)).toEqual({ swept: 1, failed: 1, requests: 6 });
     expect(records.told.get(OTHER_BASE)).toHaveLength(1);
     expect(records.told.get(BASE)).toBeUndefined();
   });

@@ -35,6 +35,15 @@ Kipi links the installation to your record only after your GitHub sign-in shows 
 - **Saying no**: A repo whose proposal you reject, or whose project you delete, is never proposed again.
 - **Values you checked**: A change from GitHub to a value you marked correct waits for your approval.
 
+### Your GitHub profile and merged pull requests
+
+Once a day, Kipi also reads the connected account's public profile and the pull requests you got merged in public repos that aren't your own.
+
+- **Your profile**: A note in `profiles/` keeps your follower count. Add a `name`, `about` or `location` to it, and Kipi flags where GitHub says something else ([Profiles](./profiles.md)).
+- **Merged pull requests**: Each repo becomes one project, such as "Contributions to transit-tools/timetables", with how many were merged and the newest **30**. Kipi reads the **20** repos where you have the most. If you already have a project that links one of those pull requests, the proposal adds them to that note.
+
+Both arrive in **Proposals** the first time and keep themselves current after that. An organization's installation brings neither, because it isn't your account.
+
 ### Organization repos
 
 On an organization's installation, Kipi reads only the repos your own GitHub account can see there. **Account → GitHub** lists them. The daily check looks again, so a repo you gain access to arrives the next day, and one you lose stops updating and keeps its last state.
