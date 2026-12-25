@@ -23,6 +23,7 @@ const suggested = (
   id,
   kind: "change",
   by,
+  from: `connection:${by}`,
   autoApplyAt: null,
   items: [
     {
@@ -95,11 +96,35 @@ it("keeps a conflict out of every group, and a lost connection says the rest sti
   await using screen = await render(page);
   await expect.element(screen.getByRole("button", { name: "Use this version" })).toBeVisible();
   await screen.getByRole("button", { name: "Accept all 2" }).click();
-  await expect.element(screen.getByText("You're offline, so the rest still wait.")).toBeVisible();
+  await expect.element(screen.getByText("You're offline, so these still wait.")).toBeVisible();
 });
 
 it("can't be pressed offline", async () => {
   showing(LAPTOP, "offline");
   await using screen = await render(page);
   await expect.element(screen.getByRole("button", { name: "Accept all 2" })).toBeDisabled();
+});
+
+it("never puts two senders in one group because they share a name, and says which is which", async () => {
+  const other = { from: "connection:zz99" };
+  showing([...LAPTOP, suggested("d", "MacBook", "One", other), suggested("e", "MacBook", "Two", other)]);
+  await using screen = await render(page);
+  await expect.element(screen.getByRole("heading", { name: "MacBook (Book)" })).toBeVisible();
+  await expect.element(screen.getByRole("heading", { name: "MacBook (zz99)" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Accept all 2" }).elements()).toHaveLength(2);
+});
+
+it("names a change to several notes by the most it does, not by its first note", async () => {
+  const [created] = LAPTOP[0]?.items ?? [];
+  if (!created) throw new Error("no item");
+  const deleting = {
+    ...created,
+    noteId: "old",
+    path: "facts/old.md",
+    baseRev: 3,
+    patch: { fields: {}, live: { before: true, after: false } },
+  };
+  showing([suggested("f", "MacBook", "Harmless", { items: [created, deleting] }), ...LAPTOP]);
+  await using screen = await render(page);
+  await expect.element(screen.getByRole("button", { name: /^Delete old\.md and 1 more/ })).toBeVisible();
 });

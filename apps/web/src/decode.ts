@@ -94,6 +94,7 @@ const Proposal = type({
   id: "string",
   kind: "'change' | 'conflict'",
   by: "string",
+  from: "string",
   items,
   autoApplyAt: "number | null",
 });

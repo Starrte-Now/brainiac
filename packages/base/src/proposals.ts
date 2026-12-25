@@ -303,6 +303,8 @@ export interface Pending {
   readonly id: string;
   readonly kind: "change" | "conflict";
   readonly by: string;
+  /** Who sent it, whatever name they go by: two can share one. */
+  readonly from: string;
   readonly items: ReadonlyArray<PlanItem>;
   readonly autoApplyAt: number | null;
 }
@@ -348,6 +350,7 @@ export function pending(sql: Sql, reader: Principal): Array<Pending> {
           id: proposal.id,
           kind: proposal.kind,
           by: proposer(sql, proposal.actor),
+          from: proposal.actor,
           items,
           autoApplyAt: proposal.autoApplyAt,
         },

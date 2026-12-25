@@ -181,25 +181,31 @@ export function ProposalCard({
 /** The one value that tells a change from the next in a long list. */
 const TELLING = ["overall", "cgpa", "date", "issued", "start", "published", "status", "kind", "site"];
 
+/** A line for a change. One that touches several notes is called by the most it does to any of them. */
 function lineOf({ items }: ProposalItem, client: ReturnType<typeof useRecord>["client"]) {
-  const [first] = items;
-  if (!first) return { type: "", title: "A change", value: "" };
-  const { fields, live } = first.patch;
+  const lead =
+    items.find((item) => item.patch.live?.after === false) ??
+    items.find((item) => item.baseRev > 0) ??
+    items[0];
+  if (!lead) return { type: "", title: "A change", value: "" };
+  const { fields, live, body, path, class: privacy } = lead.patch;
   const after = (field: string) => wordsOf(field, fields[field]?.after);
   const more = items.length > 1 ? ` and ${items.length - 1} more` : "";
-  if (first.baseRev > 0)
+  if (lead.baseRev > 0)
     return {
       type: live?.after === false ? "Delete" : "Change",
-      title: noteTitle(client, first.noteId, first.path) + more,
-      value: Object.keys(fields)
-        .map((field) => fieldLabel(field))
-        .slice(0, 3)
-        .join(", "),
+      title: noteTitle(client, lead.noteId, lead.path) + more,
+      value: [
+        ...(privacy ? ["Privacy"] : []),
+        ...(path ? ["Moves"] : []),
+        ...Object.keys(fields).map((field) => fieldLabel(field)),
+        ...(body ? ["Text"] : []),
+      ].join(", "),
     };
   const telling = TELLING.find((field) => fields[field]?.after !== undefined);
   return {
     type: after("type"),
-    title: (after("title") || (first.path.split("/").at(-1) ?? first.path)) + more,
+    title: (after("title") || (lead.path.split("/").at(-1) ?? lead.path)) + more,
     value: telling === undefined ? "" : after(telling),
   };
 }
@@ -220,13 +226,13 @@ function Row({
   return (
     <li data-open={open || undefined}>
       <button type="button" className="line" aria-expanded={open} onClick={() => setPressed(!open)}>
-        <span className="type">{type}</span>
+        <span className="type">{type}</span>{" "}
         <span className="title">
           {title}
           {proposal.items.some((item) => item.class === "sensitive") && (
             <span className="badge sensitive"> sensitive</span>
           )}
-        </span>
+        </span>{" "}
         <span className="value">{value}</span>
         <CaretRight size={15} aria-hidden />
       </button>
@@ -258,22 +264,19 @@ function Group({
   const acceptAll = async () => {
     setBusy(true);
     setError(undefined);
-    let accepted = 0;
-    const kept = new Map<string, string>();
-    for (let at = 0; at < proposals.length; at += TOGETHER) {
-      const ids = proposals.slice(at, at + TOGETHER).map(({ id }) => id);
-      const answer = await ask("/api/proposals/accept", jsonPost({ ids }), acceptedOf);
-      if (answer.kind !== "ok") {
-        setError(
-          answer.kind === "offline"
-            ? "You're offline, so the rest still wait."
-            : errorOf(answer, "That didn't go through. The rest still wait."),
-        );
-        break;
-      }
-      accepted += answer.value.accepted;
-      for (const { id, why } of answer.value.left) kept.set(id, why);
+    // One press is one request: the record's limit on what one press may change holds for all of it.
+    const ids = proposals.slice(0, TOGETHER).map(({ id }) => id);
+    const answer = await ask("/api/proposals/accept", jsonPost({ ids }), acceptedOf);
+    if (answer.kind !== "ok") {
+      setBusy(false);
+      return setError(
+        answer.kind === "offline"
+          ? "You're offline, so these still wait."
+          : errorOf(answer, "That didn't go through, so these still wait."),
+      );
     }
+    const { accepted } = answer.value;
+    const kept = new Map(answer.value.left.map(({ id, why }) => [id, why]));
     setLeft(kept);
     await loadProposals();
     setBusy(false);
@@ -296,7 +299,11 @@ function Group({
           disabled={busy || !online}
           onClick={() => void acceptAll()}
         >
-          {busy ? "Accepting…" : `Accept all ${proposals.length}`}
+          {busy
+            ? "Accepting…"
+            : proposals.length > TOGETHER
+              ? `Accept the first ${TOGETHER}`
+              : `Accept all ${proposals.length}`}
         </button>
       </header>
       {error && (
@@ -344,6 +351,13 @@ export function Proposals() {
     );
   // Two versions of a note are the person's to pick between, one at a time, so they come first and in no group.
   const changes = proposals.filter(({ kind }) => kind === "change");
+  // By who sent them, never by name: an agent chooses its own, and could take the laptop's.
+  const groups = [...Map.groupBy(changes, ({ from }) => from)];
+  const nameOf = (theirs: ReadonlyArray<ProposalItem>) => {
+    const [first] = theirs;
+    const shared = groups.filter(([, other]) => other[0]?.by === first?.by).length > 1;
+    return first ? `${first.by}${shared ? ` (${first.from.slice(-4)})` : ""}` : "";
+  };
   if (proposals.length === 0)
     return (
       <Clear title="Nothing waits for you." art="checked">
@@ -372,8 +386,8 @@ export function Proposals() {
               <ProposalCard proposal={proposal} online={online} />
             </li>
           ))}
-        {[...Map.groupBy(changes, ({ by }) => by)].map(([by, from]) => (
-          <Group key={by} by={by} proposals={from} online={online} />
+        {groups.map(([from, theirs]) => (
+          <Group key={from} by={nameOf(theirs)} proposals={theirs} online={online} />
         ))}
       </ul>
     </section>
