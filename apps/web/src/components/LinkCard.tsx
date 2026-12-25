@@ -1,11 +1,12 @@
-import { PreviewCard } from "@base-ui/react/preview-card";
 import {
   Article,
   Briefcase,
   CheckCircle,
   Circle,
   Certificate,
+  EnvelopeSimple,
   Exam,
+  FacebookLogo,
   FigmaLogo,
   FolderSimple,
   GithubLogo,
@@ -14,18 +15,23 @@ import {
   GoogleDriveLogo,
   GraduationCap,
   IdentificationCard,
+  InstagramLogo,
   LinkBreak,
   LinkedinLogo,
   LinkSimple,
+  MediumLogo,
   Note,
   NotionLogo,
   PaperPlaneTilt,
+  RedditLogo,
+  StackOverflowLogo,
   Trophy,
   User,
   XLogo,
   YoutubeLogo,
 } from "@phosphor-icons/react";
 import type { Icon } from "@phosphor-icons/react";
+import { HoverCard, HoverCardContent } from "@ui-sdk/react/hover-card";
 import { createElement } from "react";
 
 import { fileIcon } from "../icons.ts";
@@ -61,10 +67,29 @@ const SITES: ReadonlyMap<string, Icon> = new Map([
   ["notion.so", NotionLogo],
   ["drive.google.com", GoogleDriveLogo],
   ["docs.google.com", GoogleDriveLogo],
+  ["scholar.google.com", GraduationCap],
+  ["orcid.org", IdentificationCard],
+  ["doi.org", Article],
+  ["arxiv.org", Article],
+  ["medium.com", MediumLogo],
+  ["reddit.com", RedditLogo],
+  ["stackoverflow.com", StackOverflowLogo],
+  ["facebook.com", FacebookLogo],
+  ["instagram.com", InstagramLogo],
 ]);
 
+/** A site's own part, such as gist.github.com, has the site's icon. */
+function siteIcon(host: string): Icon {
+  for (let at = host; at.includes("."); at = at.slice(at.indexOf(".") + 1)) {
+    const icon = SITES.get(at);
+    if (icon) return icon;
+  }
+  return Globe;
+}
+
 function iconOf(linked: Linked): Icon {
-  if (linked.kind === "site") return linked.saved?.gone ? LinkBreak : (SITES.get(linked.host) ?? Globe);
+  if (linked.kind === "site")
+    return linked.saved?.gone ? LinkBreak : linked.what === "Email" ? EnvelopeSimple : siteIcon(linked.host);
   if (linked.file) return fileIcon(linked.file.mime);
   return linked.kind === "note" ? (NOTES.get(linked.type) ?? Note) : Note;
 }
@@ -133,52 +158,60 @@ export function LinkCard({ linked, label }: { readonly linked: Linked; readonly 
   );
 }
 
-/** Whether there is more to show of a link than its own words. */
-export const hasPeek = (linked: Linked) => linked.kind !== "site" || linked.saved !== undefined;
-
-/** What a link in a sentence goes to, while it's pointed at. */
+/** What a link goes to, while it's pointed at. */
 export function LinkPeek({
   linked,
+  also,
   anchor,
   onClose,
 }: {
   readonly linked: Linked;
+  /** Other notes that hold the same address. */
+  readonly also: ReadonlyArray<string>;
   readonly anchor: Element;
   readonly onClose: () => void;
 }) {
+  const saved = linked.kind === "site" ? linked.saved : undefined;
   return (
-    <PreviewCard.Root open onOpenChange={(open) => !open && onClose()}>
-      <PreviewCard.Portal>
-        <PreviewCard.Positioner
-          anchor={anchor}
-          sideOffset={8}
-          align="start"
-          collisionPadding={12}
-          className="link-peek-at"
-        >
-          <PreviewCard.Popup className="link-peek index-card" data-theme="white">
-            <p>{linked.kind === "note" ? linked.type : linked.kind === "file" ? "File" : linked.host}</p>
-            <h2>{linked.kind === "site" ? linked.saved?.title : linked.title}</h2>
-            {linked.kind === "note" && linked.value !== undefined && <strong>{linked.value}</strong>}
-            {linked.kind === "site" && linked.saved?.excerpt && (
-              <span className="link-excerpt">{linked.saved.excerpt}</span>
-            )}
-            {linked.kind === "note" && linked.facts.length > 0 && (
-              <dl>
-                {linked.facts.map(({ name, value }) => (
-                  <div key={name}>
-                    <dt>{name}</dt>
-                    <dd>{value}</dd>
-                  </div>
-                ))}
-              </dl>
-            )}
-            <footer>
-              <Meta linked={linked} />
-            </footer>
-          </PreviewCard.Popup>
-        </PreviewCard.Positioner>
-      </PreviewCard.Portal>
-    </PreviewCard.Root>
+    <HoverCard open onOpenChange={(open) => !open && onClose()}>
+      <HoverCardContent
+        anchor={anchor}
+        align="start"
+        sideOffset={8}
+        collisionPadding={12}
+        className="link-peek index-card"
+        data-theme="white"
+      >
+        <p>
+          <Glyph linked={linked} />
+          {linked.kind === "note" ? linked.type : linked.kind === "file" ? "File" : linked.what}
+        </p>
+        <h2>{linked.kind === "site" ? (saved?.title ?? linked.name) : linked.title}</h2>
+        {linked.kind === "note" && linked.value !== undefined && <strong>{linked.value}</strong>}
+        {saved?.excerpt && <span className="link-excerpt">{saved.excerpt}</span>}
+        {linked.kind === "note" && linked.facts.length > 0 && (
+          <dl>
+            {linked.facts.map(({ name, value }) => (
+              <div key={name}>
+                <dt>{name}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        {also.length > 0 && (
+          <dl>
+            <div>
+              <dt>Also in</dt>
+              <dd>{also.join(", ")}</dd>
+            </div>
+          </dl>
+        )}
+        <footer>
+          {/* The name leaves parts of the address out, so all of it is here to check before anyone goes. */}
+          {linked.kind === "site" && !saved ? <span>{linked.address}</span> : <Meta linked={linked} />}
+        </footer>
+      </HoverCardContent>
+    </HoverCard>
   );
 }

@@ -2683,6 +2683,34 @@ input.figure-input {
   color: var(--fg);
   font: 500 20px / 1.3 var(--font);
 }
+.fields label > .site-links {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  margin-top: 4px;
+  padding-block: 4px;
+}
+.fields label > .site-links:has(> button) {
+  grid-template-columns: minmax(0, auto) auto;
+  justify-content: start;
+  align-items: center;
+  gap: 4px;
+}
+.site-links > button.ghost {
+  width: 36px;
+  min-height: 36px;
+  padding: 0;
+  opacity: 0;
+  transition: opacity var(--fast) ease;
+}
+.fields label:is(:hover, :focus-within) > .site-links > button.ghost {
+  opacity: 1;
+}
+@media (hover: none) {
+  .site-links > button.ghost {
+    opacity: 1;
+  }
+}
 .fields label > .kept {
   position: absolute;
   top: 14px;
@@ -3176,6 +3204,16 @@ button.title-edit:active:not(:disabled) {
 }
 .from > .sources {
   margin: 0;
+}
+.from .sources :is(.site-link, .said) {
+  min-height: 44px;
+  padding: 0 13px;
+  color: var(--fg);
+  font: 500 20px / 1.3 var(--font);
+}
+.from .sources .said {
+  display: flex;
+  align-items: center;
 }
 .from .sources button {
   min-height: 44px;

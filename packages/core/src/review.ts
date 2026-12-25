@@ -572,6 +572,9 @@ function impossible(note: ReviewNote, now: number, add: Add) {
 
 const SourceEntry = arktype({ resource: "string", "page?": "unknown" });
 
+/** A source that lives outside the record: a web page, or where something was said, like a chat. */
+export const outsideRecord = (target: string) => /^(?!file:)[a-z][a-z0-9+.-]+:\S/i.test(target);
+
 export function sourceReference(source: unknown) {
   let resource: string;
   let page: unknown;
@@ -617,7 +620,9 @@ function proof(
   const sources = listOf(note.data["sources"])
     .map(sourceReference)
     .filter((source) => source !== undefined);
-  const broken = sources.find((source) => !source.sha && !resolve(note, source.target));
+  const broken = sources.find(
+    (source) => !source.sha && !outsideRecord(source.target) && !resolve(note, source.target),
+  );
   if (broken) {
     add({
       noteId: note.id,

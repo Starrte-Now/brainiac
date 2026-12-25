@@ -1,19 +1,22 @@
 import { headline, parseNote } from "@kipi/core";
 import type { Manifest } from "@kipi/core";
 import type { SyncClient } from "@kipi/sync";
-import { SealCheck } from "@phosphor-icons/react";
+import { PencilSimple, SealCheck } from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
 import { Fragment, useEffect, useRef, useState } from "react";
 
 import { commitField, editField, inputOf, isPartDate, partsOf, storedOf, wordsOf } from "../fields.ts";
 import type { Approval, Field, SaveOnline } from "../fields.ts";
+import { addressesIn, addressIn, ownRecord } from "../linked.ts";
+import type { LinkedRecord } from "../linked.ts";
 import { calm } from "../motion.ts";
-import { notesOf, saveOnline, resolveNote } from "../record.ts";
+import { notesOf, saveOnline, resolveNote, useRecord } from "../record.ts";
 import type { NoteView } from "../record.ts";
 import { fieldName, track } from "../usage.ts";
 import { HeldEdit } from "./Approval.tsx";
 import { glance, SCORES } from "../glance.ts";
 import { choiceLabel, fieldLabel, plainly } from "../names.ts";
+import { SiteLink, usePeeks } from "./Peeks.tsx";
 import { Sources } from "./Sources.tsx";
 import { Switch } from "./Switch.tsx";
 
@@ -36,12 +39,14 @@ function FieldInput({
   manifest,
   disabled,
   digits,
+  record,
   onPoint,
 }: {
   readonly disabled: boolean;
   readonly onPoint: ((field: string, value: string) => void) | undefined;
   /** How many decimals the type writes this number with: a band of 7 is 7.0. */
   readonly digits: number;
+  readonly record: LinkedRecord;
   readonly field: Field;
   readonly client: SyncClient;
   readonly noteId: string;
@@ -52,6 +57,7 @@ function FieldInput({
   const [reverted, setReverted] = useState(false);
   const [issue, setIssue] = useState<string>();
   const [kept, setKept] = useState(false);
+  const [writing, setWriting] = useState(false);
   const [held, setHeld] = useState<{
     readonly approval: Approval;
     readonly save?: { readonly value: string };
@@ -153,6 +159,8 @@ function FieldInput({
     return to !== undefined && note ? { to, name: titleOf(note) } : undefined;
   });
   const related = pointed.filter((to) => to !== undefined);
+  const sites = addressesIn(field.value);
+  const address = writing || issue ? undefined : addressIn(text);
   if (
     (spec.kind === "relation" || spec.kind === "list") &&
     related.length > 0 &&
@@ -167,6 +175,14 @@ function FieldInput({
               {name}
             </Link>
           </Fragment>
+        ))}
+      </span>
+    );
+  else if (!field.editable && sites.length > 0)
+    control = (
+      <span className="value site-links" id={id}>
+        {sites.map(({ href, as }) => (
+          <SiteLink key={`${as ?? ""} ${href}`} record={record} href={href} as={as} />
         ))}
       </span>
     );
@@ -220,6 +236,8 @@ function FieldInput({
   else {
     const shared = {
       id,
+      // Asked for by the press on its pencil, so the typing starts there.
+      autoFocus: writing,
       readOnly: disabled,
       onFocus: () => onPoint?.(field.name, text),
       value: text,
@@ -228,7 +246,24 @@ function FieldInput({
       "aria-describedby": issue || reverted ? `${id}-issue` : undefined,
       placeholder: spec.example === undefined ? "Not set" : `e.g. ${String(spec.example)}`,
     } as const;
-    if (spec.kind === "date" && isPartDate(field.value))
+    if (address !== undefined)
+      control = (
+        <span className="value site-links">
+          <SiteLink record={record} href={address} />
+          {!disabled && (
+            <button
+              type="button"
+              id={id}
+              className="ghost"
+              aria-label={`Edit ${fieldLabel(named)}`}
+              onClick={() => setWriting(true)}
+            >
+              <PencilSimple size={16} aria-hidden />
+            </button>
+          )}
+        </span>
+      );
+    else if (spec.kind === "date" && isPartDate(field.value))
       control = (
         <span className="date" data-said>
           <input
@@ -264,7 +299,10 @@ function FieldInput({
           type="text"
           inputMode={spec.kind === "number" ? "decimal" : undefined}
           onChange={(event) => typed(event.currentTarget.value)}
-          onBlur={(event) => editing.current && settle(event.currentTarget)}
+          onBlur={(event) => {
+            setWriting(false);
+            if (editing.current) settle(event.currentTarget);
+          }}
           onKeyDown={(event) => event.key === "Enter" && settle(event.currentTarget)}
         />
       );
@@ -275,7 +313,10 @@ function FieldInput({
             {...shared}
             rows={1}
             onChange={(event) => typed(event.currentTarget.value.replaceAll(/\s*\n\s*/g, " "))}
-            onBlur={(event) => editing.current && settle(event.currentTarget)}
+            onBlur={(event) => {
+              setWriting(false);
+              if (editing.current) settle(event.currentTarget);
+            }}
             onKeyDown={(event) => {
               if (event.key !== "Enter") return;
               event.preventDefault();
@@ -382,6 +423,7 @@ export function FieldForm({
   readonly manifest: Manifest | null;
 }) {
   const [all, setAll] = useState(false);
+  const { files } = useRecord();
   // Fixed when the note opens, so a field never leaves while someone is clearing it to type again.
   const [filled] = useState(
     () => new Set(fields.filter((f) => f.value !== undefined || f.spec.required).map((f) => f.name)),
@@ -394,6 +436,8 @@ export function FieldForm({
   const raw = client.working(noteId);
   const data = raw === undefined ? {} : parseNote(raw).data;
   const path = client.state.remote.get(noteId)?.path ?? "";
+  const record = ownRecord(client, manifest, files);
+  const { at, card } = usePeeks(record, path);
   const digits = glance(headline({ id: noteId, path, data }, manifest)).value?.split(".")[1]?.length ?? 0;
   const input = (field: Field) => (
     <FieldInput
@@ -404,13 +448,14 @@ export function FieldForm({
       manifest={manifest}
       disabled={disabled}
       onPoint={onPoint}
+      record={record}
       digits={field.part !== undefined || SCORES.includes(field.name) ? digits : 0}
     />
   );
   const more =
     fields.filter((f) => f.editable && f.name !== "file").length - shown.filter((f) => f.editable).length;
   return (
-    <section className="fields" aria-label="Fields">
+    <section className="fields" aria-label="Fields" {...at}>
       <h2>{schema ? "Fields" : "Fields (no schema for this type yet)"}</h2>
       {shown.toSorted(leadFirst).map((field) => {
         const parts = partsOf(field, data);
@@ -426,6 +471,7 @@ export function FieldForm({
           Add a detail
         </button>
       )}
+      {card}
     </section>
   );
 }

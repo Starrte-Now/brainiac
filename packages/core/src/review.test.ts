@@ -82,6 +82,9 @@ const replace = (notes: ReadonlyArray<ReviewNote>, next: ReviewNote) =>
 const found = (notes: ReadonlyArray<ReviewNote>) =>
   detect(notes, manifest, NOW).map((c) => `${c.noteId}:${c.detector}:${c.field ?? ""}`);
 
+const flagsOf = (...sources: ReadonlyArray<YamlValue>) =>
+  detect([edited(ROLE, { sources: [...sources] })], manifest, NOW).filter((c) => c.detector === "proof");
+
 describe("headlines", () => {
   it("fill the type's template from stored fields and leave out parts with a missing value", () => {
     expect(headline(BSC, manifest)).toBe(
@@ -145,6 +148,14 @@ describe("detectors", () => {
     expect(flags([cited, { ...PAPER, path: "papers/renamed.md" }])).toEqual([]);
     expect(flags([cited])).toHaveLength(1);
     expect(flags([edited(ROLE, { sources: [`file:${"a".repeat(64)}#p2`] })])).toHaveLength(1);
+  });
+
+  it("takes a web page or a chat as a source, and still misses a note that isn't there", () => {
+    expect(flagsOf({ resource: "https://github.com/nadiakarim/buskoi" })).toEqual([]);
+    expect(flagsOf("chat:nadia 2026-11-02 (the end date is right)")).toEqual([]);
+    expect(
+      flagsOf({ resource: "https://example.org" }, { resource: "../../documents/missing.md" }),
+    ).toHaveLength(1);
   });
 
   it("reopens changed evidence and reuses the question only while the field still matches", () => {

@@ -5,6 +5,7 @@ import {
   valueAt,
   deepEqual,
   verifiedPaths,
+  outsideRecord,
   sourceReference,
 } from "@kipi/core";
 import type { YamlValue } from "@kipi/core";
@@ -15,11 +16,13 @@ import { useRef, useState } from "react";
 import { inputOf, shownOf } from "../fields.ts";
 import { ask } from "../ask.ts";
 import { stringField } from "../decode.ts";
+import { addressIn, ownRecord } from "../linked.ts";
 import { useLoad } from "../load.ts";
 import { fieldLabel, nameOf } from "../names.ts";
 import { fileOf, resolveNote, useRecord } from "../record.ts";
 import type { FileItem } from "../record.ts";
 import { FileView } from "./FilePane.tsx";
+import { SiteLink } from "./Peeks.tsx";
 
 type Source = NonNullable<ReturnType<typeof sourceReference>>;
 
@@ -191,7 +194,8 @@ export function Sources({
   readonly client: SyncClient;
   readonly noteId: string;
 }) {
-  const { files } = useRecord();
+  const { files, manifest } = useRecord();
+  const record = ownRecord(client, manifest, files);
   const dialog = useRef<HTMLDialogElement>(null);
   const [opened, setOpened] = useState<{ id: string | undefined; source: Source; attempt: number }>();
   const occurrences = new Map<string, number>();
@@ -200,6 +204,17 @@ export function Sources({
       {sources.map((item, index) => {
         const source = sourceReference(item);
         if (!source) return <span key={index}>{shownOf(item)}</span>;
+        const address = addressIn(source.target);
+        if (address !== undefined) return <SiteLink key={index} record={record} href={address} />;
+        if (outsideRecord(source.target))
+          return (
+            <span key={index} className="said">
+              {source.target.replace(
+                /^(\w)(\w*):\s*/,
+                (_, first: string, rest: string) => `${first.toUpperCase()}${rest}: `,
+              )}
+            </span>
+          );
         const key = JSON.stringify(item);
         const occurrence = occurrences.get(key) ?? 0;
         occurrences.set(key, occurrence + 1);

@@ -956,6 +956,55 @@ kbd,
 .link-words small:not([data-gone]) {
   color: var(--fg-muted);
 }
+/* A value that is an address: where it goes, on one line, however long the address is. */
+.site-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  max-width: 100%;
+  min-height: 32px;
+  color: inherit;
+  text-decoration: none;
+}
+.site-link > span:not(.link-icon) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+  transition: text-decoration-color var(--fast) ease;
+}
+/* A phone has no pointer to read the rest with, so there the name wraps. */
+@media (hover: none) {
+  .site-link > span:not(.link-icon) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+.site-link:hover > span:not(.link-icon) {
+  text-decoration-color: currentColor;
+}
+.site-link > small {
+  flex: none;
+  color: var(--fg-muted);
+  font: 400 var(--small) / 1.3 var(--font);
+}
+.site-link > .link-icon {
+  position: static;
+  flex: none;
+}
+.link-peek > p {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.link-peek > h2,
+.link-peek footer > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .link-peek footer {
   display: flex;
   align-items: center;
@@ -969,10 +1018,6 @@ kbd,
   letter-spacing: -0.04em;
   color: var(--fg);
 }
-.link-peek-at {
-  z-index: 60;
-  pointer-events: none;
-}
 .index-card.link-peek {
   width: min(300px, calc(100vw - 24px));
   min-height: 0;
@@ -980,6 +1025,7 @@ kbd,
   border-radius: 6px;
   background: var(--paper);
   box-shadow: 0 22px 50px -24px rgb(0 0 0 / 0.55);
+  pointer-events: none;
   transform-origin: var(--transform-origin);
   transition:
     opacity var(--base) var(--ease),
@@ -990,6 +1036,7 @@ kbd,
   transform: scale(0.97);
 }
 .index-card.link-peek h2 {
+  color: inherit;
   font-size: 21px;
 }
 .index-card.link-peek > strong {
