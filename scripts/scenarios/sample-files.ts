@@ -63,6 +63,24 @@ export default {
       },
     },
     {
+      name: "she sees the CV as the text her Claude reads, and finds it later by a word inside it",
+      run: async (page) => {
+        const cv = page.url();
+        await page.getByRole("button", { name: "CV", exact: true }).click();
+        await page.getByRole("button", { name: "Text", exact: true }).click();
+        const text = page.locator(".reader-text");
+        await text.getByText("Community clinic, two evenings a week since 2023").waitFor();
+        await page.goto(new URL("/", page.url()).href);
+        await page.getByRole("button", { name: "Find anything" }).click();
+        await page.getByRole("combobox", { name: "Find anything" }).fill("two evenings");
+        await page.getByRole("option", { name: /Community clinic, two evenings/ }).click();
+        await page.waitForURL(/\/files\//);
+        await page.getByText("1 of 1", { exact: true }).waitFor();
+        if (page.url() === cv || page.url().includes("evenings"))
+          throw new Error("The search opened the wrong page, or left her words in its address");
+      },
+    },
+    {
       name: "a file nobody has sorted waits on her files, and any word she types is what it is",
       run: async (page) => {
         await page.goto(new URL("/", page.url()).href);

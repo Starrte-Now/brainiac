@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { fold, placesIn } from "./find.ts";
+import { foldText, placesIn } from "./find.ts";
 
-const finds = (page: string, query: string, whole?: boolean) => placesIn(fold(page), query, whole).length;
+const finds = (page: string, query: string, whole?: boolean) => placesIn(foldText(page), query, whole).length;
 
 describe("finding what's typed in what's printed", () => {
   it.each([
@@ -34,7 +34,7 @@ describe("finding what's typed in what's printed", () => {
 
   it("says where in the source each place begins", () => {
     const page = "Trans-\ncript  of\nRecords";
-    const folded = fold(page);
+    const folded = foldText(page);
     const [at] = placesIn(folded, "of records");
     expect(page.slice(folded.from[at ?? -1])).toBe("of\nRecords");
   });

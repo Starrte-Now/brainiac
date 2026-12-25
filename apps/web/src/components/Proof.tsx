@@ -18,6 +18,10 @@ const opens = (file: FileItem | undefined): file is FileItem =>
   file.class !== "unclassified" &&
   (file.mime === "application/pdf" || file.mime.startsWith("image/"));
 
+/** One page of a file, when it can be shown without asking. */
+export const pageOf = (file: FileItem, page: number): ProofPage | undefined =>
+  opens(file) ? { file, page } : undefined;
+
 /** The first page that backs a note: its own file, or one its sources cite for `field`. */
 export function proofOf(
   client: SyncClient,

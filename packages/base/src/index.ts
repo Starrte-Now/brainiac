@@ -244,6 +244,7 @@ export {
   type Sharing,
   type SharingChange,
 } from "./sharing.ts";
+export { findInFiles, type FileHit } from "./file-search.ts";
 export { PERSON, project, type Principal } from "./project.ts";
 export { migrate, SCHEMA_VERSION, schemaVersion } from "./schema.ts";
 export {
@@ -334,6 +335,8 @@ export {
   readText,
   recordUpload,
   refuseUpload,
+  fileWords,
+  type FileWords,
   retryFile,
   rewrapDataKey,
   sealFile,

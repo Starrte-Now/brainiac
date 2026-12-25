@@ -1,6 +1,7 @@
 import { createRouter } from "@tanstack/react-router";
 
 import { routeTree } from "./routeTree.gen.ts";
+import type { Asked } from "./components/Reader.tsx";
 import { crashed } from "./usage.ts";
 
 export function getRouter() {
@@ -15,6 +16,9 @@ export function getRouter() {
 }
 
 declare module "@tanstack/react-router" {
+  interface HistoryState {
+    readonly asked?: Asked;
+  }
   interface Register {
     router: ReturnType<typeof getRouter>;
   }

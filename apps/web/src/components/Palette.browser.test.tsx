@@ -97,3 +97,49 @@ it("hides stored Question notes from the palette and tree while keeping ordinary
   );
   expect(folders).toEqual(["facts/tests", "questions"]);
 });
+
+it("finds words inside a file and a note, and opens the file at them without putting them in its address", async () => {
+  const PRIZE = {
+    id: "01M6AF00000000000000000009",
+    path: "facts/awards/prize.md",
+    raw: "---\nid: 01M6AF00000000000000000009\ntype: Award\ntitle: Faculty prize\n---\nFor the best cumulative average of the year.\n",
+  };
+  mockRecord(IELTS_2025, PRIZE);
+  const sha256 = "d".repeat(64);
+  vi.mocked(useRecord).mockReturnValue({
+    ...vi.mocked(useRecord)(),
+    files: [
+      {
+        sha256,
+        mime: "application/pdf",
+        bytes: 1,
+        path: "files/transcript.pdf",
+        name: "transcript.pdf",
+        class: "unclassified",
+        kind: "transcript",
+        confirmed: true,
+        checks: "unreadable",
+        findings: [],
+        shared: false,
+        text: "searched",
+      },
+    ],
+  });
+  const fetched = vi.spyOn(globalThis, "fetch");
+  onTestFinished(() => fetched.mockRestore());
+  fetched.mockImplementation(async () =>
+    Response.json({ found: [{ sha256, page: 3, before: "", said: "Cumulative", after: " GPA  3.91" }] }),
+  );
+  await using screen = await render(<Palette open onOpenChange={vi.fn()} />);
+  await userEvent.keyboard("cumulative");
+  await expect.element(page.getByRole("option", { name: /cumulative average.*Faculty prize/ })).toBeVisible();
+  const inFile = page.getByRole("option", { name: /Cumulative GPA.*transcript\.pdf.*Page 3/ });
+  await expect.element(inFile).toBeVisible();
+  await userEvent.keyboard("{Home}");
+  await expect.element(inFile).toHaveAttribute("aria-selected", "true");
+  await userEvent.keyboard("{Enter}");
+  expect(fetched).toHaveBeenCalledTimes(1);
+  await vi.waitFor(() => expect(screen.router.state.location.pathname).toBe(`/files/${sha256}`));
+  expect(screen.router.state.location.href).not.toContain("cumulative");
+  expect(screen.router.state.location.state.asked).toEqual({ text: "cumulative", page: 3 });
+});

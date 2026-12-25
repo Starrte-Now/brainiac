@@ -8,6 +8,12 @@ import { printedAs } from "../printed.ts";
 import type { FileItem } from "../record.ts";
 import { fileLabel } from "./Files.tsx";
 
+/** What a search across files hands the file it opens. Kept with the page's history, never in its address. */
+export interface Asked {
+  readonly text: string;
+  readonly page?: number | undefined;
+}
+
 /** Files drawn as pages, which can be made larger. */
 export const DRAWN = new Set([
   "application/pdf",
@@ -34,13 +40,22 @@ const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3] as const;
 export function Reader({
   file,
   mark,
+  asked,
+  text,
   children,
 }: {
   readonly file: FileItem;
   readonly mark: string | undefined;
+  /** What someone searched all their files for before they opened this one, and the page it was on. */
+  readonly asked: Asked | undefined;
+  /** The file as text, where that's another way to see it. */
+  readonly text: ((look: Look) => ReactNode) | undefined;
   readonly children: (look: Look) => ReactNode;
 }) {
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(asked?.text ?? "");
+  // A PDF's pages are the ones that were searched. Word draws its own, which may break elsewhere.
+  const [from, setFrom] = useState(file.mime === "application/pdf" ? asked?.page : undefined);
+  const [reading, setReading] = useState(false);
   const [at, setAt] = useState(0);
   const [places, setPlaces] = useState<number>();
   const [zoom, setZoom] = useState<(typeof ZOOMS)[number]>(1);
@@ -73,14 +88,45 @@ export function Reader({
   const step = (by: 1 | -1) => places && setAt((at + by + places) % places);
   const search = (said: string) => {
     setQuery(said);
+    setFrom(undefined);
     setAt(0);
     setPlaces(undefined);
   };
   const resize = (by: 1 | -1) => ZOOMS[ZOOMS.indexOf(zoom) + by];
   const [smaller, larger] = [resize(-1), resize(1)];
+  const look: Look = {
+    zoom,
+    mark: query.trim() === "" && mark !== undefined ? printedAs(mark) : undefined,
+    find: {
+      query,
+      at,
+      page: from,
+      onFound: (count, first) => {
+        setPlaces(count);
+        if (from === undefined) return;
+        setFrom(undefined);
+        setAt(first);
+      },
+    },
+  };
+  const show = (as: boolean) => {
+    setReading(as);
+    setAt(0);
+    setPlaces(undefined);
+  };
   return (
     <div className="file-view" data-reader ref={box}>
       <div className="reader-bar">
+        {text && (
+          <div className="reader-as" role="group" aria-label="See it as">
+            <button type="button" aria-pressed={!reading} onClick={() => show(false)}>
+              Page
+            </button>
+            <button type="button" aria-pressed={reading} onClick={() => show(true)}>
+              Text
+            </button>
+          </div>
+        )}
         <label className="reader-find">
           <MagnifyingGlass size={18} aria-hidden />
           <input
@@ -114,7 +160,7 @@ export function Reader({
             </button>
           </span>
         )}
-        {DRAWN.has(file.mime) && (
+        {DRAWN.has(file.mime) && !reading && (
           <span className="reader-zoom">
             <button
               type="button"
@@ -140,11 +186,7 @@ export function Reader({
       </div>
       {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- what scrolls has to be reachable by keyboard. */}
       <div className="reader-pages" ref={pages} role="region" aria-label={fileLabel(file)} tabIndex={0}>
-        {children({
-          zoom,
-          mark: query.trim() === "" && mark !== undefined ? printedAs(mark) : undefined,
-          find: { query, at, onFound: setPlaces },
-        })}
+        {reading && text ? text(look) : children(look)}
       </div>
     </div>
   );

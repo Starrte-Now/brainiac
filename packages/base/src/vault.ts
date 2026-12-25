@@ -1294,6 +1294,30 @@ export function fileText(
   return { pages, left: numbers.length - whole };
 }
 
+export interface FileWords {
+  readonly pages: ReadonlyArray<{ readonly page: number; readonly text: string }>;
+  readonly reach: AgentReach;
+}
+
+/** What Kipi read in a file, page by page, which is what agents are given of it. For the person alone. */
+export function fileWords(
+  sql: Sql,
+  sha256: string,
+  ctx: Context,
+  passkey: boolean,
+): FileWords | { readonly status: "needsPasskey" } | Forbidden | { readonly error: string } {
+  if (ctx.connection !== undefined) return { status: "forbidden", reason: "Only you see this." };
+  const file = getFile(sql, sha256);
+  if (!file || file.deletedBy !== null) return { error: "No such file." };
+  // As its pages are: a file that isn't cleared opens only after a passkey check.
+  if (!cleared(file) && !passkey) return { status: "needsPasskey" };
+  const pages = sql.all<{ page: number; text: string }>(
+    "SELECT page, text FROM chunks WHERE noteId = ? ORDER BY page",
+    fileOwner(sha256),
+  );
+  return { pages, reach: agentReach(sql, file) };
+}
+
 export function retryFile(
   sql: Sql,
   sha256: string,
