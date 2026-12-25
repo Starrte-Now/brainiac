@@ -8,6 +8,7 @@ import {
   AlertDialogTrigger,
 } from "@ui-sdk/react/alert-dialog";
 import type { SyncClient } from "@kipi/sync";
+import { Trash } from "@phosphor-icons/react";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { toast } from "../toast.tsx";
 import { useRef, useState } from "react";
@@ -63,7 +64,10 @@ export function DeleteNote({
         setConfirmation(open && remote ? { rev: remote.rev, title, ...details } : undefined)
       }
     >
-      <AlertDialogTrigger disabled={disabled ?? false}>{label}</AlertDialogTrigger>
+      <AlertDialogTrigger disabled={disabled ?? false}>
+        <Trash size={18} aria-hidden />
+        {label}
+      </AlertDialogTrigger>
       <AlertDialogBackdrop className="palette-backdrop" />
       <AlertDialogContent className="dialog delete-dialog" initialFocus={() => cancel.current}>
         <AlertDialogTitle>Delete {confirmation?.title ?? title}?</AlertDialogTitle>

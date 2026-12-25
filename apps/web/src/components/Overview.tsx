@@ -3,14 +3,13 @@ import { useAutoAnimate } from "@formkit/auto-animate/react";
 import { ArrowsClockwise, ArrowsLeftRight, Check, Circle, WarningCircle } from "@phosphor-icons/react";
 import type { Icon } from "@phosphor-icons/react";
 import { Link, useLocation, useSearch } from "@tanstack/react-router";
-import { motion } from "motion/react";
 import { createElement, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Skeleton } from "skullet/react";
 
 import { aboutOf, glance, isYear, scoreOf, shortDetail } from "../glance.ts";
 import { kindIcon } from "../icons.ts";
 import { useMedia, WIDE } from "../media.ts";
-import { LIST, PHONE, SPRING } from "../motion.ts";
+import { LIST, PHONE } from "../motion.ts";
 import { questionsOf } from "../questions.ts";
 import { groupLabel, groupRank, nameOf, plainLine } from "../names.ts";
 import { fileOfNote, useRecord } from "../record.ts";
@@ -28,6 +27,7 @@ import { Peek } from "./Peek.tsx";
 import { proofOf } from "./Proof.tsx";
 import { MissingFromSearch } from "./SearchGap.tsx";
 import { Timeline } from "./Timeline.tsx";
+import { YearPages } from "./YearPages.tsx";
 
 const MARKS: Record<Mark, { readonly icon: Icon; readonly label: string }> = {
   checked: { icon: Check, label: "Checked" },
@@ -99,22 +99,59 @@ export function MarkIcon({ mark, settles = false }: { readonly mark: Mark; reado
   );
 }
 
+/** To the fraction: offsetHeight rounds, and the rows below would shift by what it drops. */
+const heightOf = (row: HTMLElement) => row.getBoundingClientRect().height;
+
 /** Opens a row's cut-off words over the row below. The list keeps its height, so no row moves from under the pointer. */
-function useOpened(open: boolean) {
-  const row = useRef<HTMLLIElement>(null);
+function openRow(row: HTMLElement) {
+  const closed = heightOf(row);
+  row.dataset["open"] = "";
+  const grown = heightOf(row) - closed;
+  row.style.marginBottom = `${-grown}px`;
+  if (grown > 0) row.dataset["covers"] = "";
+}
+
+function closeRow(row: HTMLElement) {
+  delete row.dataset["open"];
+  delete row.dataset["covers"];
+  row.style.marginBottom = "";
+}
+
+/**
+ * The one box behind a list that follows the pointer from row to row. It's moved here rather than by a render: the page
+ * beside the list renders while the box is on its way, and would hold it up.
+ */
+function useHighlight() {
+  const box = useRef<HTMLSpanElement>(null);
+  const lit = useRef<HTMLElement>(undefined);
+  const place = () => {
+    const at = box.current;
+    const row = lit.current;
+    if (!at || !row) return;
+    const arriving = at.dataset["on"] === undefined;
+    // It comes up where the pointer is, not from where it last was.
+    if (arriving) at.style.transition = "none";
+    at.style.transform = `translateY(${row.offsetTop}px)`;
+    at.style.height = `${heightOf(row)}px`;
+    if (!arriving) return;
+    at.getBoundingClientRect();
+    at.style.transition = "";
+    at.dataset["on"] = "";
+  };
+  const show = (row: HTMLElement | undefined) => {
+    if (row === lit.current) return;
+    if (lit.current) closeRow(lit.current);
+    lit.current = row;
+    if (row) openRow(row);
+    else delete box.current?.dataset["on"];
+    place();
+  };
+  // A change synced in can move the row, or take it away.
   useLayoutEffect(() => {
-    const element = row.current;
-    if (!open || !element) return;
-    const height = () => element.getBoundingClientRect().height;
-    const closed = height();
-    element.dataset["open"] = "";
-    element.style.marginBottom = `${closed - height()}px`;
-    return () => {
-      delete element.dataset["open"];
-      element.style.marginBottom = "";
-    };
-  }, [open]);
-  return row;
+    if (lit.current?.isConnected === false) show(undefined);
+    else place();
+  });
+  return [box, show] as const;
 }
 
 function Row({
@@ -125,7 +162,6 @@ function Row({
   asks,
   index,
   first,
-  hovered,
   marks,
   cameFrom,
   beside,
@@ -142,15 +178,15 @@ function Row({
   readonly index: number;
   /** The first kind on the page: the tour shows what a mark is on its first row. */
   readonly first: boolean;
-  readonly hovered: boolean;
   /** Some row of its list shows a mark, so the rest keep room for one. */
   readonly marks: boolean;
   readonly cameFrom: string | undefined;
   readonly open: string | undefined;
   readonly beside: boolean;
-  readonly onHover: (noteId: string | undefined) => void;
+  readonly onHover: (row: HTMLElement, noteId: string) => void;
 }) {
-  const row = useOpened(hovered);
+  const row = useRef<HTMLLIElement>(null);
+  const hover = () => row.current && onHover(row.current, item.noteId);
   const title = titleTransition(item.noteId);
   const goingTo = useLocation({ select: ({ pathname }) => pathname === `/n/${item.noteId}` });
   const flagged = item.mark === "wrong" || item.mark === "conflict";
@@ -173,16 +209,15 @@ function Row({
       data-superseded={item.superseded || undefined}
       style={{ "--i": Math.min(index, 12) }}
       // A finger that lands on a row is most often scrolling past it.
-      onPointerEnter={({ pointerType }) => pointerType !== "touch" && onHover(item.noteId)}
+      onPointerEnter={({ pointerType }) => pointerType !== "touch" && hover()}
     >
-      {hovered && <motion.span layoutId="row-hover" className="row-hover" transition={SPRING} />}
       <NoteLink
         noteId={item.noteId}
         beside={beside}
         open={open}
         className="headline"
         data-line
-        onFocus={() => onHover(item.noteId)}
+        onFocus={hover}
         aria-label={name === glanced.name ? item.headline : name}
         // Only the title that travels: Chrome takes five seconds to snapshot a thousand named rows.
         // While the note is open beside the list, its title there is the one that does.
@@ -278,7 +313,7 @@ function Group({
   readonly asks: ReadonlyMap<string, ReadonlyArray<Question>>;
 }) {
   const [list] = useAutoAnimate<HTMLUListElement>(LIST);
-  const [hovered, setHovered] = useState<string | undefined>(undefined);
+  const [box, highlight] = useHighlight();
   const listed = whole ? items : previewOf(items);
   return (
     <section className="group">
@@ -294,29 +329,31 @@ function Group({
           </span>
         )}
       </h2>
-      <ul ref={list} onPointerLeave={() => setHovered(undefined)}>
-        {listed.map((item, index) => (
-          <Row
-            key={item.noteId}
-            item={item}
-            file={fileFor(item.noteId)}
-            score={scoreFor(item.noteId)}
-            about={aboutFor(item.noteId)}
-            asks={asks.get(item.noteId) ?? []}
-            index={index}
-            first={first}
-            hovered={hovered === item.noteId}
-            marks={!listed.every(quiet)}
-            cameFrom={cameFrom}
-            beside={beside}
-            open={open}
-            onHover={(noteId) => {
-              setHovered(noteId);
-              if (noteId) onPoint(noteId);
-            }}
-          />
-        ))}
-      </ul>
+      <div className="rows" onPointerLeave={() => highlight(undefined)}>
+        <span ref={box} className="row-hover" aria-hidden />
+        <ul ref={list}>
+          {listed.map((item, index) => (
+            <Row
+              key={item.noteId}
+              item={item}
+              file={fileFor(item.noteId)}
+              score={scoreFor(item.noteId)}
+              about={aboutFor(item.noteId)}
+              asks={asks.get(item.noteId) ?? []}
+              index={index}
+              first={first}
+              marks={!listed.every(quiet)}
+              cameFrom={cameFrom}
+              beside={beside}
+              open={open}
+              onHover={(row, noteId) => {
+                highlight(row);
+                onPoint(noteId);
+              }}
+            />
+          ))}
+        </ul>
+      </div>
       {listed.length < items.length && (
         <Link
           to="/"
@@ -407,9 +444,9 @@ export function Overview() {
       {kind === undefined && <NeedsYou need={need} here="review" />}
       {groups.length > 1 && <Kinds groups={groups} />}
       {kind === undefined && <Checklist items={items} files={files.length} />}
-      {kind === undefined && years && (
-        <Timeline years={years} now={now} beside={beside} open={openNote} onPoint={point} />
-      )}
+      {kind === undefined &&
+        years &&
+        (beside ? <Timeline years={years} open={openNote} onPoint={point} /> : <YearPages years={years} />)}
       <div className="record-list">
         {open.map(([type, group], index) => (
           <Group
