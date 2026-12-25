@@ -803,8 +803,220 @@ kbd,
 .markdown.unformatted {
   white-space: pre-wrap;
 }
+.markdown [data-markdown="code-block"] {
+  margin: 0 0 10px;
+  border-radius: 12px;
+  background: var(--bg-raised);
+  overflow: hidden;
+}
+.markdown [data-markdown="code-block"] pre {
+  margin: 0;
+  padding: 2px 16px 14px;
+  border: 0;
+  background: none;
+}
 .markdown [data-markdown="code-header"] {
-  display: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  padding: 0 6px 0 16px;
+  font-size: var(--small);
+  color: var(--fg-muted);
+}
+/* A block that says no language is shown without a name for it. */
+.markdown [data-language="text"] > [data-markdown="code-header"] > :first-child {
+  visibility: hidden;
+}
+.copy-code {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+}
+.copy-code:hover {
+  background: var(--bg-hover);
+  color: var(--fg);
+}
+.markdown .alert-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-weight: 600;
+  color: var(--fg);
+}
+.alert-name > span {
+  display: contents;
+}
+.alert-name svg {
+  width: 1.15em;
+  height: 1.15em;
+  color: var(--fg-muted);
+}
+[data-alert="tip"] .alert-name svg {
+  color: var(--ok);
+}
+:is([data-alert="warning"], [data-alert="caution"]) .alert-name svg {
+  color: var(--warn);
+}
+.markdown a {
+  color: var(--fg);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+/* The icon sits in the link's own padding, so it never ends a line without the first word. */
+.markdown a:not(.link-card):has(.link-icon) {
+  position: relative;
+  padding-left: 1.3em;
+}
+.link-icon {
+  position: absolute;
+  left: 0;
+  top: 0.18em;
+  display: grid;
+  color: var(--fg-muted);
+}
+.link-icon svg {
+  width: 1em;
+  height: 1em;
+}
+[data-gone] {
+  color: var(--warn);
+}
+.markdown .link-card {
+  display: block;
+  margin: 10px 0;
+  border-radius: 12px;
+  background: var(--bg-raised);
+  color: var(--fg-prose);
+  text-decoration: none;
+  transition:
+    background var(--fast) ease,
+    transform var(--fast) var(--ease);
+}
+.markdown p:has(> .link-card) {
+  margin: 0;
+}
+.link-card > span {
+  display: grid;
+  grid-template-columns: 50px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px 12px 12px;
+  line-height: 1.35;
+}
+.link-card:active {
+  transform: scale(0.99);
+}
+@media (hover: hover) {
+  .link-card:hover {
+    background: var(--bg-hover);
+  }
+}
+.link-tile {
+  display: grid;
+  place-items: center;
+  width: 50px;
+  height: 50px;
+  border-radius: 9px;
+  background: var(--bg-input);
+}
+.link-tile svg {
+  width: 24px;
+  height: 24px;
+}
+.link-card .sheet {
+  width: 50px;
+}
+.link-words {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.link-words b {
+  font-weight: 600;
+  color: var(--fg);
+}
+.link-words > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: var(--small);
+}
+.link-words small {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 14px;
+}
+.link-words small:not([data-gone]) {
+  color: var(--fg-muted);
+}
+.link-peek footer {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+:is(.link-words, .link-peek) .yes {
+  color: var(--ok);
+}
+.link-card strong {
+  font: 600 32px / 1 var(--display);
+  letter-spacing: -0.04em;
+  color: var(--fg);
+}
+.link-peek-at {
+  z-index: 60;
+  pointer-events: none;
+}
+.index-card.link-peek {
+  width: min(300px, calc(100vw - 24px));
+  min-height: 0;
+  padding: 18px 20px 14px;
+  border-radius: 6px;
+  background: var(--paper);
+  box-shadow: 0 22px 50px -24px rgb(0 0 0 / 0.55);
+  transform-origin: var(--transform-origin);
+  transition:
+    opacity var(--base) var(--ease),
+    transform var(--base) var(--ease);
+}
+.link-peek[data-starting-style] {
+  opacity: 0;
+  transform: scale(0.97);
+}
+.index-card.link-peek h2 {
+  font-size: 21px;
+}
+.index-card.link-peek > strong {
+  font-size: 52px;
+}
+.link-peek dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+}
+.link-peek dd {
+  text-align: right;
+}
+.link-excerpt {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+}
+@media (prefers-reduced-motion: reduce) {
+  .link-peek,
+  .markdown .link-card {
+    transition: none;
+  }
 }
 /* The math font's letters are small beside the text's. */
 .markdown [data-markdown^="math"] {
