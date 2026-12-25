@@ -1,4 +1,4 @@
-import { inflateRawSync } from "node:zlib";
+import { constants, inflateRawSync } from "node:zlib";
 
 import { SaxesParser } from "saxes";
 import type { SaxesTagNS } from "saxes";
@@ -16,7 +16,8 @@ export interface WordText {
 
 const XML_MAX = 16 * 1024 * 1024;
 const TEXT_MAX = 4 * 1024 * 1024;
-const PICTURE_MAX = 20 * 1024 * 1024;
+/** What its photos may come to together: two files are read at once. */
+const PICTURES_MAX = 20 * 1024 * 1024;
 const PICTURES = 4;
 const PARTS_MAX = 2048;
 const DEPTH_MAX = 256;
@@ -106,6 +107,17 @@ function open(part: Part, max: number): Uint8Array | undefined {
   }
 }
 
+/** How a part begins, without opening the rest. */
+function startOf(part: Part): Uint8Array {
+  const start = part.data.subarray(0, 512);
+  if (!part.deflated) return start;
+  try {
+    return inflateRawSync(start, { finishFlush: constants.Z_SYNC_FLUSH });
+  } catch {
+    return new Uint8Array();
+  }
+}
+
 function xmlText(data: Uint8Array): string | undefined {
   const wide = data[0] === 0xff && data[1] === 0xfe ? "le" : data[0] === 0xfe && data[1] === 0xff ? "be" : "";
   try {
@@ -131,7 +143,6 @@ const MATH: ReadonlySet<string> = new Set([
 ]);
 // The roots of parts that draw: a chart, a diagram, ink. A theme's colours and fonts draw nothing.
 const DRAWS = /\/drawingml\/(?!(?:2006\/)?main$)|\/office\/drawing\/|\/InkML$/;
-const FONT = /\.(?:odttf|ttf|otf)$/;
 
 const isWords = (tag: SaxesTagNS, name?: string) =>
   WORDS.has(tag.uri) && (name === undefined || tag.local === name);
@@ -340,6 +351,22 @@ function tableText(rows: ReadonlyArray<Row>): Array<string> {
   return [[written[0], `|${" --- |".repeat(columns)}`, ...written.slice(1)].join("\n")];
 }
 
+/** What Wingdings draws at the numbers people use it for: contact details, bullets and boxes to tick. */
+const WINGDINGS: ReadonlyMap<number, string> = new Map([
+  [0x28, "\u260E"],
+  [0x2a, "\u2709"],
+  [0x6c, "\u25CF"],
+  [0x6e, "\u25A0"],
+  [0x6f, "\u25A1"],
+  [0xa7, "\u25AA"],
+  [0xa8, "\u25FB"],
+  [0xd8, "\u27A2"],
+  [0xfb, "\u2717"],
+  [0xfc, "\u2713"],
+  [0xfd, "\u2612"],
+  [0xfe, "\u2611"],
+]);
+
 /** The longest paragraph whose links are told, and the longest address. */
 const LINKED_MAX = 32 * 1024;
 const ADDRESS_MAX = 2048;
@@ -377,6 +404,7 @@ function tell(
   const tellings: Array<number> = [];
   let cited: Array<string> = [];
   const seen = new Set<string>();
+  let note = "";
   let length = 0;
   // The page ends since the paragraph or table being read began, and which cell of a row they were counted in.
   let ends = 0;
@@ -498,18 +526,23 @@ function tell(
         case "noBreakHyphen":
           say("-");
           break;
-        case "sym":
-          // A character of a symbol font says nothing in any other: the reader sees that something is there.
-          say("\uFFFD");
+        case "sym": {
+          const known = /^wingdings$/i.test(valueOf(tag, "font") ?? "")
+            ? WINGDINGS.get(Number.parseInt(valueOf(tag, "char") ?? "", 16) & 0xff)
+            : undefined;
+          // Any other character of a symbol font can't be told from its number: the reader sees that something is there.
+          if (known === undefined) more = true;
+          say(known ?? "\uFFFD");
           break;
+        }
         case "footnoteReference":
         case "endnoteReference": {
           const id = `${local.slice(0, -"Reference".length)} ${valueOf(tag, "id")}`;
-          const note = notes.get(id);
-          if (note === undefined || retold > 0 || unprinted > 0) break;
+          const says = notes.get(id);
+          if (says === undefined || retold > 0 || unprinted > 0) break;
           const mark = `[^${id.startsWith("end") ? "e" : ""}${id.split(" ")[1]}]`;
           say(mark);
-          if (!seen.has(id)) cited.push(`${mark}: ${note}`);
+          if (!seen.has(id)) cited.push(`${mark}: ${says}`);
           seen.add(id);
           break;
         }
@@ -536,7 +569,7 @@ function tell(
           lines = [];
           cells.push(cell);
           cell = undefined;
-          if (local !== "txbxContent") own.set(`${local} ${valueOf(tag, "id")}`, "");
+          if (local !== "txbxContent") note = `${local} ${valueOf(tag, "id")}`;
           break;
         case "tbl":
           tables.push([]);
@@ -623,7 +656,7 @@ function tell(
         }
         case "footnote":
         case "endnote":
-          own.set([...own.keys()].at(-1) ?? "", lines.join(" "));
+          own.set(note, lines.join(" "));
           lines = containers.pop() ?? [];
           cell = cells.pop();
           break;
@@ -673,7 +706,7 @@ function readParts(bytes: Uint8Array): WordText | undefined {
   let more = zip.odd;
   let budget = XML_MAX;
   const texts = new Map<string, { readonly xml: string; readonly root: SaxesTagNS }>();
-  const pictures: Array<Uint8Array> = [];
+  const others: Array<readonly [name: string, part: Part]> = [];
   for (const [name, part] of zip.parts) {
     if (/\.(?:xml|rels|vml)$/.test(name)) {
       const data = open(part, budget);
@@ -682,19 +715,36 @@ function readParts(bytes: Uint8Array): WordText | undefined {
       if (data === undefined || xml === undefined || root === undefined) return undefined;
       budget -= data.length;
       texts.set(name, { xml, root });
-    } else if (!FONT.test(name)) {
-      more = true;
-      if (pictures.length === PICTURES) continue;
-      const picture = open(part, PICTURE_MAX);
-      // A copy, not a view: RPC sends a view's whole buffer.
-      if (picture && isPhoto(picture)) pictures.push(new Uint8Array(picture));
-    }
+    } else others.push([name, part]);
   }
   const linksOf = (name: string) => {
     const cut = name.lastIndexOf("/") + 1;
     const xml = texts.get(`${name.slice(0, cut)}_rels/${name.slice(cut)}.rels`)?.xml;
     return xml === undefined ? new Map<string, Link>() : readLinks(xml);
   };
+  const fonts = new Set<string>();
+  const shown = new Set<string>();
+  for (const name of texts.keys()) {
+    const owner = /^(.*?)_rels\/[^/]*\.rels$/.exec(name);
+    if (!owner) continue;
+    for (const { type, target, external } of readLinks(texts.get(name)?.xml ?? "").values()) {
+      if (external) more ||= !SEEN_LINKS.has(type);
+      else (type === "font" ? fonts : shown).add(partAt(owner[1] ?? "", target));
+    }
+  }
+  const pictures: Array<Uint8Array> = [];
+  let room = PICTURES_MAX;
+  for (const [name, part] of others) {
+    const start = startOf(part);
+    if (fonts.has(name) && !shown.has(name) && isFont(start)) continue;
+    more = true;
+    if (pictures.length === PICTURES || !isPhoto(start)) continue;
+    const picture = open(part, room);
+    if (!picture) continue;
+    room -= picture.length;
+    // A copy, not a view: RPC sends a view's whole buffer.
+    pictures.push(new Uint8Array(picture));
+  }
   const main = [...linksOf("").values()].find(({ type }) => type === "officeDocument");
   const at = main && partAt("", main.target);
   const body = at === undefined ? undefined : texts.get(at);
@@ -721,8 +771,6 @@ function readParts(bytes: Uint8Array): WordText | undefined {
     const words = wordsOf(xml, !(isWords(root) && QUIET.has(root.local)));
     all.push(words);
     if (DRAWS.test(root.uri) || (isWords(root, "document") && name !== at)) more = true;
-    else if (root.local === "Relationships")
-      more ||= [...readLinks(xml).values()].some(({ type, external }) => external && !SEEN_LINKS.has(type));
     else if (isWords(root, "comments")) more ||= /[\p{L}\p{N}]/u.test(wordsOf(xml, false));
     else if (isWords(root, "hdr") || isWords(root, "ftr")) {
       const edge = tell(xml, styles, linksOf(name), notes);
@@ -733,8 +781,8 @@ function readParts(bytes: Uint8Array): WordText | undefined {
   }
   const pages = told.pages.length > 0 ? told.pages : [""];
   // What every page repeats is told once: a CV's header often holds its owner's name and address.
-  const [first = "", ...others] = pages;
-  const whole = [[...edges.hdr, first, ...edges.ftr].filter(Boolean).join("\n\n"), ...others];
+  const [first = "", ...rest] = pages;
+  const whole = [[...edges.hdr, first, ...edges.ftr].filter(Boolean).join("\n\n"), ...rest];
   return { pages: whole, all: all.filter(Boolean).join(APART), more, pictures };
 }
 
@@ -743,5 +791,16 @@ const QUIET: ReadonlySet<string> = new Set(["styles", "fonts", "webSettings"]);
 /** Links out of the file that hold nothing it shows: a web address, and the template it was made from. */
 const SEEN_LINKS: ReadonlySet<string> = new Set(["hyperlink", "attachedTemplate"]);
 
+/**
+ * Whether this begins as a font does: with a list of its tables, by name. The third is read, as Word
+ * scrambles the first 32 bytes of a font it embeds.
+ */
+const isFont = (start: Uint8Array) =>
+  [44, 60, 76].every((at) => FONT_TABLES.has(String.fromCharCode(...start.subarray(at, at + 4))));
+const FONT_TABLES: ReadonlySet<string> = new Set(
+  "BASE,CFF ,CFF2,COLR,CPAL,DSIG,EBDT,EBLC,EBSC,FFTM,GDEF,GPOS,GSUB,HVAR,JSTF,LTSH,MATH,MERG,MVAR,OS/2,PCLT,STAT,TSIV,VDMX,VORG,Zapf,avar,cmap,cvt ,feat,fpgm,fvar,gasp,glyf,gvar,hdmx,head,hhea,hmtx,kern,loca,maxp,meta,name,post,prep,vhea,vmtx".split(
+    ",",
+  ),
+);
 const isPhoto = (data: Uint8Array) =>
   (data[0] === 0xff && data[1] === 0xd8) || (data[0] === 0x89 && data[1] === 0x50 && data[2] === 0x4e);

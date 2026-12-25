@@ -16,7 +16,7 @@ const NS = [
 
 export type Link = readonly [id: string, type: string, target: string, external?: "external"];
 
-const links = (all: ReadonlyArray<Link>) =>
+export const links = (all: ReadonlyArray<Link>) =>
   `<Relationships xmlns="${RELS}">${all
     .map(
       ([id, type, target, external]) =>

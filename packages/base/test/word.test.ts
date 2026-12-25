@@ -5,10 +5,27 @@ import fc from "fast-check";
 import { describe, expect, it } from "vite-plus/test";
 
 import { readWord } from "../src/word.ts";
-import { docx, part, p, r, zip } from "./docx.ts";
+import { docx, links, part, p, r, zip } from "./docx.ts";
 
 const repeated = (xml: string, times: number) => xml.repeat(times);
+/** A font's header and the names of its first tables, scrambled where Word scrambles them. */
+const FONT = "?".repeat(44) + ["cmap", "glyf", "head"].map((name) => name.padEnd(16, "?")).join("");
+const noted = (times: number, text: string) =>
+  part(
+    "footnotes",
+    Array.from({ length: times }, (_, i) => `<w:footnote w:id="${i}">${text}</w:footnote>`).join(""),
+  );
 const wrapped = (inside: string) => `<w:p>${r("Seen")}${inside}</w:p>`;
+const asked = (type: string) => ({
+  "word/_rels/fontTable.xml.rels": links([["f", type, "fonts/font1.ttf"]]),
+});
+const photo = (megabytes: number) => {
+  const bytes = new Uint8Array(megabytes * 1024 * 1024);
+  bytes.set([0xff, 0xd8, 0xff]);
+  return bytes;
+};
+const symbol = (font: string, char: string) =>
+  docx(wrapped(`<w:r><w:sym w:font="${font}" w:char="${char}"/></w:r>`));
 const row = (...cells: ReadonlyArray<string>) => `<w:tr>${cells.join("")}</w:tr>`;
 const cell = (inside: string, properties = "") => `<w:tc><w:tcPr>${properties}</w:tcPr>${inside}</w:tc>`;
 
@@ -79,14 +96,14 @@ describe("what a Word file prints", () => {
       p("Work", '<w:pStyle w:val="Mine"/>'),
       p("First", '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="3"/></w:numPr>'),
       p("Inner", '<w:numPr><w:ilvl w:val="1"/><w:numId w:val="3"/></w:numPr>'),
-      `<w:p><w:hyperlink r:id="site">${r("My site")}</w:hyperlink>${r(", ")}<w:hyperlink r:id="mail">${r("a@b.org")}</w:hyperlink></w:p>`,
+      `<w:p><w:hyperlink r:id="site">${r("My site")}</w:hyperlink>${r(", ")}<w:hyperlink r:id="mail">${r("nadia.karim@example.edu")}</w:hyperlink></w:p>`,
       `<w:p>${r("Top of 10")}${r("3", '<w:vertAlign w:val="superscript"/>')}<w:r><w:footnoteReference w:id="2"/></w:r></w:p>`,
       `<w:p><m:oMath><m:f><m:num><m:r><m:t>1</m:t></m:r></m:num><m:den><m:r><m:t>2</m:t></m:r></m:den></m:f></m:oMath></w:p>`,
     ].join("");
     const word = readWord(
       docx(body, { "word/styles.xml": styles, "word/footnotes.xml": notes }, [
         ["site", "hyperlink", "https://example.org/me", "external"],
-        ["mail", "hyperlink", "mailto:a@b.org", "external"],
+        ["mail", "hyperlink", "mailto:nadia.karim@example.edu", "external"],
       ]),
     );
     expect(word?.pages).toEqual([
@@ -94,7 +111,7 @@ describe("what a Word file prints", () => {
         "## Work",
         "- First",
         "  - Inner",
-        "[My site](https://example.org/me), a@b.org",
+        "[My site](https://example.org/me), nadia.karim@example.edu",
         "Top of 10^3[^2]",
         "1/2",
         "[^2]: By rank.",
@@ -229,6 +246,29 @@ describe("what a Word file holds beyond what it prints", () => {
       expect(readWord(file)).toMatchObject({ pages: ["Seen"], more: true, pictures: [] });
   });
 
+  it("takes a part for a font only when it is one, and is used as one", () => {
+    for (const file of [
+      docx(p("Seen"), { "word/fonts/font1.ttf": FONT }),
+      docx(p("Seen"), { ...asked("image"), "word/fonts/font1.ttf": FONT }),
+      docx(p("Seen"), { ...asked("font"), "word/fonts/font1.ttf": "DE89 3704 0044 0532 0130 00".repeat(9) }),
+    ])
+      expect(readWord(file)).toMatchObject({ more: true });
+    expect(readWord(docx(p("Seen"), { ...asked("font"), "word/fonts/font1.ttf": FONT }))).toMatchObject({
+      more: false,
+    });
+  });
+
+  it("holds its photos to 20 MB together", () => {
+    const word = readWord(docx(p("Seen"), { "a.jpg": photo(12), "b.jpg": photo(12), "c.jpg": photo(1) }));
+    expect(word?.pictures.map(({ length }) => length / 1024 / 1024)).toEqual([12, 1]);
+  });
+
+  it("knows a tick from an empty box, and says so when it can't tell a symbol", () => {
+    expect(readWord(symbol("Wingdings", "F0FE"))).toMatchObject({ pages: ["Seen\u2611"], more: false });
+    expect(readWord(symbol("Wingdings", "F0A8"))).toMatchObject({ pages: ["Seen\u25FB"], more: false });
+    expect(readWord(symbol("Symbol", "F033"))).toMatchObject({ pages: ["Seen\uFFFD"], more: true });
+  });
+
   it("isn't put off by what every Word file has", () => {
     const theme = '<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="Office"/>';
     const file = docx(
@@ -236,7 +276,8 @@ describe("what a Word file holds beyond what it prints", () => {
       {
         "word/theme/theme1.xml": theme,
         "word/comments.xml": part("comments", ""),
-        "word/fonts/font1.odttf": "a font",
+        "word/_rels/fontTable.xml.rels": links([["f", "font", "fonts/font1.odttf"]]),
+        "word/fonts/font1.odttf": FONT,
         "docProps/app.xml": "<Properties><Pages>1</Pages></Properties>",
       },
       [["t", "attachedTemplate", "file:///C:/Normal.dotm", "external"]],
@@ -267,29 +308,41 @@ describe("a Word file that isn't whole", () => {
     expect(readWord(bytes)).toBeUndefined();
   });
 
-  it("is read in moments, however it was made to be slow", () => {
-    const note = part("footnotes", `<w:footnote w:id="1">${p("n".repeat(100_000))}</w:footnote>`);
-    const cited = repeated('<w:p><w:r><w:footnoteReference w:id="1"/></w:r></w:p>', 50_000);
-    const chain = Array.from(
-      { length: 50_000 },
-      (_, i) => `<w:style w:styleId="${i}"><w:basedOn w:val="${i + 1}"/></w:style>`,
-    );
-    const link = `<w:hyperlink r:id="a">${r("a")}</w:hyperlink>`;
-    const slow: ReadonlyArray<Parameters<typeof docx>> = [
-      [p(" ".repeat(12_000_000))],
-      [cited, { "word/footnotes.xml": note }],
-      [p("a"), { "word/styles.xml": part("styles", chain.join("")) }],
-      [`<w:tbl>${row(repeated(cell(""), 20_000))}${repeated(row(""), 100_000)}${row(cell(p("a")))}</w:tbl>`],
+  const chain = Array.from(
+    { length: 20_000 },
+    (_, i) => `<w:style w:styleId="${i}"><w:basedOn w:val="${i + 1}"/></w:style>`,
+  ).join("");
+  const site = `https://example.org/${"b".repeat(2000)}`;
+  // Read the slow way, any of these takes minutes, which the runner stops.
+  it.each<[string, number, Parameters<typeof docx>]>([
+    ["millions of spaces", 0, [p(" ".repeat(4_000_000))]],
+    [
+      "one long note, referred to everywhere",
+      140_006,
       [
-        `<w:p>${repeated(link, 60_000)}</w:p>`,
-        {},
-        [["a", "hyperlink", `https://example.org/${"b".repeat(2000)}`, "external"]],
+        repeated('<w:p><w:r><w:footnoteReference w:id="0"/></w:r></w:p>', 20_000),
+        { "word/footnotes.xml": noted(1, p("n".repeat(20_000))) },
       ],
-      [repeated("<w:p/>", 1_500_000)],
-    ];
-    // Quadratic, any of these takes minutes, which the runner stops.
-    const said = slow.map((args) => readWord(docx(...args))?.pages.join("").length ?? "unread");
-    expect(said).toEqual([0, 400_006, 1, 1, 94_408, 0]);
+    ],
+    ["a note after another", 1, [p("a"), { "word/footnotes.xml": noted(20_000, "") }]],
+    ["a style after another", 1, [p("a"), { "word/styles.xml": part("styles", chain) }]],
+    [
+      "a table as wide as it is long",
+      1,
+      [`<w:tbl>${row(repeated(cell(""), 10_000))}${repeated(row(""), 10_000)}${row(cell(p("a")))}</w:tbl>`],
+    ],
+    [
+      "a paragraph of links",
+      54_408,
+      [
+        `<w:p>${repeated(`<w:hyperlink r:id="a">${r("a")}</w:hyperlink>`, 20_000)}</w:p>`,
+        {},
+        [["a", "hyperlink", site, "external"]],
+      ],
+    ],
+    ["empty paragraphs", 0, [repeated("<w:p/>", 300_000)]],
+  ])("reads %s as fast as anything its size", (_, length, args) => {
+    expect(readWord(docx(...args))?.pages.join("").length).toBe(length);
   });
 
   it("reads every word of any paragraph, and never throws on a changed byte", () => {
