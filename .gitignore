@@ -10,3 +10,6 @@ evals/runs/
 .repos
 .fixtures/
 .kipi-dev/
+
+# Failures tear saves to replay
+.tear-failures/
