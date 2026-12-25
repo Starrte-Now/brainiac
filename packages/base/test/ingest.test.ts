@@ -16,6 +16,7 @@ import {
   pdfTextUnseen,
   photoImages,
   quantize,
+  inRows,
   splitPages,
 } from "../src/index.ts";
 
@@ -45,6 +46,40 @@ const note = (raw: string) =>
     title: "IELTS Academic, November 2026",
     path: "x.md",
   }) as const;
+
+describe("inRows", () => {
+  const read = ["Reading\n28\nListening\n27\nTotal score\n104 / 120"];
+  const rows = ["Reading      28\nListening    27\nTotal score  104 / 120  "];
+
+  it("takes the second reading's rows when it holds every number of the first", () =>
+    expect(inRows(read, rows)).toEqual(["Reading      28\nListening    27\nTotal score  104 / 120"]));
+
+  it("parts words the first reading ran together", () =>
+    expect(
+      inRows(["Field Methods ACumulative GPA 3.91"], ["Field Methods   A\nCumulative GPA  3.91"]),
+    ).toEqual(["Field Methods   A\nCumulative GPA  3.91"]));
+
+  it("takes a letter for the same however either reading writes it", () =>
+    expect(inRows(["Pro\uFB01l d\u00E9tude"], ["Profil  de\u0301tude"])).toEqual(["Profil  de\u0301tude"]));
+
+  it.each([
+    ["lacks a number", read, ["Reading\nListening    27\nTotal score  104 / 120"]],
+    ["has another in its place", read, ["Reading      23\nListening    27\nTotal score  104 / 120"]],
+    ["lacks a grade", ["Field Methods ACumulative GPA 3.91"], ["Field Methods\nCumulative GPA  3.91"]],
+    ["is far more than a document says", read, [`${rows[0]}${" x".repeat(2 * 1024 * 1024)}`]],
+    ["has other pages", read, [...rows, "One more"]],
+    ["came to nothing", read, [""]],
+    ["didn't happen", read, undefined],
+    ["has a letter nobody could read", read, [`${rows[0]} \uFFFD`]],
+    [
+      "is of a page the first couldn't read, which the checks must still see",
+      ["Reading \uFFFD 28"],
+      ["Reading 28"],
+    ],
+  ])("keeps the first reading when the second %s", (_, first, second) =>
+    expect(inRows(first, second)).toBeUndefined(),
+  );
+});
 
 describe("splitPages", () => {
   it("cuts toMarkdown's output into its pages, keeping an empty one in its place", () => {

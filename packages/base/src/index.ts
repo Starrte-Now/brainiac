@@ -239,6 +239,7 @@ export {
   extracts,
   isImage,
   mediaType,
+  inRows,
   needsReading,
   pdfHidesText,
   pdfJpegs,

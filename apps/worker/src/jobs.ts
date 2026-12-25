@@ -4,6 +4,7 @@ import {
   EMBED_MODEL,
   embedText,
   extracts,
+  inRows,
   isImage,
   needsReading,
   pdfHidesText,
@@ -30,6 +31,11 @@ import type { Remind } from "./reminders.ts";
 
 export interface Ocr {
   read(image: Uint8Array): Promise<OcrReading | undefined>;
+}
+
+/** Lays out a PDF's pages with each row on its own line. Undefined for a file it can't read. */
+export interface Reader {
+  pages(pdf: Uint8Array): Promise<ReadonlyArray<string> | undefined>;
 }
 
 export interface Models {
@@ -60,7 +66,7 @@ export async function consume<Id>(
   batch: { readonly messages: ReadonlyArray<JobDelivery> },
   env: Pick<Env, "TREG_TOKEN" | "BROWSER"> & {
     BASE: { idFromString(id: string): Id; get(id: Id): JobRecord };
-  } & Partial<Pick<Env, "STAGE">> & { readonly AI?: Models; readonly OCR: Ocr },
+  } & Partial<Pick<Env, "STAGE">> & { readonly AI?: Models; readonly OCR: Ocr; readonly READER?: Reader },
   web: Web = fetch,
   remind: Remind = async () => {},
   tell?: Tell,
@@ -110,7 +116,7 @@ export async function consume<Id>(
         await tell(message.body.base, work.told);
         await base.projectTold(message.body.jobId);
       } else if (work?.kind === "file") {
-        const extracted: Extracted = await extract(env.AI, ocr, work);
+        const extracted: Extracted = await extract(env.AI, ocr, env.READER, work);
         const unread = extracts(work.mime) && extracted.pages?.some(needsReading);
         const found =
           (extracted.text !== undefined && scan(extracted.text).length > 0) ||
@@ -148,9 +154,14 @@ async function readImage(ocr: Ocr, image: Uint8Array): Promise<ImageOnly> {
   return { text: undefined, pages: undefined, ...(reading && { ocr: [reading] }) };
 }
 
-async function extract(ai: Models | undefined, ocr: Ocr, file: FileInput): Promise<Extraction> {
+async function extract(
+  ai: Models | undefined,
+  ocr: Ocr,
+  reader: Reader | undefined,
+  file: FileInput,
+): Promise<Extraction> {
   if (isImage(file.mime)) return readImage(ocr, file.bytes);
-  if (mediaType(file.mime) === "application/pdf") return readPdf(ai, ocr, file);
+  if (mediaType(file.mime) === "application/pdf") return readPdf(ai, ocr, reader, file);
   const text = readText(file.bytes, file.mime);
   return text === undefined ? { text: undefined, pages: undefined } : { text, pages: [text] };
 }
@@ -158,6 +169,7 @@ async function extract(ai: Models | undefined, ocr: Ocr, file: FileInput): Promi
 async function readPdf(
   ai: Models | undefined,
   ocr: Ocr,
+  reader: Reader | undefined,
   file: FileInput,
 ): Promise<UnreadablePdf | TextLayer> {
   const jpegs = pdfJpegs(file.bytes);
@@ -180,9 +192,19 @@ async function readPdf(
       ...(readings.length > 0 && { ocr: readings }),
     };
   const more = pdfHidesText(file.bytes);
+  const pages = pdfTextUnseen(file.bytes) ? undefined : splitPages(result.data);
+  // Without it the file still reads, only with its rows broken up, so it never holds a file back.
+  const rows =
+    pages &&
+    (await reader?.pages(file.bytes).catch((error: unknown) => {
+      console.error("pdf reader failed", file.sha256.slice(0, 16), error);
+      return undefined;
+    }));
+  const laidOut = pages && inRows(pages, rows);
   return {
-    text: result.data,
-    pages: pdfTextUnseen(file.bytes) ? undefined : splitPages(result.data),
+    // The checks read both: what an agent is shown, and all that was found.
+    text: laidOut ? [result.data, ...laidOut].join("\n") : result.data,
+    pages: laidOut ?? pages,
     pageImages: jpegs.length > 0,
     ...(more && { more }),
     ...(readings.length > 0 && { ocr: readings }),

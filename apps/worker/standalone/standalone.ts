@@ -10,6 +10,7 @@ import { bundleWorker } from "../../../scripts/bundle-worker.ts";
 import { standalone } from "../../../scripts/doctor.ts";
 import { Miniflare, Response } from "../../../scripts/miniflare.ts";
 import { ocrWorker } from "../../../scripts/ocr-worker.ts";
+import { readerWorker } from "../../../scripts/reader-worker.ts";
 import { typstWorker } from "../../../scripts/typst-worker.ts";
 import { WORKER_FLAGS } from "../flags.ts";
 import { servePostgres } from "./postgres.ts";
@@ -79,7 +80,7 @@ const mf = new Miniflare({
       secretsStoreSecrets: { VAULT_KEY: { store_id: "standalone", secret_name: "vault_key" } },
       // PGlite takes any user and password; Miniflare wants both.
       hyperdrives: { HYPERDRIVE: `postgres://postgres:postgres@127.0.0.1:${postgresPort}/postgres` },
-      serviceBindings: { OCR: "ocr", TYPST: "typst" },
+      serviceBindings: { OCR: "ocr", TYPST: "typst", READER: "reader" },
       email: { send_email: [{ name: "EMAIL" }] },
       assets: {
         directory: join(ROOT, "apps/web/dist/client"),
@@ -97,6 +98,7 @@ const mf = new Miniflare({
     },
     folderAssets(await ocrWorker()),
     folderAssets(await typstWorker()),
+    folderAssets(await readerWorker()),
   ],
 });
 await mf.ready;
