@@ -1,14 +1,11 @@
 import {
   Archive,
-  CalendarBlank,
-  Files as FilesIcon,
   Keyboard,
   EnvelopeSimple,
   Key,
   MagnifyingGlass,
   PlugsConnected,
   SidebarSimple,
-  Stack,
   Trash,
   X,
 } from "@phosphor-icons/react";
@@ -27,6 +24,7 @@ import { tourOpen } from "../onboarding.ts";
 import { useHotkeys } from "../hotkeys.ts";
 import { notesOf, start, useOnline, useRecord } from "../record.ts";
 import type { Status } from "../record.ts";
+import { PLACES } from "../places.ts";
 import { useGlide } from "../tabrow.ts";
 import { followDevice } from "../theme.ts";
 import { viewed } from "../usage.ts";
@@ -43,12 +41,6 @@ import { Palette } from "./Palette.tsx";
 import { Say } from "./Say.tsx";
 import { Tree } from "./Tree.tsx";
 import { NeedsPlace, WaitsNav } from "./Waits.tsx";
-
-const PLACES = [
-  { to: "/", label: "Data", icon: Stack },
-  { to: "/files", label: "Files", icon: FilesIcon },
-  { to: "/diary", label: "Diary", icon: CalendarBlank },
-] as const;
 
 /** Where Account's own bar sends Find (apps/worker/src/auth/pages.ts): that page has nothing to look through. */
 const FIND = "#find";

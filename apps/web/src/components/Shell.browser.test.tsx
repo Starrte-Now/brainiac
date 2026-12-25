@@ -6,9 +6,11 @@ import { page } from "vite-plus/test/browser";
 import "../styles.css";
 import "../look.css";
 import "../motion.css";
+import { render } from "../../test/render.tsx";
 import { routerInPage } from "../../test/router.ts";
 import { tab } from "../../test/tab.ts";
 import { useRecord } from "../record.ts";
+import { Frame } from "./Frame.tsx";
 
 vi.mock(import("../ask.ts"), async (original) => ({
   ...(await original()),
@@ -91,4 +93,34 @@ it("hears every press, however quickly they come", async () => {
   expect(heard).toEqual(names);
   await vi.waitFor(() => expect(router.state.resolvedLocation?.pathname).toBe("/diary"));
   expect(bar.element()).toBe(before);
+});
+
+/** Where each thing that can be pressed in the bar and the tabs stands, to the pixel. */
+const places = (container: Element) =>
+  [...container.querySelectorAll(".bar :is(a, button), .tabs :is(a, button)")]
+    .map((at) => ({ at, box: at.getBoundingClientRect() }))
+    .filter(({ box }) => box.width > 0)
+    .map(
+      ({ at, box }) =>
+        `${at.getAttribute("href") ?? at.getAttribute("aria-label")} ${[box.x, box.y, box.width, box.height].map(Math.round).join(" ")}`,
+    )
+    // The account and the way to the team come with the app. Their room is kept for them.
+    .filter((place) => !/^(?:\/account|Something off)/.test(place));
+
+it.each([
+  { on: "a desktop", width: 1200 },
+  { on: "a phone", width: 390 },
+])("paints the bar on $on where the app then has it", async ({ width }) => {
+  // Before anything is known to wait, which is all the frame can say.
+  vi.mocked(useRecord).mockReturnValue({ ...vi.mocked(useRecord)(), schemaLoaded: false });
+  // One after the other: each stands at the top of the page.
+  const inApp = async () => {
+    using shown = await app();
+    await page.viewport(width, 844);
+    return places(shown.container);
+  };
+  const ready = await inApp();
+  expect(ready.length).toBeGreaterThan(5);
+  await using frame = await render(<Frame />);
+  expect(places(frame.container)).toEqual(ready);
 });

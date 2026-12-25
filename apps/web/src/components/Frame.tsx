@@ -1,7 +1,23 @@
-import { MagnifyingGlass, SidebarSimple } from "@phosphor-icons/react";
+import { MagnifyingGlass, SidebarSimple, Tray } from "@phosphor-icons/react";
 
+import { PLACES } from "../places.ts";
 import { PageLoading } from "./Loading.tsx";
 import { Mark } from "./Mark.tsx";
+
+const Places = ({ icons = false }: { readonly icons?: boolean }) => (
+  <>
+    <a href="/today" className="needs-place">
+      {icons && <Tray size={23} aria-hidden />}
+      Needs you
+    </a>
+    {PLACES.map(({ to, label, icon: Glyph }) => (
+      <a key={to} href={to}>
+        {icons && <Glyph size={23} aria-hidden />}
+        {label}
+      </a>
+    ))}
+  </>
+);
 
 /**
  * The app as it looks before any of it runs. The build writes this into index.html (routes/__root.tsx), so the bar and a
@@ -21,12 +37,7 @@ export function Frame() {
           </a>
         </div>
         <nav aria-label="Main">
-          <a href="/today" className="needs-place">
-            Needs you
-          </a>
-          <a href="/">Data</a>
-          <a href="/files">Files</a>
-          <a href="/diary">Diary</a>
+          <Places />
         </nav>
         <div className="bar-end">
           <button type="button" inert className="find" aria-label="Find anything">
@@ -42,14 +53,11 @@ export function Frame() {
         <PageLoading />
       </main>
       <nav className="tabs" aria-label="Main, at the bottom">
-        <a href="/today" className="needs-place">
-          Needs you
-        </a>
-        <a href="/">Data</a>
-        <a href="/files">Files</a>
-        <a href="/diary">Diary</a>
-        <button type="button" inert>
-          Find
+        <div>
+          <Places icons />
+        </div>
+        <button type="button" inert aria-label="Find">
+          <MagnifyingGlass size={25} weight="bold" aria-hidden />
         </button>
       </nav>
     </div>
