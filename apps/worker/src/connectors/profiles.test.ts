@@ -166,7 +166,7 @@ it("reads ORCID's public record with no key: her name, biography, and which pape
 
 it("finds her values in a page's text however it is marked up, and never in its scripts", async () => {
   const html = `<html><head><title>Team</title><script>var hidden = "Robotics lead";</script></head><body>
-    <h1>Nadia <span>Karim</span></h1><p>R&amp;D&nbsp;intern &#8212; Acme&#x2019;s <!-- Dhaka --> fleet, since the summer of 2025.</p></body></html>`;
+    <h1>Nadia <span>Karim</span></h1><p>R&amp;D&nbsp;intern &#8212; Acme&#x2019;s <!-- Dhaka --><!-- Dhaka --!> fleet, since the summer of 2025.</p></body></html>`;
   const { web } = answering(html);
   const texts = { name: "Nadia Karim", headline: "R&D intern", about: "Robotics lead", location: "Dhaka" };
   const seen = await readProfile(

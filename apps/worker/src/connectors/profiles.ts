@@ -239,7 +239,7 @@ function wordsOf(html: string): string {
     if (open === -1) break;
     const unseen = UNSEEN.exec(html.slice(open, open + 10))?.[1];
     const closing = html.startsWith("<!--", open)
-      ? /-->/g
+      ? /--!?>/g
       : unseen === undefined
         ? />/g
         : new RegExp(String.raw`</${unseen}\s*>`, "gi");
