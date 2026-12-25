@@ -46,7 +46,11 @@ function step(by: 1 | -1): boolean {
   if (!next) return rows.length > 0;
   next.focus({ preventScroll: true });
   next.scrollIntoView({ block: "nearest" });
-  if (beside) next.click();
+  if (beside) {
+    // Someone pressing a key goes through many in a row, so a note reached that way is simply there (look.css).
+    document.documentElement.dataset["keys"] = "";
+    next.click();
+  }
   return true;
 }
 
@@ -99,7 +103,12 @@ export function useHotkeys(open: { find: () => void; folders: () => void; help: 
   });
   useEffect(() => {
     // Before anything on the page hears it: Esc in a dialog closes that first, and must not also leave the page.
+    const pointed = () => delete document.documentElement.dataset["keys"];
     addEventListener("keydown", press, true);
-    return () => removeEventListener("keydown", press, true);
+    addEventListener("pointerdown", pointed, true);
+    return () => {
+      removeEventListener("keydown", press, true);
+      removeEventListener("pointerdown", pointed, true);
+    };
   }, []);
 }

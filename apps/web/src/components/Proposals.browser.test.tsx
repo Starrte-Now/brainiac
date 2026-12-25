@@ -1,5 +1,5 @@
-import { Toasts } from "../toast.tsx";
-import { beforeEach, expect, it, vi } from "vite-plus/test";
+import { toast, Toasts } from "../toast.tsx";
+import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
 import { render } from "../../test/render.tsx";
 import { tab } from "../../test/tab.ts";
@@ -58,6 +58,9 @@ beforeEach(() => vi.clearAllMocks());
 
 const LAPTOP = [suggested("a", "MacBook", "Dean's List"), suggested("b", "MacBook", "Best Thesis")];
 const CLAUDE = suggested("c", "Claude", "Grade 8 piano");
+
+// One stays while the pointer rests on it, as a test leaves it.
+afterEach(() => toast.clear());
 
 it("accepts everything from one place in one go, and nothing another suggested", async () => {
   showing([...LAPTOP, CLAUDE]);

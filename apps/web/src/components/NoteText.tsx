@@ -36,7 +36,7 @@ function CopyCode({ text }: { readonly text: string }) {
       className="copy-code"
       onClick={() => void navigator.clipboard.writeText(text).then(() => setCopied(true))}
     >
-      <Glyph aria-hidden />
+      <Glyph key={copied ? "copied" : "copy"} aria-hidden />
       <span aria-live="polite">{copied ? "Copied" : "Copy"}</span>
     </button>
   );

@@ -455,7 +455,7 @@ export function FieldForm({
   const more =
     fields.filter((f) => f.editable && f.name !== "file").length - shown.filter((f) => f.editable).length;
   return (
-    <section className="fields" aria-label="Fields" {...at}>
+    <section className="fields" data-all={all || undefined} aria-label="Fields" {...at}>
       <h2>{schema ? "Fields" : "Fields (no schema for this type yet)"}</h2>
       {shown.toSorted(leadFirst).map((field) => {
         const parts = partsOf(field, data);

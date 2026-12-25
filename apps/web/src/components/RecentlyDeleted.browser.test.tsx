@@ -1,6 +1,6 @@
 import type { DeletedNote } from "@kipi/core";
-import { Toasts } from "../toast.tsx";
-import { expect, it, vi } from "vite-plus/test";
+import { toast, Toasts } from "../toast.tsx";
+import { afterEach, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import { render } from "../../test/render.tsx";
@@ -17,6 +17,9 @@ vi.mock(import("../record.ts"), async (original) => ({
   loadDeleted: vi.fn(),
   useRecord: vi.fn(),
 }));
+
+// One stays while the pointer rests on it, as a test leaves it.
+afterEach(() => toast.clear());
 
 it("confirms the named note and attachment before queuing a sensitive delete by revision", async () => {
   const { client } = tab(IELTS_2026);

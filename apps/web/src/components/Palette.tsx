@@ -127,6 +127,7 @@ function Chips({
 function Row({
   value,
   selected,
+  glides,
   index,
   onSelect,
   always,
@@ -136,6 +137,8 @@ function Row({
   readonly always?: boolean;
   readonly value: string;
   readonly selected: boolean;
+  /** The pointer moved the highlight here. A key moves it at once. */
+  readonly glides: boolean;
   readonly index: number;
   readonly onSelect: (event: Event) => void;
   readonly children: ReactNode;
@@ -147,7 +150,13 @@ function Row({
       onSelect={onSelect}
       style={{ "--i": Math.min(index, 10) }}
     >
-      {selected && <motion.span layoutId="palette-hl" className="palette-hl" transition={SPRING} />}
+      {selected && (
+        <motion.span
+          layoutId="palette-hl"
+          className="palette-hl"
+          transition={glides ? SPRING : { duration: 0 }}
+        />
+      )}
       {children}
     </CommandItem>
   );
@@ -226,6 +235,7 @@ function Results({ close: shut, onKeys }: { readonly close: () => void; readonly
   const theme = useTheme();
   const navigate = useNavigate();
   const [value, setValue] = useState("");
+  const [glides, setGlides] = useState(false);
   const [only, setOnly] = useState<string>();
   const [every, setEvery] = useState(false);
   const [typed, setTyped] = useState("");
@@ -336,7 +346,10 @@ function Results({ close: shut, onKeys }: { readonly close: () => void; readonly
       data-page={page !== undefined || undefined}
       loop
       value={value}
-      onValueChange={(next) => setValue(next ?? "")}
+      onValueChange={(next, { reason }) => {
+        setGlides(reason === "item-hover");
+        setValue(next ?? "");
+      }}
       query={typed}
       onQueryChange={(search, details) => {
         // Esc would clear what was typed first. It says it closes, so it does, on the first press.
@@ -395,6 +408,7 @@ function Results({ close: shut, onKeys }: { readonly close: () => void; readonly
                   key={note.id}
                   value={rowValue}
                   index={index}
+                  glides={glides}
                   selected={value === rowValue}
                   onSelect={(event) => {
                     close();
@@ -418,6 +432,7 @@ function Results({ close: shut, onKeys }: { readonly close: () => void; readonly
               <Row
                 value="Show all notes"
                 index={FIRST}
+                glides={glides}
                 selected={value === "Show all notes"}
                 onSelect={() => {
                   setEvery(true);
@@ -437,6 +452,7 @@ function Results({ close: shut, onKeys }: { readonly close: () => void; readonly
                 key={company.id}
                 value={companyRow(company)}
                 index={notes.length + index}
+                glides={glides}
                 selected={value === companyRow(company)}
                 onSelect={() => {
                   close();
@@ -457,6 +473,7 @@ function Results({ close: shut, onKeys }: { readonly close: () => void; readonly
                 value={row}
                 always
                 index={index}
+                glides={glides}
                 selected={value === row}
                 onSelect={() => {
                   close();
@@ -480,6 +497,7 @@ function Results({ close: shut, onKeys }: { readonly close: () => void; readonly
                 value={`inside ${note.id}`}
                 always
                 index={hits.length + index}
+                glides={glides}
                 selected={value === `inside ${note.id}`}
                 onSelect={() => {
                   close();
@@ -501,6 +519,7 @@ function Results({ close: shut, onKeys }: { readonly close: () => void; readonly
               value="inside private"
               always
               index={hits.length + inside.length}
+              glides={glides}
               selected={value === "inside private"}
               onSelect={() =>
                 void unlock().catch((cause: unknown) =>
@@ -523,6 +542,7 @@ function Results({ close: shut, onKeys }: { readonly close: () => void; readonly
                 key={page.to}
                 value={page.label}
                 index={notes.length + index}
+                glides={glides}
                 selected={value === page.label}
                 onSelect={() => {
                   close();
@@ -535,6 +555,7 @@ function Results({ close: shut, onKeys }: { readonly close: () => void; readonly
             <Row
               value="Take the tour"
               index={notes.length + PAGES.length}
+              glides={glides}
               selected={value === "Take the tour"}
               onSelect={() => {
                 close();
@@ -546,6 +567,7 @@ function Results({ close: shut, onKeys }: { readonly close: () => void; readonly
             <Row
               value="Getting started"
               index={notes.length + PAGES.length + 1}
+              glides={glides}
               selected={value === "Getting started"}
               onSelect={() => {
                 close();
@@ -560,6 +582,7 @@ function Results({ close: shut, onKeys }: { readonly close: () => void; readonly
             <Row
               value={KEYS}
               index={notes.length + PAGES.length + 2}
+              glides={glides}
               selected={value === KEYS}
               onSelect={() => {
                 close();
@@ -571,6 +594,7 @@ function Results({ close: shut, onKeys }: { readonly close: () => void; readonly
             <Row
               value={THEME}
               index={notes.length + PAGES.length + 2}
+              glides={glides}
               selected={value === THEME}
               onSelect={() => setTheme(theme === "white" ? "black" : "white")}
             >
@@ -579,6 +603,7 @@ function Results({ close: shut, onKeys }: { readonly close: () => void; readonly
             <Row
               value="Account"
               index={notes.length + PAGES.length + 2}
+              glides={glides}
               selected={value === "Account"}
               onSelect={() => {
                 close();

@@ -123,6 +123,11 @@ a {
   color: var(--accent);
   text-underline-offset: 2px;
 }
+/* A browser draws a black line around whatever it opens above the page. */
+:where([popover], dialog) {
+  border: 0;
+  color: var(--fg);
+}
 button,
 input,
 select {
@@ -1663,7 +1668,8 @@ button.danger {
 @media (prefers-reduced-motion: reduce) {
   * {
     scroll-behavior: auto !important;
-    transition: none !important;
+    /* Nothing moves, but a thing still fades in and out, so it's seen to come and go. */
+    transition-property: opacity, color, background-color, border-color !important;
     animation: none !important;
   }
   ::view-transition-group(*),
@@ -1840,8 +1846,9 @@ audio.media {
 }
 .item {
   position: relative;
-  animation: row-in 280ms var(--ease) backwards;
-  animation-delay: calc(var(--i, 0) * 22ms);
+  animation: row-in 240ms var(--ease) backwards;
+  /* The first rows lead and the rest close up behind them: 0, 28, 46, 60ms and on. */
+  animation-delay: calc(pow(var(--i, 0), 0.7) * 28ms);
 }
 [skullet-loading] .item {
   animation: none;

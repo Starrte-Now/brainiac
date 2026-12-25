@@ -4800,6 +4800,9 @@ button.reader-copy {
   overscroll-behavior: contain;
   animation: beside-note 0.2s var(--ease);
 }
+[data-keys] .beside-note {
+  animation: none;
+}
 @keyframes beside-note {
   from {
     opacity: 0;
@@ -4917,7 +4920,11 @@ button.reader-copy {
 }
 .toast > svg {
   flex: none;
-  opacity: 0.7;
+  width: 20px;
+  height: 20px;
+}
+.toast .drawn-check path {
+  stroke: currentColor;
 }
 .toast > span {
   flex: 1;
@@ -4936,4 +4943,80 @@ button.reader-copy {
   .toast {
     transition-property: opacity;
   }
+}
+
+/* Motion that says something: where a thing came from, or that a press was heard. */
+.kind-tabs a,
+.show-all,
+.bar nav a,
+.waits a,
+.beside-full {
+  transition:
+    color var(--fast) ease,
+    background-color var(--fast) ease,
+    scale var(--base) var(--ease);
+}
+:is(.kind-tabs a, .show-all, .bar nav a, .waits a, .beside-full):active {
+  scale: 0.97;
+}
+/* What a press reveals opens from the line that was pressed, and closes faster than it opened. */
+:root {
+  interpolate-size: allow-keywords;
+}
+.more::details-content {
+  height: 0;
+  overflow: clip;
+  opacity: 0;
+  transition:
+    height 180ms var(--ease),
+    opacity 120ms ease,
+    content-visibility 180ms allow-discrete;
+}
+.more[open]::details-content {
+  height: auto;
+  opacity: 1;
+  transition-duration: 240ms, 200ms, 240ms;
+}
+.timeline-field {
+  transition: height 260ms var(--ease);
+}
+.timeline li {
+  transition: opacity 200ms ease;
+}
+.fields :is(label, .parts, .from) {
+  transition:
+    opacity 200ms ease,
+    translate 220ms var(--ease);
+}
+@starting-style {
+  .timeline li {
+    opacity: 0;
+  }
+  .fields :is(label, .parts, .from) {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+/* The first look at a note is the note, not its fields arriving. Only what is added later comes in. */
+.fields:not([data-all]) :is(label, .parts, .from) {
+  transition: none;
+}
+/* Copied: the check takes the copy sign's place instead of replacing it in a blink. */
+.copy-code svg {
+  transition:
+    opacity 160ms ease,
+    scale 200ms var(--ease),
+    filter 160ms ease;
+}
+@starting-style {
+  .copy-code svg {
+    opacity: 0;
+    scale: 0.8;
+    filter: blur(2px);
+  }
+}
+/* Leaving is the system's part, so it is quicker than arriving. */
+.dialog[data-ending-style],
+.accounts[data-ending-style] {
+  transition-duration: 110ms;
 }
