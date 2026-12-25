@@ -1,14 +1,10 @@
 import {
   Article,
-  Briefcase,
   CheckCircle,
   Circle,
-  Certificate,
   EnvelopeSimple,
-  Exam,
   FacebookLogo,
   FigmaLogo,
-  FolderSimple,
   GithubLogo,
   GitlabLogo,
   Globe,
@@ -18,15 +14,11 @@ import {
   InstagramLogo,
   LinkBreak,
   LinkedinLogo,
-  LinkSimple,
   MediumLogo,
   Note,
   NotionLogo,
-  PaperPlaneTilt,
   RedditLogo,
   StackOverflowLogo,
-  Trophy,
-  User,
   XLogo,
   YoutubeLogo,
 } from "@phosphor-icons/react";
@@ -34,25 +26,11 @@ import type { Icon } from "@phosphor-icons/react";
 import { HoverCard, HoverCardContent } from "@ui-sdk/react/hover-card";
 import { createElement } from "react";
 
-import { fileIcon } from "../icons.ts";
+import { fileIcon, kindIcon } from "../icons.ts";
 import { fileFacts } from "../linked.ts";
 import type { Linked } from "../linked.ts";
 import { plainLine } from "../names.ts";
 import { Thumb } from "./Thumb.tsx";
-
-const NOTES: ReadonlyMap<string, Icon> = new Map([
-  ["Education", GraduationCap],
-  ["Test Score", Exam],
-  ["Role", Briefcase],
-  ["Paper", Article],
-  ["Project", FolderSimple],
-  ["Application", PaperPlaneTilt],
-  ["Award", Trophy],
-  ["Certificate", Certificate],
-  ["Profile", IdentificationCard],
-  ["Person", User],
-  ["Link", LinkSimple],
-]);
 
 /** Drawn from the app's own set, so a site never hears that a link to it was read. */
 const SITES: ReadonlyMap<string, Icon> = new Map([
@@ -91,7 +69,7 @@ function iconOf(linked: Linked): Icon {
   if (linked.kind === "site")
     return linked.saved?.gone ? LinkBreak : linked.what === "Email" ? EnvelopeSimple : siteIcon(linked.host);
   if (linked.file) return fileIcon(linked.file.mime);
-  return linked.kind === "note" ? (NOTES.get(linked.type) ?? Note) : Note;
+  return linked.kind === "note" ? kindIcon(linked.type) : Note;
 }
 
 const isGone = (linked: Linked) => linked.kind === "site" && linked.saved?.gone === true;

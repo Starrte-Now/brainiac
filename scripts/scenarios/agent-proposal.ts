@@ -225,7 +225,8 @@ export const firstProject = {
       name: "a personal check and a fresh read still leave the answer for her to judge",
       run: async (page, { freshAgent }) => {
         await page.getByRole("link", { name: "Open Review", exact: true }).last().click();
-        await page.getByText(summary).waitFor();
+        // The list she leaves says it under the project's name too.
+        await page.locator(".review").getByText(summary).waitFor();
         await page.getByRole("button", { name: /^Correct/ }).click();
         await page.getByText("All 1 reviewed.").waitFor();
         await page.goto(new URL("/", page.url()).href);

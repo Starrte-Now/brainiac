@@ -1,7 +1,7 @@
 import type { Item } from "@kipi/core";
 import { describe, expect, it } from "vite-plus/test";
 
-import { focusOf, glance, isYear, shortDetail } from "./glance.ts";
+import { aboutOf, focusOf, glance, isYear, shortDetail } from "./glance.ts";
 
 it("writes a band with its decimal and a whole score without one", () => {
   expect(glance("ielts-academic · 8.0 · 2026-11-02").value).toBe("8.0");
@@ -80,4 +80,12 @@ describe("focusOf", () => {
     expect(focusOf(item, { type: "Role", org: "Acme Robotics" }, ["org"])).toBeUndefined();
     expect(focusOf(item, { type: "Paper", position: 1 }, ["position"])).toBeUndefined();
   });
+});
+
+it("says what a note is about once, without its title again", () => {
+  expect(aboutOf({ title: "BusKoi", description: "BusKoi: offline timetables", role: "Lead" })).toBe(
+    "Offline timetables",
+  );
+  expect(aboutOf({ title: "BusKoi", description: " ", role: "Lead" })).toBe("Lead");
+  expect(aboutOf({ title: "BusKoi" })).toBeUndefined();
 });
