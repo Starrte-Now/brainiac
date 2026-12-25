@@ -89,23 +89,34 @@ export const profilesCases: Record<string, Case> = {
     const id = profileNote(sql, `site: page\nurl: ${url}\nname: Nadia Karim\nheadline: Robotics intern\n`);
     const first = read(sql, id, T0);
     const texts = { name: "Nadia Karim", headline: "Robotics intern" };
-    same(first.work, { site: "page", url, texts });
+    same(first.work, { site: "page", url, texts, never: [] });
     const shows = {
       name: { text: texts.name, there: true },
       headline: { text: texts.headline, there: false },
     };
-    equal(installProfile(sql, first.id, { shows }, T0), "installed");
+    equal(installProfile(sql, first.id, { shows, breaks: [] }, T0), "installed");
     same(synced(sql, id), {
       url,
       shows: {
         name: { for: titleHash(texts.name), there: true },
         headline: { for: titleHash(texts.headline), there: false },
       },
+      rules: titleHash(""),
       checked: iso(T0),
     });
     same(requestChecks(sql, T0 + 1), { checking: 0, cached: 1 });
     edit(sql, id, "headline", "Robotics engineer", T0 + 2);
     same(requestChecks(sql, T0 + 3), { checking: 1, cached: 0 });
+
+    const rule = { say: "CEH", unless: "Team Matrix" };
+    const raw = `---\nid: ${ulid(T0)}\ntype: Settings\nkind: agents\nnever: [{say: CEH, unless: Team Matrix}]\n---\n`;
+    const made = mutate(sql, { op: "create", path: "settings/agents.md", raw, class: "normal" }, human());
+    equal(made.status, "applied");
+    const again = read(sql, id, T0 + 3);
+    ok(again.work?.site === "page");
+    same(again.work.never, [rule]);
+    equal(installProfile(sql, again.id, { shows: {}, breaks: [rule] }, T0 + 3), "installed");
+    same(synced(sql, id)?.["never"], [titleHash('"CEH" without "Team Matrix" beside it')]);
   },
 
   "ORCID is hers once linked, or once its biography shows the code, and only then keeps what it says": (

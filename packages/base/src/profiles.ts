@@ -1,10 +1,20 @@
-import { isFields, isSite, ownershipCode, paperTitle, PROFILE_FIELDS, str, titleHash } from "@kipi/core";
-import type { Fields, PatchOp, PaperSays, ProfileField, YamlValue } from "@kipi/core";
+import {
+  isFields,
+  isSite,
+  ownershipCode,
+  paperTitle,
+  PROFILE_FIELDS,
+  rulesIn,
+  ruleText,
+  str,
+  titleHash,
+} from "@kipi/core";
+import type { Fields, PatchOp, PaperSays, ProfileField, Rule, YamlValue } from "@kipi/core";
 
 import { DAY_MS } from "./hold.ts";
 import { enqueue, finishJob } from "./jobs.ts";
 import { mutate } from "./mutate.ts";
-import { fieldsOf, getNote } from "./notes.ts";
+import { fieldsOf, getNote, houseRules } from "./notes.ts";
 import type { NoteRow } from "./notes.ts";
 import { bareDoi, bareOrcid, linkedOrcid } from "./orcid.ts";
 import type { Sql } from "./sql.ts";
@@ -31,6 +41,8 @@ export type ProfileWork =
       readonly site: "page";
       readonly url: string;
       readonly texts: Readonly<Partial<Record<ProfileField, string>>>;
+      /** What the person's rules never allow, to look for too. */
+      readonly never: ReadonlyArray<Rule>;
     };
 
 type Says = Readonly<Partial<Record<ProfileField, string>>>;
@@ -41,7 +53,10 @@ export type ProfileSeen =
   | { readonly says: Says; readonly papers?: Papers }
   | { readonly papers: Papers }
   /** Which of the values a page was read for are on it. */
-  | { readonly shows: Readonly<Record<string, { readonly text: string; readonly there: boolean }>> };
+  | {
+      readonly shows: Readonly<Record<string, { readonly text: string; readonly there: boolean }>>;
+      readonly breaks: ReadonlyArray<Rule>;
+    };
 
 interface ProfileRow {
   readonly id: string;
@@ -94,6 +109,11 @@ const textsOf = (data: Fields): Partial<Record<ProfileField, string>> =>
     }),
   );
 
+const neverSaid = (sql: Sql): Array<Rule> => houseRules(sql).flatMap((note) => rulesIn(fieldsOf(note)));
+
+/** Which rules a page was read for. A rule added since is looked for at once, not a day later. */
+const rulesHash = (sql: Sql) => titleHash(neverSaid(sql).map(ruleText).join(" "));
+
 /** Whether a `synced` map answers for this text, as the note has it now. */
 const answers = (block: YamlValue | undefined, key: string, text: string) => {
   const found = isFields(block) ? block[key] : undefined;
@@ -107,7 +127,10 @@ function cached(sql: Sql, data: Fields, now: number): boolean {
   if (!(now - checked < CHECK_CACHE_MS)) return false;
   const { site } = data;
   if (site === "page")
-    return Object.entries(textsOf(data)).every(([field, text]) => answers(synced["shows"], field, text));
+    return (
+      synced["rules"] === rulesHash(sql) &&
+      Object.entries(textsOf(data)).every(([field, text]) => answers(synced["shows"], field, text))
+    );
   if (site !== "scholar" && synced["owned"] !== true) return false;
   return (
     (site !== "scholar" && site !== "orcid") ||
@@ -142,7 +165,7 @@ export function profileWork(sql: Sql, note: NoteRow): ProfileWork | undefined {
     case "orcid":
       return { site, url, papers: papersOn(sql, site) };
     case "page":
-      return { site, url, texts: textsOf(data) };
+      return { site, url, texts: textsOf(data), never: neverSaid(sql) };
     case "linkedin":
     case "x":
       return { site, url, code: ownershipCode(note.id) };
@@ -187,6 +210,8 @@ function blockOf(
               { for: titleHash(text), there },
             ]),
           ),
+          rules: rulesHash(sql),
+          ...(seen.breaks.length > 0 && { never: seen.breaks.map((rule) => titleHash(ruleText(rule))) }),
           checked,
         }
       : { url, unchecked, checked };

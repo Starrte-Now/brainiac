@@ -170,7 +170,7 @@ it("finds her values in a page's text however it is marked up, and never in its 
   const { web } = answering(html);
   const texts = { name: "Nadia Karim", headline: "R&D intern", about: "Robotics lead", location: "Dhaka" };
   const seen = await readProfile(
-    { site: "page", url: "https://acme.example/team/nadia", texts },
+    { site: "page", url: "https://acme.example/team/nadia", texts, never: [] },
     undefined,
     web,
   );
@@ -181,11 +181,17 @@ it("finds her values in a page's text however it is marked up, and never in its 
       about: { text: "Robotics lead", there: false },
       location: { text: "Dhaka", there: false },
     },
+    breaks: [],
   });
 });
 
 it("a page that is empty until its scripts run, or refuses, is unchecked and never drift", async () => {
-  const work = { site: "page", url: "https://cv.example/nadia", texts: { name: "Nadia Karim" } } as const;
+  const work = {
+    site: "page",
+    url: "https://cv.example/nadia",
+    texts: { name: "Nadia Karim" },
+    never: [],
+  } as const;
   const empty = answering('<div id="root"></div><script src="/app.js"></script>');
   expect(await readProfile(work, undefined, empty.web)).toEqual({
     unchecked: "it shows no text until its scripts run",
@@ -206,8 +212,19 @@ it.each(["<!--", "<script>", "<a ", "</script", "&#", "<style></style"])(
     const start = "<p>Nadia Karim, robotics intern at Acme since the summer of 2025</p>";
     const { web } = answering(start + piece.repeat(Math.ceil((2 * 1024 * 1024) / piece.length)));
     const texts = { name: "Nadia Karim" };
-    expect(await readProfile({ site: "page", url: "https://acme.example/", texts }, undefined, web)).toEqual({
-      shows: { name: { text: "Nadia Karim", there: true } },
-    });
+    expect(
+      await readProfile({ site: "page", url: "https://acme.example/", texts, never: [] }, undefined, web),
+    ).toEqual({ shows: { name: { text: "Nadia Karim", there: true } }, breaks: [] });
   },
 );
+
+it("names each of her rules a page breaks, unless what excuses the words stands near them", async () => {
+  const far = "Built bus maps and small models for riders. ".repeat(12);
+  const { web } = answering(
+    `<p>Nadia is a Certified <b>Ethical</b> Hacker.</p><p>${far}</p><p>Certified Ethical Hacker program by Team Matrix, and a volunteer.</p>`,
+  );
+  const hacker = { say: "Certified Ethical Hacker", unless: "Team Matrix" };
+  const never = [hacker, { say: "volunteer", unless: "Team Matrix" }, { say: "CEH" }];
+  const work = { site: "page", url: "https://acme.example/", texts: {}, never } as const;
+  expect(await readProfile(work, undefined, web)).toEqual({ shows: {}, breaks: [hacker] });
+});

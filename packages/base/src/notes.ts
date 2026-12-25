@@ -7,8 +7,10 @@ import {
   PathError,
   pathKey,
   resolveFile,
+  deepEqual,
+  rulesIn,
 } from "@kipi/core";
-import type { DeletedNote, Fields, PlanItem } from "@kipi/core";
+import type { DeletedNote, Fields, PlanItem, Rule } from "@kipi/core";
 
 import { manifestOf } from "./hold.ts";
 import { project } from "./project.ts";
@@ -165,6 +167,23 @@ function takenPaths(sql: Sql): Array<string> {
     )
     .flatMap((row) => fromJson(row.patch).map((item) => item.path));
   return [...usedPaths(sql), ...proposed];
+}
+
+/** The notes that hold the person's rules for their agents. */
+export const houseRules = (sql: Sql): Array<NoteRow> =>
+  sql.all<NoteRow>(
+    "SELECT * FROM notes WHERE type = 'Settings' AND deletedAt IS NULL AND fm ->> '$.kind' = 'agents' ORDER BY path",
+  );
+
+/**
+ * What a reader is told of a rule they broke. The words are their own. What excuses them and why they're ruled out are
+ * the person's, for a reader who can see a note that says exactly this.
+ */
+export function toldOf(sql: Sql, rule: Rule, reader: Principal): Rule {
+  const visible = houseRules(sql).some(
+    (note) => project(note, reader) && rulesIn(fieldsOf(note)).some((other) => deepEqual(other, rule)),
+  );
+  return visible ? rule : { say: rule.say };
 }
 
 export function freePath(sql: Sql, type: string, name: string, id: string): string {

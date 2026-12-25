@@ -1,6 +1,6 @@
 import { bareDoi, bareOrcid } from "@kipi/base";
 import type { ProfileSeen, ProfileWork } from "@kipi/base";
-import { showsText, titleKey } from "@kipi/core";
+import { brokenNear, showsText, titleKey, unescaped } from "@kipi/core";
 import type { PaperSays } from "@kipi/core";
 import { type } from "arktype";
 
@@ -214,15 +214,6 @@ async function orcid(web: Web, { url, papers }: Work<"orcid">): Promise<ProfileS
   };
 }
 
-const ENTITIES: Readonly<Record<string, string>> = {
-  amp: "&",
-  lt: "<",
-  gt: ">",
-  quot: '"',
-  apos: "'",
-  nbsp: " ",
-};
-
 /** What a browser never draws: the first tag of one, looked for at a `<`. */
 const UNSEEN = /^<(script|style|template|noscript)\b/i;
 
@@ -247,16 +238,10 @@ function wordsOf(html: string): string {
     if (!closing.test(html)) break;
     at = closing.lastIndex;
   }
-  return words
-    .join(" ")
-    .replaceAll(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|([a-z]{2,8}));/gi, (whole, decimal, hex, name) => {
-      if (typeof name === "string") return ENTITIES[name.toLowerCase()] ?? whole;
-      const code = typeof decimal === "string" ? Number(decimal) : Number.parseInt(String(hex), 16);
-      return code <= 0x10ffff ? String.fromCodePoint(code) : whole;
-    });
+  return unescaped(words.join(" "));
 }
 
-async function page(web: Web, { url, texts }: Work<"page">): Promise<ProfileSeen> {
+async function page(web: Web, { url, texts, never }: Work<"page">): Promise<ProfileSeen> {
   if (!/^https?:\/\/\S+$/i.test(url.trim())) return { unchecked: "that isn't a web link" };
   const got = await fetchText(web, url.trim(), "text/html");
   if ("unchecked" in got) return got;
@@ -267,6 +252,7 @@ async function page(web: Web, { url, texts }: Work<"page">): Promise<ProfileSeen
     shows: Object.fromEntries(
       Object.entries(texts).map(([field, value]) => [field, { text: value, there: showsText(words, value) }]),
     ),
+    breaks: never.filter((rule) => brokenNear(rule, words)),
   };
 }
 
