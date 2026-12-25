@@ -9,3 +9,11 @@ export const GLIDE = { type: "spring", stiffness: 260, damping: 32, mass: 1 } as
 export const PANEL = { duration: 0.24, ease: EASE };
 /** A page on its way to a pile. A curve, not a spring: a dozen may be travelling, and none should wobble. */
 export const FLIGHT = { duration: 0.44, ease: EASE };
+/** What a press opens where it stands, and what is under it moving down. */
+export const UNFOLD = { duration: 0.26, ease: EASE };
+/** The pill under a tab, on its way from the one before. */
+export const PILL = { duration: 260, easing: LIST.easing };
+/** Whether the last thing done was done by key. That is done many times in a row, so nothing moves for it. */
+export const keyed = () => document.documentElement.dataset["keys"] !== undefined;
+/** A word that turns into another where it stands: "Saving…" to "Saved". */
+export const WORDS = { duration: 260, ease: LIST.easing };

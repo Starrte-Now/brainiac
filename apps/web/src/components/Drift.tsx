@@ -7,6 +7,8 @@ import { ask, jsonPost } from "../ask.ts";
 import { profileCheckOf } from "../decode.ts";
 import { fieldLabel } from "../names.ts";
 import { parsedNotes } from "../review.ts";
+import { TextMorph } from "torph/react";
+import { WORDS } from "../motion.ts";
 
 export function Paste({ text }: { readonly text: string }) {
   const [copied, setCopied] = useState(false);
@@ -22,7 +24,7 @@ export function Paste({ text }: { readonly text: string }) {
           )
         }
       >
-        {copied ? "Copied" : "Copy"}
+        <TextMorph {...WORDS}>{copied ? "Copied" : "Copy"}</TextMorph>
       </button>
     </span>
   );

@@ -9,6 +9,8 @@ import { arriving, useRecord, useRecordVersion } from "../record.ts";
 import { Clear } from "./Clear.tsx";
 import { CopyPrompt } from "./CopyPrompt.tsx";
 import { Say } from "./Say.tsx";
+import { useAutoAnimate } from "@formkit/auto-animate/react";
+import { LIST } from "../motion.ts";
 
 const SHOWN = 30;
 
@@ -87,6 +89,17 @@ function EntryText({ entry }: { readonly entry: Entry }) {
   );
 }
 
+function Entries({ entries }: { readonly entries: ReadonlyArray<Entry> }) {
+  const [list] = useAutoAnimate<HTMLUListElement>(LIST);
+  return (
+    <ul ref={list}>
+      {entries.map((entry) => (
+        <EntryText key={entry.key} entry={entry} />
+      ))}
+    </ul>
+  );
+}
+
 /** What someone wrote, day by day, and what their agent took from it. Nobody has to write here: agents file the rest. */
 export function DiaryPage() {
   const { client, status } = useRecord();
@@ -100,7 +113,7 @@ export function DiaryPage() {
     // oxlint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-deps, react/memo-dependencies -- `version` stands for the client's own changing state.
     [client, today, version],
   );
-  if (!client || (days.length === 0 && arriving(status))) return <Clear title="Opening your diary" />;
+  if (!client || (days.length === 0 && arriving(status))) return <Clear late title="Opening your diary" />;
   const unread = days.filter(({ stretches }) => stretches.some(({ read }) => !read)).map(({ date }) => date);
   const shown = all ? days : days.slice(0, SHOWN);
   return (
@@ -145,11 +158,7 @@ export function DiaryPage() {
           <div>
             {stretches.map(({ noteId, entries }) => (
               <div key={noteId} className="diary-stretch">
-                <ul>
-                  {entries.map((entry) => (
-                    <EntryText key={entry.key} entry={entry} />
-                  ))}
-                </ul>
+                <Entries entries={entries} />
                 <Link to="/n/$noteId" params={{ noteId }} aria-label={`Edit ${dayLabel(date, now)}`}>
                   Edit
                 </Link>

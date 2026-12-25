@@ -8,6 +8,8 @@ import { afterNoteChange, loadDeleted, useRecord } from "../record.ts";
 import { Clear } from "./Clear.tsx";
 import { Say } from "./Say.tsx";
 import { SyncState } from "./SyncState.tsx";
+import { useAutoAnimate } from "@formkit/auto-animate/react";
+import { LIST } from "../motion.ts";
 
 const forTombstone = (note: DeletedNote, client: SyncClient | undefined) =>
   client?.state.blocked
@@ -83,6 +85,7 @@ export function RecentlyDeleted() {
   const { client, status } = useRecord();
   const [notes, setNotes] = useState<ReadonlyArray<DeletedNote>>();
   const [error, setError] = useState(false);
+  const [list] = useAutoAnimate<HTMLUListElement>(LIST);
   const [now, setNow] = useState(Date.now);
   const cursor = status === "live" ? (client?.state.cursor ?? 0) : undefined;
   useEffect(() => {
@@ -145,7 +148,7 @@ export function RecentlyDeleted() {
         </p>
       )}
       {client && visible && visible.length > 0 && (
-        <ul>
+        <ul ref={list}>
           {visible.map((note) => (
             <RestoreRow key={note.id} now={now} note={note} client={client} live={status === "live"} />
           ))}

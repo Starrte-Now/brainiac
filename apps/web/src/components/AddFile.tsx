@@ -6,6 +6,8 @@ import { useEffect, useEffectEvent, useState } from "react";
 import { adding, filesIn, underway, useAdding, usePaused } from "../adding.ts";
 import type { Adding } from "../adding.ts";
 import { refresh, useOnline } from "../record.ts";
+import { AnimatePresence, motion } from "motion/react";
+import { PANEL } from "../motion.ts";
 
 export interface Progress {
   readonly at: number;
@@ -125,11 +127,22 @@ export function DropAnywhere() {
       removeEventListener("drop", release);
     };
   }, []);
-  if (!over) return null;
   return (
-    <div className="drop-anywhere" role="status">
-      <p>{online ? "Drop them anywhere." : "Go online to add files."}</p>
-    </div>
+    <AnimatePresence>
+      {over && (
+        <motion.div
+          className="drop-anywhere"
+          role="status"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+        >
+          <motion.p initial={{ scale: 0.94 }} animate={{ scale: 1 }} transition={PANEL}>
+            {online ? "Drop them anywhere." : "Go online to add files."}
+          </motion.p>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }
 

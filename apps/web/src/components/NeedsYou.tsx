@@ -132,7 +132,7 @@ function First({ need }: { readonly need: Need }) {
   return (
     <>
       <i className="dot" aria-hidden />
-      <p>
+      <p key={need.said}>
         <small>{need.about}</small>
         <strong data-value={need.value || undefined}>{need.said}</strong>
       </p>

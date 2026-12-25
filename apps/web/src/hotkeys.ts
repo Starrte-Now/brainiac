@@ -47,8 +47,6 @@ function step(by: 1 | -1): boolean {
   next.focus({ preventScroll: true });
   next.scrollIntoView({ block: "nearest" });
   if (beside) {
-    // Someone pressing a key goes through many in a row, so a note reached that way is simply there (look.css).
-    document.documentElement.dataset["keys"] = "";
     next.click();
   }
   return true;
@@ -97,9 +95,14 @@ export function useHotkeys(open: { find: () => void; folders: () => void; help: 
     if (key === "escape" && event.target instanceof HTMLElement && event.target.matches('[data-key="e"]'))
       return event.target.blur();
     if (!isShortcut(event)) return;
+    const { dataset } = document.documentElement;
+    const before = dataset["keys"];
+    // Someone pressing a key goes through many in a row, so what it does is simply done (motion.css).
+    dataset["keys"] = "";
     // Only moving along a list goes on while the key is held.
     const done = key === "j" ? step(1) : key === "k" ? step(-1) : !event.repeat && act(key);
     if (done) event.preventDefault();
+    else if (before === undefined) delete dataset["keys"];
   });
   useEffect(() => {
     // Before anything on the page hears it: Esc in a dialog closes that first, and must not also leave the page.

@@ -12,8 +12,8 @@ export function Art({ of }: { readonly of: Drawing }) {
           <g transform="rotate(-3 78 78)">
             <path className="sheet" d={SHEET} />
             <path className="fold" d="M102 16v20a4 4 0 0 0 4 4h20z" />
-            <path className="line" d="M46 58h50M46 74h62M46 90h38" />
-            <path className="tick" d="M88 114l10 10 20-24" />
+            <path className="line" pathLength={1} d="M46 58h50M46 74h62M46 90h38" />
+            <path className="tick" pathLength={1} d="M88 114l10 10 20-24" />
           </g>
         </>
       )}
@@ -28,8 +28,8 @@ export function Art({ of }: { readonly of: Drawing }) {
       {of === "sealed" && (
         <g transform="rotate(-4 78 78)">
           <rect className="sheet" x="14" y="38" width="128" height="86" rx="6" />
-          <path className="crease" d="M16 120l46-40M140 120L94 80" />
-          <path className="flap" d="M16 40l56 46a9 9 0 0 0 12 0l56-46" />
+          <path className="crease" pathLength={1} d="M16 120l46-40M140 120L94 80" />
+          <path className="flap" pathLength={1} d="M16 40l56 46a9 9 0 0 0 12 0l56-46" />
           <g transform="translate(78 88) scale(.38) translate(-50 -50)">
             <circle className="seal-back" cx="50" cy="50" r="33" />
             <path
@@ -50,7 +50,7 @@ export function Art({ of }: { readonly of: Drawing }) {
             className="sheet"
             d="M8 66a5 5 0 0 1 5-6h130a5 5 0 0 1 5 6l-9 56a7 7 0 0 1-7 6H24a7 7 0 0 1-7-6z"
           />
-          <path className="line" d="M66 108h24" />
+          <path className="line" pathLength={1} d="M66 108h24" />
         </g>
       )}
     </svg>

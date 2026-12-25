@@ -4823,7 +4823,7 @@ button.reader-copy {
   animation: beside-note 0.2s var(--ease);
 }
 [data-keys] .beside-note {
-  animation: none;
+  animation-duration: 0s;
 }
 @keyframes beside-note {
   from {

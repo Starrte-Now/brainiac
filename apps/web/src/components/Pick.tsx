@@ -22,6 +22,10 @@ interface Named {
   readonly label?: string | undefined;
 }
 
+/** An empty answer that isn't one of the choices is no answer yet, so what the picker is for is said instead. */
+const named = (value: string, options: ReadonlyArray<Option>) =>
+  value === "" && !options.some((option) => option.value === "") ? null : value;
+
 /** One of a few answers. On a phone the answers come up as a sheet, in reach of a thumb. */
 export function Pick({
   id,
@@ -55,7 +59,7 @@ export function Pick({
       required={required ?? false}
       placeholder={empty ?? "Choose one"}
       {...(name !== undefined && { name })}
-      {...(value === undefined ? { defaultValue: initial ?? null } : { value })}
+      {...(value === undefined ? { defaultValue: initial ?? null } : { value: named(value, options) })}
       onValueChange={(next: string | null) => next !== null && onPick?.(next)}
     >
       <SelectTrigger className="answers" id={id} aria-label={label} data-key={hotkey}>

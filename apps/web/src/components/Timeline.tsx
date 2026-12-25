@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useState, useEffect } from "react";
 
 import { lanesOf, yearOf } from "../years.ts";
 import type { Years } from "../years.ts";
@@ -8,6 +8,10 @@ const LANE = 38;
 const SHOWN = 5;
 
 const FONT = '500 15px "Funnel Sans Variable", system-ui, sans-serif';
+/** Whether this visit has seen the years drawn. */
+let drawn = false;
+const noteDrawn = () => void (drawn = true);
+
 let ruler: CanvasRenderingContext2D | null | undefined;
 function textWidth(text: string) {
   ruler ??= document.createElement("canvas").getContext("2d");
@@ -33,6 +37,8 @@ export function Timeline({
 }) {
   const [width, setWidth] = useState(0);
   const [all, setAll] = useState(false);
+  const [drawing] = useState(() => !drawn);
+  useEffect(noteDrawn, []);
   const measure = useCallback((element: HTMLElement | null) => {
     if (!element) return;
     const sized = new ResizeObserver(([entry]) => entry && setWidth(entry.contentRect.width));
@@ -55,7 +61,12 @@ export function Timeline({
   );
   return (
     <section className="timeline" aria-label="Your years">
-      <div className="timeline-field" ref={measure} style={{ height: shown * LANE + 34 }}>
+      <div
+        className="timeline-field"
+        ref={measure}
+        style={{ height: shown * LANE + 34 }}
+        data-drawing={drawing || undefined}
+      >
         {named.map((year) => (
           <span key={year} className="year" style={{ left: `${((year - from) / (to - from)) * 100}%` }}>
             {year}
@@ -66,7 +77,10 @@ export function Timeline({
           {placed
             .filter(({ lane }) => lane < shown)
             .map(({ moment, name, lane, left, width: size, label, room }) => (
-              <li key={moment.noteId} style={{ left, top: lane * LANE, width: size }}>
+              <li
+                key={moment.noteId}
+                style={{ left, top: lane * LANE, width: size, "--x": (left / width).toFixed(3) }}
+              >
                 <NoteLink
                   noteId={moment.noteId}
                   beside={beside}

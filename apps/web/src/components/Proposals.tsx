@@ -17,6 +17,7 @@ import { ApproveButton, Plan } from "./Approval.tsx";
 import { Clear } from "./Clear.tsx";
 import { noteTitle } from "./Palette.tsx";
 import { Say } from "./Say.tsx";
+import { Unfold } from "./Unfold.tsx";
 
 type Answer =
   | { readonly done: true }
@@ -241,7 +242,9 @@ function Row({
         <span className="value">{value}</span>
         <CaretRight size={15} aria-hidden />
       </button>
-      {open && <ProposalCard proposal={proposal} online={online} why={why} />}
+      <Unfold open={open}>
+        <ProposalCard proposal={proposal} online={online} why={why} />
+      </Unfold>
     </li>
   );
 }
@@ -284,6 +287,7 @@ function Group({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [left, setLeft] = useState<ReadonlyMap<string, string>>(new Map());
+  const [lines] = useAutoAnimate<HTMLUListElement>(LIST);
   const [only] = proposals;
   const files = proposals.every(({ items }) => items.some((item) => item.patch.path !== undefined));
   if (only && proposals.length === 1)
@@ -345,7 +349,7 @@ function Group({
           {error}
         </p>
       )}
-      <ul className="lines">
+      <ul ref={lines} className="lines">
         {proposals.map((proposal) => (
           <Row key={proposal.id} proposal={proposal} online={online} why={left.get(proposal.id)} />
         ))}

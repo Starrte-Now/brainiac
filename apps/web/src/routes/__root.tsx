@@ -2,6 +2,7 @@ import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-r
 import type { ReactNode } from "react";
 
 import look from "../look.css?url";
+import motion from "../motion.css?url";
 import styles from "../styles.css?url";
 
 export const Route = createRootRoute({
@@ -18,6 +19,7 @@ export const Route = createRootRoute({
       { rel: "stylesheet", href: "/fonts.css" },
       { rel: "stylesheet", href: styles },
       { rel: "stylesheet", href: look },
+      { rel: "stylesheet", href: motion },
     ],
     scripts: [{ src: "/theme.js" }, { src: "/auth.js" }],
   }),

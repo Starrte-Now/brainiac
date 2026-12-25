@@ -6,6 +6,8 @@ import type { Policy, Secret, SecretInput } from "../secrets.ts";
 import { ApproveButton } from "./Approval.tsx";
 import { Art } from "./Art.tsx";
 import { Pick } from "./Pick.tsx";
+import { useAutoAnimate } from "@formkit/auto-animate/react";
+import { LIST } from "../motion.ts";
 
 function useSave(onSaved: () => void) {
   const [asked, setAsked] = useState<{ readonly input: SecretInput; readonly challenge: string }>();
@@ -236,6 +238,7 @@ export function Secrets() {
   }, []);
   useEffect(reload, [reload]);
   const [adding, setAdding] = useState(false);
+  const [list] = useAutoAnimate<HTMLUListElement>(LIST);
   const saved = () => {
     setAdding(false);
     reload();
@@ -258,7 +261,7 @@ export function Secrets() {
       ) : (
         <>
           {secrets.length > 0 && (
-            <ul>
+            <ul ref={list}>
               {secrets.map((secret) => (
                 <SecretRow
                   key={JSON.stringify([secret.name, secret.domain, secret.policy])}

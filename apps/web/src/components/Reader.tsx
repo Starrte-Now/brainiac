@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { printedAs } from "../printed.ts";
 import type { FileItem } from "../record.ts";
 import { fileLabel } from "./Files.tsx";
+import { useGlide } from "../tabrow.ts";
 
 /** What a search across files hands the file it opens. Kept with the page's history, never in its address. */
 export interface Asked {
@@ -61,6 +62,8 @@ export function Reader({
   const [zoom, setZoom] = useState<(typeof ZOOMS)[number]>(1);
   const box = useRef<HTMLDivElement>(null);
   const pages = useRef<HTMLDivElement>(null);
+  const switcher = useRef<HTMLDivElement>(null);
+  useGlide(switcher, `as ${file.sha256}`, String(reading));
   const input = useRef<HTMLInputElement>(null);
   const drawn = useRef(zoom);
   useLayoutEffect(() => {
@@ -118,7 +121,7 @@ export function Reader({
     <div className="file-view" data-reader ref={box}>
       <div className="reader-bar">
         {text && (
-          <div className="reader-as" role="group" aria-label="See it as">
+          <div ref={switcher} className="reader-as" role="group" aria-label="See it as">
             <button type="button" aria-pressed={!reading} onClick={() => show(false)}>
               Page
             </button>
@@ -186,7 +189,9 @@ export function Reader({
       </div>
       {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- what scrolls has to be reachable by keyboard. */}
       <div className="reader-pages" ref={pages} role="region" aria-label={fileLabel(file)} tabIndex={0}>
-        {reading && text ? text(look) : children(look)}
+        <div key={reading ? "text" : "page"} className="reader-shown">
+          {reading && text ? text(look) : children(look)}
+        </div>
       </div>
     </div>
   );

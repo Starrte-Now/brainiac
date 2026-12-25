@@ -1,6 +1,7 @@
 import type { Question } from "@kipi/core";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
+import type { ReactNode } from "react";
 
 import { loadPlans, useWaitingPlans } from "../approve.ts";
 import type { Waiting } from "../approve.ts";
@@ -15,6 +16,8 @@ import { ProposalCard } from "./Proposals.tsx";
 import { QuestionCard } from "./Questions.tsx";
 import { Review } from "./Review.tsx";
 import { Say } from "./Say.tsx";
+import { AnimatePresence, motion, useIsPresent } from "motion/react";
+import { BASE, calm, keyed } from "../motion.ts";
 
 /** What can come before review: things someone is waiting on, whichever page used to hold them. */
 type Ask =
@@ -50,6 +53,33 @@ function Card({
   }
 }
 
+const LEAVES = {
+  /** What's put off goes back the way pages come from. What's answered goes on. */
+  gone: (left: "answered" | "later") => ({
+    opacity: 0,
+    x: calm() ? 0 : left === "later" ? -90 : 90,
+    rotate: calm() ? 0 : left === "later" ? -2 : 2,
+    transition: { duration: keyed() ? 0 : 0.2, ease: BASE.ease },
+  }),
+};
+
+/** One thing on the page at a time. The one before is on its way out, and can't be pressed any more. */
+function Pile({ left, children }: { readonly left: "answered" | "later"; readonly children: ReactNode }) {
+  const present = useIsPresent();
+  return (
+    <motion.ul
+      className="one"
+      custom={left}
+      variants={LEAVES}
+      exit="gone"
+      inert={!present}
+      aria-hidden={!present || undefined}
+    >
+      {children}
+    </motion.ul>
+  );
+}
+
 function Later({ onPress }: { readonly onPress: () => void }) {
   useKey("s", onPress);
   return (
@@ -72,8 +102,15 @@ export function Today() {
   const [current, setCurrent] = useState<string>();
   const [settled, setSettled] = useState<ReadonlyMap<string, "answered" | "later">>(new Map());
   const [said, setSaid] = useState<string>();
+  const [left, setLeft] = useState<"answered" | "later">("answered");
   const [phase, setPhase] = useState<"asking" | "reviewing" | "reviewed">("asking");
-  if (!client) return <Clear title={status === "loading" ? "Opening your record" : "No record yet"} />;
+  if (!client)
+    return (
+      <Clear
+        late={status === "loading"}
+        title={status === "loading" ? "Opening your record" : "No record yet"}
+      />
+    );
 
   const asks: ReadonlyArray<Ask> = [
     ...(Array.isArray(plans) ? plans : []).map((plan): Ask => ({
@@ -92,12 +129,13 @@ export function Today() {
   const ask = asks.find(({ id }) => id === current) ?? asks[0];
   if (!asking && ask?.id !== current) setCurrent(ask?.id);
   const settle = (id: string, message?: string, how: "answered" | "later" = "answered") => {
+    setLeft(how);
     setSettled((before) => new Map([...before, [id, how]]));
     setSaid(message);
   };
 
   if (phase === "asking" && asking && (!ask || ask.id !== current))
-    return <Clear title="Opening your record" />;
+    return <Clear late title="Opening your record" />;
   // Not hearing is not the same as nothing waiting, so nobody is told they're done.
   if (phase === "asking" && !ask && online && (listed === null || plans === "error"))
     return (
@@ -121,9 +159,11 @@ export function Today() {
     return (
       <section className="today" data-kind={ask.kind}>
         <h1 className="sr-only">Needs you</h1>
-        <ul className="one">
-          <Card key={ask.id} ask={ask} online={online} onDone={(message) => settle(ask.id, message)} />
-        </ul>
+        <AnimatePresence mode="popLayout" initial={false} custom={left}>
+          <Pile key={ask.id} left={left}>
+            <Card ask={ask} online={online} onDone={(message) => settle(ask.id, message)} />
+          </Pile>
+        </AnimatePresence>
         <footer className="after">
           <Later onPress={() => settle(ask.id, "It waits for you here.", "later")} />
           <span role="status">{said}</span>
