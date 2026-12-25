@@ -15,7 +15,7 @@ const SHOWN = 8;
 
 const FONT = '500 14px "Funnel Sans Variable", system-ui, sans-serif';
 let ruler: CanvasRenderingContext2D | null | undefined;
-export function textWidth(text: string) {
+function textWidth(text: string) {
   ruler ??= document.createElement("canvas").getContext("2d");
   if (!ruler) return text.length * 8;
   ruler.font = FONT;

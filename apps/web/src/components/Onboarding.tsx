@@ -391,7 +391,7 @@ const STOPS = [
     target: "find",
     title: "Find any value",
     body: "⌘K finds a note by its title. Enter copies its number, ready for a form.",
-    phone: "Find looks up any note by its title.",
+    phone: "This looks up any note by its title.",
   },
   {
     target: "checklist",
