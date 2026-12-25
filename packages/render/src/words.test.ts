@@ -65,6 +65,10 @@ describe("markdown", () => {
     expect(out).toContain("Read me.");
     expect(out).toContain("And me.");
     expect(out).toContain("Said [!TIP] in passing.");
+    expect(out.match(/class="alert-name">\w+/g)).toEqual([
+      'class="alert-name">Note',
+      'class="alert-name">Warning',
+    ]);
   });
 
   it.each([

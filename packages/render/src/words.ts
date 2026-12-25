@@ -13,7 +13,8 @@ const COMPONENTS = {
   a: (html: string) => html.replace(LEAVES, '<a target="_blank" rel="noopener noreferrer nofollow" '),
   blockquote: (html: string) =>
     html.replace(ALERT, (marker, open: string, paragraph: string, kind: string) => {
-      const quote = `<blockquote data-alert="${kind.toLowerCase()}"${open}`;
+      const name = kind.charAt(0).toUpperCase() + kind.slice(1).toLowerCase();
+      const quote = `<blockquote data-alert="${kind.toLowerCase()}"${open}<p class="alert-name">${name}</p>`;
       return marker.endsWith("</p>") ? quote : `${quote}<p${paragraph}>`;
     }),
 };
