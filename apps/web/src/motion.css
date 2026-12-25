@@ -1,7 +1,7 @@
 /*
  * How Kipi moves. Imported last, so what moves is decided in one place.
  *
- * A page arrives as one wave: its title leads, what supports it follows, and all of it is there in half a second.
+ * A page arrives as one wave: its title leads, what supports it follows, and all of it is there in a third of a second.
  * Paper is laid down: it comes up a little and straightens. What opens unfolds from what was pressed. What leaves goes
  * quicker than it came. Nothing waits for any of it: everything can be pressed as soon as it can be seen.
  *
@@ -10,8 +10,8 @@
  */
 :root {
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
-  --arrive: 320ms;
-  --lay: 440ms;
+  --arrive: 240ms;
+  --lay: 320ms;
   /* 1 while a wave has its steps, 0 where everything comes at once. */
   --go: 1;
 }
@@ -44,28 +44,15 @@
   }
 }
 
-/* One page to the next: the old one goes at once, over the top of the new one coming in by itself. */
-::view-transition-old(root) {
-  z-index: 1;
-  animation: vt-out 100ms var(--ease) both;
+/*
+ * One page gives way to the next at once. Only a note's title travels, and nothing else is in the transition: a picture
+ * of the whole page over the page took every press until it had faded.
+ */
+:root {
+  view-transition-name: none;
 }
-::view-transition-new(root) {
-  animation: none;
-}
-/* What was just said stays over all of it. */
-.toasts {
-  view-transition-name: toasts;
-}
-/* The bar is the same bar. Only its pill moves (tabrow.ts), and an old copy fading under it would show two. */
-::view-transition-old(bar),
-::view-transition-old(tabs),
-::view-transition-old(toasts) {
-  display: none;
-}
-::view-transition-new(bar),
-::view-transition-new(tabs),
-::view-transition-new(toasts) {
-  animation: none;
+::view-transition {
+  pointer-events: none;
 }
 /* A title breaks its lines differently on its own page. The old one is gone before both could be read. */
 ::view-transition-old(*.title) {
@@ -83,6 +70,17 @@
   animation-duration: 0s;
 }
 
+/* The first page takes over from the frame painted before the app ran, and what was loading from its skeleton. */
+.main[data-still] {
+  --arrive: 0s;
+  --lay: 0s;
+  --go: 0;
+}
+.page-loading,
+.page-loading * {
+  animation: none !important;
+}
+
 /* A page's own parts. The steps get shorter as they go, and stop: the tenth part isn't later than the sixth. */
 .main
   > :is(section, article)
@@ -90,34 +88,31 @@
   animation: arrive var(--arrive) var(--ease) calc(var(--beat, 0ms) * var(--go)) backwards;
 }
 .main:not([data-settled]) > :is(section, article) > * {
-  --beat: 165ms;
+  --beat: 100ms;
 }
 .main:not([data-settled]) > :is(section, article) > :nth-child(1) {
   --beat: 0ms;
   --rise: 12px;
 }
 .main:not([data-settled]) > :is(section, article) > :nth-child(2) {
-  --beat: 50ms;
+  --beat: 30ms;
 }
 .main:not([data-settled]) > :is(section, article) > :nth-child(3) {
-  --beat: 90ms;
+  --beat: 55ms;
 }
 .main:not([data-settled]) > :is(section, article) > :nth-child(4) {
-  --beat: 120ms;
+  --beat: 75ms;
 }
 .main:not([data-settled]) > :is(section, article) > :nth-child(5) {
-  --beat: 145ms;
+  --beat: 90ms;
 }
 /* Rows come in with their heading, the first few one after another and the rest together. */
 .item {
-  animation: row-in 240ms var(--ease)
+  animation: row-in calc(240ms * var(--go)) var(--ease)
     calc((var(--beat, 0ms) + pow(min(var(--i, 0), 5), 0.7) * 24ms) * var(--go)) backwards;
 }
 .record-list .group > h2 {
   animation: arrive var(--arrive) var(--ease) calc(var(--beat, 0ms) * var(--go)) backwards;
-}
-:root[data-keys] .item {
-  animation-duration: 0s;
 }
 /* A company's groups come in whole. */
 .company .item {
@@ -362,11 +357,6 @@
 .files-page > .clear > :not(.art, .mark) {
   animation: arrive var(--arrive) var(--ease) calc(var(--beat, 0ms) * var(--go)) backwards;
 }
-/* Opening something takes a moment, most often less than it takes to read that it is. */
-.main > .clear[data-late] > * {
-  animation: fade 240ms ease 380ms backwards;
-}
-
 /* What a press brings, from the side it was pressed on. */
 .main
   :is(

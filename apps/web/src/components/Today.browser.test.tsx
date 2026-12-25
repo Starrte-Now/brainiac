@@ -86,7 +86,7 @@ it("waits to hear whether someone needs an answer before it starts a review", as
   const loading = { ...vi.mocked(useRecord)(), proposals: undefined };
   vi.mocked(useRecord).mockReturnValue(loading);
   await using screen = await render(<Today />);
-  await expect.element(screen.getByRole("heading", { name: "Opening your record" })).toBeVisible();
+  await expect.element(screen.getByText("Opening your record")).toBeInTheDocument();
   withRecord([PIANO], [CHANGE]);
   await screen.rerender(<Today />);
   await expect.element(screen.getByRole("button", { name: "Accept" })).toBeVisible();
@@ -97,7 +97,7 @@ it("shows no card while the record opens, since a more pressing one may come", a
   withRecord([PIANO], [CHANGE]);
   vi.mocked(useRecord).mockReturnValue({ ...vi.mocked(useRecord)(), status: "loading" });
   await using screen = await render(<Today />);
-  await expect.element(screen.getByText("Opening your record")).toBeVisible();
+  await expect.element(screen.getByText("Opening your record")).toBeInTheDocument();
   await expect.element(screen.getByRole("button", { name: "Accept" })).not.toBeInTheDocument();
 });
 

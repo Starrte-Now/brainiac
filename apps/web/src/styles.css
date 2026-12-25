@@ -1786,9 +1786,6 @@ audio.media {
   --tst-radius: 10px;
 }
 
-.bar {
-  view-transition-name: bar;
-}
 ::view-transition-group(*) {
   animation-duration: 320ms;
   animation-timing-function: var(--ease);

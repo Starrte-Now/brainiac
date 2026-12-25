@@ -17,3 +17,14 @@ export const PILL = { duration: 260, easing: LIST.easing };
 export const keyed = () => document.documentElement.dataset["keys"] !== undefined;
 /** A word that turns into another where it stands: "Saving…" to "Saved". */
 export const WORDS = { duration: 260, ease: LIST.easing };
+
+/** Longer than anything that plays as a page comes in, so nothing is caught halfway when it's over. */
+const STILL_MS = 1200;
+let stillness: ReturnType<typeof setTimeout> | undefined;
+/** What comes into `main` now takes the place of its own skeleton, so it's simply there (`data-still`, motion.css). */
+export function still(main: HTMLElement | null) {
+  if (!main) return;
+  clearTimeout(stillness);
+  main.dataset["still"] = "";
+  stillness = setTimeout(() => delete main.dataset["still"], STILL_MS);
+}

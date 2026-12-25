@@ -6,6 +6,7 @@ import type { Waiting } from "../approve.ts";
 import { useRecord } from "../record.ts";
 import { ApproveButton, FIRST_APPROVAL, Plan } from "./Approval.tsx";
 import { Clear } from "./Clear.tsx";
+import { ListLoading } from "./Loading.tsx";
 import { Say } from "./Say.tsx";
 import { Headline } from "./Proposals.tsx";
 import { useAutoAnimate } from "@formkit/auto-animate/react";
@@ -90,20 +91,18 @@ export function Approvals({ approvalId }: { readonly approvalId?: string }) {
         <header className="pane-head">
           <h1>Approvals</h1>
         </header>
-        <p className="empty">
-          {status === "offline" ? (
-            "Approvals load only while you're online on this device."
-          ) : plans === "error" ? (
-            <>
-              Approvals couldn't load.{" "}
-              <button type="button" onClick={() => location.reload()}>
-                Try again
-              </button>
-            </>
-          ) : (
-            "Loading…"
-          )}
-        </p>
+        {status === "offline" ? (
+          <p className="empty">Approvals load only while you're online on this device.</p>
+        ) : plans === "error" ? (
+          <p className="empty">
+            Approvals couldn't load.{" "}
+            <button type="button" onClick={() => location.reload()}>
+              Try again
+            </button>
+          </p>
+        ) : (
+          <ListLoading label="Loading approvals" />
+        )}
       </section>
     );
   const open = plans.filter((p) => !done.has(p.approvalId));

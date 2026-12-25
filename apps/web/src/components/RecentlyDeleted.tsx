@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 
 import { afterNoteChange, loadDeleted, useRecord } from "../record.ts";
 import { Clear } from "./Clear.tsx";
+import { ListLoading } from "./Loading.tsx";
 import { Say } from "./Say.tsx";
 import { SyncState } from "./SyncState.tsx";
 import { useAutoAnimate } from "@formkit/auto-animate/react";
@@ -142,11 +143,7 @@ export function RecentlyDeleted() {
           Recently deleted notes couldn't be loaded.
         </p>
       )}
-      {!error && status === "live" && !visible && (
-        <p className="empty late" role="status">
-          Loading…
-        </p>
-      )}
+      {!error && status !== "offline" && !visible && <ListLoading label="Loading what you deleted" />}
       {client && visible && visible.length > 0 && (
         <ul ref={list}>
           {visible.map((note) => (

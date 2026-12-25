@@ -6,7 +6,7 @@ import { ask, errorOf, jsonPost } from "../ask.ts";
 import { dayLabel, dayOf, daysOf, marked, promptForDays, workIn } from "../diary.ts";
 import type { Entry } from "../diary.ts";
 import { arriving, useRecord, useRecordVersion } from "../record.ts";
-import { Clear } from "./Clear.tsx";
+import { PageLoading } from "./Loading.tsx";
 import { CopyPrompt } from "./CopyPrompt.tsx";
 import { Say } from "./Say.tsx";
 import { useAutoAnimate } from "@formkit/auto-animate/react";
@@ -113,7 +113,7 @@ export function DiaryPage() {
     // oxlint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-deps, react/memo-dependencies -- `version` stands for the client's own changing state.
     [client, today, version],
   );
-  if (!client || (days.length === 0 && arriving(status))) return <Clear late title="Opening your diary" />;
+  if (!client || (days.length === 0 && arriving(status))) return <PageLoading label="Opening your diary" />;
   const unread = days.filter(({ stretches }) => stretches.some(({ read }) => !read)).map(({ date }) => date);
   const shown = all ? days : days.slice(0, SHOWN);
   return (

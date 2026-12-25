@@ -8,7 +8,7 @@ import { useCompanies } from "../companies.ts";
 import { glance } from "../glance.ts";
 import { plainLine } from "../names.ts";
 import { useNeeds } from "../needs.ts";
-import { useRecord } from "../record.ts";
+import { reachable, useRecord } from "../record.ts";
 import { refusedEdits, useWaits } from "../waits.ts";
 import { noteTitle } from "./Palette.tsx";
 import { WaitLinks } from "./Waits.tsx";
@@ -34,8 +34,8 @@ function changeOf(client: SyncClient | undefined, items: ReadonlyArray<PlanItem>
 export function useNeed(arrived: boolean): Need | undefined {
   const { client, status } = useRecord();
   const { proposals, questions, review } = useNeeds();
-  const plans = useWaitingPlans(status === "live");
-  const listed = useCompanies(status === "live");
+  const plans = useWaitingPlans(reachable(status));
+  const listed = useCompanies(reachable(status));
   if (Array.isArray(plans) && plans.length > 0)
     return {
       about: "Waits for your passkey",

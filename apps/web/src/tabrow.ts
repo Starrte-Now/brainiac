@@ -30,7 +30,7 @@ interface Place {
   readonly came?: { readonly x: number; readonly y: number; readonly at: number };
 }
 const places = new Map<string, Place>();
-/** Every page draws its own bar, so a row that comes back this soon is the same row. */
+/** Pages that share a row of tabs each draw their own, so one that comes back this soon is the same row. */
 const SAME_MS = 1000;
 
 /** The pill under a row's open tab (motion.css) comes from the tab that was open before, on this page or the last. */
@@ -49,7 +49,7 @@ export function useGlide(row: RefObject<HTMLElement | null>, name: string, key: 
     const now = performance.now();
     if (from.left !== undefined && now - from.left > SAME_MS) return;
     const moved = { x: from.x - to.x, y: from.y - to.y, at: now };
-    // The bar of the page being left hears of the press first. The next page's bar takes the pill on from there.
+    // The row of the page being left hears of the press first. The next page's row takes the pill on from there.
     const came = Math.abs(moved.x) < 1 ? from.came : moved;
     // The page scrolled between the two: the row moved, not the pill.
     if (!came || now - came.at > PILL.duration || Math.abs(came.y) > box.height * 3) return;

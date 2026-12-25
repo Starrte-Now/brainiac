@@ -7,6 +7,7 @@ import { useLoad } from "../load.ts";
 import { fileSize } from "../names.ts";
 import { useRecord } from "../record.ts";
 import { Bar } from "./Bar.tsx";
+import { ListLoading } from "./Loading.tsx";
 
 const count = (n: number) => n.toLocaleString();
 const many = (n: number, one: string) => `${count(n)} ${one}${n === 1 ? "" : "s"}`;
@@ -276,7 +277,7 @@ export function Backup() {
         </p>
       </header>
       {loaded === undefined ? (
-        <p className="muted">Loading…</p>
+        <ListLoading label="Loading your backup" />
       ) : loaded === "failed" ? (
         <p className="muted" role="alert">
           {online ? "Backup couldn't load. " : "Backup needs you to be online. "}

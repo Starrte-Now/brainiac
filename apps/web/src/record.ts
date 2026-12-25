@@ -31,6 +31,9 @@ import { timed, track, watch } from "./usage.ts";
 
 export type Status = "loading" | "connecting" | "live" | "offline" | "signed-out";
 
+/** The server can be asked, whether or not the record itself has come yet. */
+export const reachable = (now: Status) => now === "connecting" || now === "live";
+
 /** The record is still on its way: what this tab lacks may only not be here yet. */
 export const arriving = (now: Status) => now === "loading" || now === "connecting";
 
@@ -422,6 +425,8 @@ export async function start() {
   // oxlint-disable-next-line typescript/no-unnecessary-condition -- Sign-out can stop the record while openStore awaits storage.
   if (stopped) return;
   connect();
+  // What waits comes with the record rather than after it, so the page is drawn once.
+  void loadProposals();
   // A socket can sit open for a while after the network goes; offline is offline now (sensitive notes go read-only).
   subscribeOnline(() => {
     if (stopped) return;

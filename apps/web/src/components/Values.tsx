@@ -11,6 +11,7 @@ import { fileOfNote, reviewBase, useRecord } from "../record.ts";
 import { overviewOf } from "../review.ts";
 import { saveChecked } from "../reviewing.ts";
 import { Clear } from "./Clear.tsx";
+import { PageLoading } from "./Loading.tsx";
 import { Tick } from "./Overview.tsx";
 import { bare, forgetReview } from "./Review.tsx";
 import { Say } from "./Say.tsx";
@@ -49,7 +50,7 @@ export function Values() {
         <Say>Checking values needs your record. They show up here once you're back.</Say>
       </Clear>
     );
-  if (!client || status !== "live" || !schemaLoaded) return <Clear late title="Opening your record" />;
+  if (!client || status !== "live" || !schemaLoaded) return <PageLoading label="Opening your record" />;
   const { items } = overviewOf(client, manifest, now, proposals);
   const arrived = sorted(client, reviewQueue(items)).filter(({ noteId }) => !listed.has(noteId));
   if (arrived.length > 0)

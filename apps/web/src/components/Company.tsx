@@ -22,6 +22,7 @@ import { api, useRecord } from "../record.ts";
 import { ApproveButton, Plan } from "./Approval.tsx";
 import { CompanyField, filled, textOf, typedFields } from "./CompanyFields.tsx";
 import { CompanyReminders } from "./CompanyReminders.tsx";
+import { PageLoading } from "./Loading.tsx";
 import { Say } from "./Say.tsx";
 import { useAutoAnimate } from "@formkit/auto-animate/react";
 import { LIST } from "../motion.ts";
@@ -61,10 +62,12 @@ export function CompanyFrame({
   const { status } = useRecord();
   const { company, reload } = useCompany(companyId, status === "live");
   if (company === undefined)
-    return (
+    return status === "offline" ? (
       <div className="clear">
-        <Say>{status === "offline" ? "A company opens when you're online." : "Opening the company…"}</Say>
+        <Say>A company opens when you're online.</Say>
       </div>
+    ) : (
+      <PageLoading label="Opening the company" />
     );
   if (company === "gone")
     return (

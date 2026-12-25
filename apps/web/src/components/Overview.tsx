@@ -12,7 +12,6 @@ import {
 import type { Icon } from "@phosphor-icons/react";
 import { Link, useLocation, useSearch } from "@tanstack/react-router";
 import { createElement, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Skeleton } from "skullet/react";
 
 import { aboutOf, glance, isYear, scoreOf, shortDetail } from "../glance.ts";
 import { kindIcon } from "../icons.ts";
@@ -29,6 +28,7 @@ import { AddFile } from "./AddFile.tsx";
 import { Beside, NoteLink } from "./Beside.tsx";
 import { CheckProfiles } from "./Drift.tsx";
 import { Hint } from "./Hint.tsx";
+import { PageLoading } from "./Loading.tsx";
 import { Checklist } from "./Onboarding.tsx";
 import { NeedsYou, useNeed } from "./NeedsYou.tsx";
 import { Peek } from "./Peek.tsx";
@@ -46,36 +46,6 @@ const MARKS: Record<Mark, { readonly icon: Icon; readonly label: string }> = {
 };
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-
-const SAMPLE = [
-  ["Application", ["Graduate application, autumn intake"]],
-  ["Education", ["Bachelor of Science, Example University", "Higher secondary certificate"]],
-  ["TestScore", ["English test, academic module", "Graduate admissions test"]],
-] as const;
-
-function OverviewLoading() {
-  return (
-    <section className="overview">
-      <header className="record-head">
-        <h1>Your data</h1>
-      </header>
-      <Skeleton loading label="Loading your record">
-        {SAMPLE.map(([type, headlines]) => (
-          <section key={type} className="group">
-            <h2>{type}</h2>
-            <ul>
-              {headlines.map((headline) => (
-                <li key={headline} className="item">
-                  <span className="headline">{headline}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))}
-      </Skeleton>
-    </section>
-  );
-}
 
 /** A note's title morphs between pages under this name (styles.css, view transitions). Ids start with a digit. */
 export const titleTransition = (noteId: string) => ({
@@ -481,9 +451,14 @@ export function Overview() {
     // A list opened from halfway down the page starts at its own top.
     scrollTo({ top: 0 });
   }, [hash]);
-  if (!client) return status === "loading" ? <OverviewLoading /> : <p className="empty">No record yet.</p>;
+  if (!client)
+    return status === "loading" ? (
+      <PageLoading label="Loading your record" />
+    ) : (
+      <p className="empty">No record yet.</p>
+    );
   const { items, counts } = overviewOf(client, manifest, now, proposals);
-  if (items.length === 0 && status !== "live") return <OverviewLoading />;
+  if (items.length === 0 && status !== "live") return <PageLoading label="Loading your record" />;
   const off = trouble(counts);
   const asks = Map.groupBy(questionsOf(client, manifest, now), (q) => q.about ?? q.noteId);
   const fileFor = (noteId: string) => fileOfNote(client, files, noteId);

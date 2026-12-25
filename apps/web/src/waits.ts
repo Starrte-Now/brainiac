@@ -5,7 +5,7 @@ import { useWaitingPlans } from "./approve.ts";
 import { useCompanies } from "./companies.ts";
 import { useHanded } from "./handed.ts";
 import { useNeeds } from "./needs.ts";
-import { useRecord } from "./record.ts";
+import { reachable, useRecord } from "./record.ts";
 
 export interface Wait {
   readonly key: string;
@@ -33,7 +33,7 @@ const some = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one
 /** Everything that waits for the person, wherever it is decided, most pressing first. Nothing waits that isn't here. */
 export function useWaits(): ReadonlyArray<Wait> {
   const { client, status } = useRecord();
-  const online = status === "live";
+  const online = reachable(status);
   const { proposals, questions, unsorted, review } = useNeeds();
   const plans = useWaitingPlans(online);
   const listed = useCompanies(online);

@@ -4895,16 +4895,6 @@ button.shelved-open:hover:not(.primary) {
   }
 }
 
-/* What stays put while the page under it changes. */
-@media (max-width: 760px) {
-  .tabs {
-    view-transition-name: tabs;
-  }
-}
-.adding-dock {
-  view-transition-name: adding;
-}
-
 .drawer-head {
   display: flex;
   align-items: center;
@@ -5584,4 +5574,22 @@ button.tickbox[data-checked]:not(.switch, .image) {
 }
 .tickbox .drawn-check path {
   stroke: var(--bg);
+}
+
+/* Painted before the app runs (components/Frame.tsx), on any page but the extension's own window (public/theme.js). */
+:root[data-bare] .frame {
+  display: none;
+}
+/* What a page lists, on its way: lines where its own will be, whatever each list does with its edges. */
+div.page-loading ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+div.page-loading .item {
+  margin-inline: 0;
+  padding-inline: 0;
+}
+:is(.proposals, .approvals, .secrets, .emails) > .page-loading {
+  padding-inline: 16px;
 }

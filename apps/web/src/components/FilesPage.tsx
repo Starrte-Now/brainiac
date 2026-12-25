@@ -36,6 +36,7 @@ import { unlock, useUnlocked } from "../unlock.ts";
 import { AddFile } from "./AddFile.tsx";
 import { Bar } from "./Bar.tsx";
 import { Clear } from "./Clear.tsx";
+import { PageLoading } from "./Loading.tsx";
 import { FileSheet } from "./FileSheet.tsx";
 import type { Point } from "./FileSheet.tsx";
 import { HandOver } from "./HandOver.tsx";
@@ -349,7 +350,7 @@ export function FilesPage() {
         <Say>Go online to see them. They aren't kept on this device.</Say>
       </Clear>
     ) : (
-      <Clear late title="Opening your files" />
+      <PageLoading label="Opening your files" />
     );
   if (files.length === 0 && list.length === 0 && !arriving(status))
     return notesOf(client).length === 0 ? (
