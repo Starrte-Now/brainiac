@@ -73,8 +73,18 @@ describe("kipi ask", () => {
 
   it("never lets a note's words drive the terminal, and leaves Bangla spelled as it was", () => {
     const text = "\u001b[2Jgone\u202E\nর\u200D্যাব";
-    const told = askReport({ notes: [{ ...TUTOR, title: "a\u0007b", passages: [{ text }] }] }, "record");
-    expect(told).toEqual(["a?b  (facts/roles/tutor.md)", "  ?[2Jgone?", "  র\u200D্যাব", ""]);
+    const values = { "org\u001b[1A\n": "Lib\u001brary" };
+    const told = askReport(
+      { notes: [{ ...TUTOR, title: "a\u0007b", values, passages: [{ text }] }] },
+      "record",
+    );
+    expect(told).toEqual([
+      "a?b  (facts/roles/tutor.md)",
+      "  org?[1A?: Lib?rary",
+      "  ?[2Jgone?",
+      "  র\u200D্যাব",
+      "",
+    ]);
   });
 });
 

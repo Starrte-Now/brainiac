@@ -37,7 +37,8 @@ function noteLines(note: typeof Note.infer): Array<string> {
     ...Object.entries(note.values ?? {})
       .filter(([field]) => field !== "title")
       .map(
-        ([field, value]) => `  ${field}: ${lines(shown(value)).join(" ")}${unchecked.has(field) ? " *" : ""}`,
+        ([field, value]) =>
+          `  ${printable(field)}: ${lines(shown(value)).join(" ")}${unchecked.has(field) ? " *" : ""}`,
       ),
     ...(note.passages ?? []).flatMap(({ section, text }) => [
       ...(section === undefined ? [] : [`  ${printable(section)}`]),
