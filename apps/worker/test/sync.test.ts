@@ -426,7 +426,9 @@ describe("reaching a record: /sync, kipi login and logout", () => {
 
     const page = await login(query, { headers: session("login") });
     expect(page.status).toBe(200);
-    expect(await page.text()).toContain("Ada&#39;s laptop");
+    const shown = await page.text();
+    expect(shown).toContain("Ada&#39;s laptop");
+    expect(shown).toContain('name="user" value="login"');
 
     const form = new URLSearchParams({ port: "49152", state, device: "Ada's laptop" });
     const confirm = (headers: Record<string, string>) =>
@@ -441,6 +443,10 @@ describe("reaching a record: /sync, kipi login and logout", () => {
 
     expect((await confirm(session("login"))).status).toBe(400);
     form.set("selection", JSON.stringify({ notes: [], types: [], folders: [] }));
+    // The page showed someone else's account, and another tab has switched since.
+    form.set("user", "before");
+    expect((await confirm(session("login"))).status).toBe(403);
+    form.set("user", "login");
     const done = await confirm(session("login"));
     expect(done.status).toBe(200);
     const html = await done.text();

@@ -81,6 +81,8 @@ const run = (fn) => async (event) => {
   document.getElementById("error").textContent = "";
   try { await fn(event); } catch (error) { document.getElementById("error").textContent = error.message; }
 };
+// Another tab opened someone else's record: this page is about the one before.
+addEventListener("storage", ({ key, oldValue, newValue }) => { if (key === "kipi:user" && oldValue && newValue && newValue !== oldValue) location.reload(); });
 ${script}
 </script></body></html>`,
     {
@@ -139,7 +141,8 @@ addEventListener("hashchange", cleanAgain, true);
 addEventListener("popstate", cleanAgain, true);
 run(async () => {
   await kipiAuth.ready;
-  if (await kipiAuth.signedIn()) {
+  const adding = new URL(location.href).searchParams.has("add") && (await kipiAuth.accounts()).canAdd;
+  if (!adding && (await kipiAuth.signedIn())) {
     // The site sends signed-out people here at once, so it has to know when that didn't help (apps/web/src/auth.ts).
     let again = false;
     try { again = sessionStorage.getItem("kipi:sent-back") !== null; sessionStorage.setItem("kipi:sent-back", "1"); } catch {}
@@ -196,34 +199,69 @@ const CAN = [
  * above it the page says what a new connection can do. The card posts to Clerk's Frontend API, which refuses a form
  * whose `Origin` is `null`, hence the referrer policy Clerk asks for. Someone signed out is sent to sign in first.
  */
+const AS_STYLES = `#as:not([hidden]){display:grid;gap:4px;justify-items:start;margin:0 0 28px}#as>div{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:56px;padding:8px 16px;border-radius:14px}#as>div:first-child{background:var(--raised)}#as span{display:grid;min-width:0;overflow-wrap:anywhere}#as small{font-size:15px;color:var(--muted)}`;
+
 export function consentPage(): Response {
   return page({
     title: "Connect an agent",
     heading: "Connect an agent <span>to your record.</span>",
     head: `<meta name="referrer" content="strict-origin-when-cross-origin">`,
-    body: `<h2>A new agent</h2><ul class="can">${CAN.map(([icon, text]) => `<li><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">${icon}</svg><span>${text}</span></li>`).join("")}</ul>
+    styles: AS_STYLES,
+    body: `<div id="as" hidden></div><h2>A new agent</h2><ul class="can">${CAN.map(([icon, text]) => `<li><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">${icon}</svg><span>${text}</span></li>`).join("")}</ul>
 <div id="consent"></div><p class="note">An agent you connected before keeps what you allowed it. You can disconnect one on your account page, and it stays out until you allow it again there, when it starts over as a new agent.</p><p class="note" id="no-clerk" hidden>A dev session can't connect an agent through sign-in. Use <code>vp run dev:token</code>.</p>`,
     script: `run(async () => {
   await kipiAuth.ready;
   if (!(await kipiAuth.signedIn())) location.replace("/sign-in?next=" + encodeURIComponent(location.pathname + location.search));
-  else if (!kipiAuth.consent(document.getElementById("consent"))) document.getElementById("no-clerk").hidden = false;
-})();`,
+  else {
+    if (!kipiAuth.consent(document.getElementById("consent"))) document.getElementById("no-clerk").hidden = false;
+    showAccount(await kipiAuth.accounts());
+  }
+})();
+// Letting an agent into the wrong record is the costly mistake, so whose it is stands above everything else.
+const showAccount = ({ list, canAdd }) => {
+  const as = document.getElementById("as");
+  const here = list.find((one) => one.current);
+  if (!here) return;
+  const line = (one, end) => {
+    const row = document.createElement("div");
+    const who = document.createElement("span");
+    const name = document.createElement("strong");
+    name.textContent = one.name || one.email;
+    who.append(name);
+    if (one.name && one.email) { const email = document.createElement("small"); email.textContent = one.email; who.append(email); }
+    row.append(who, ...(end ? [end] : []));
+    return row;
+  };
+  const button = (text, act) => {
+    const made = document.createElement("button");
+    made.type = "button";
+    made.className = "quiet";
+    made.textContent = text;
+    made.onclick = run(act);
+    return made;
+  };
+  const others = list.filter((one) => !one.current);
+  as.append(line(here), ...others.map((one) => line(one, button("Use this one", async () => { if (await kipiAuth.use(one.session)) location.reload(); }))));
+  if (canAdd) as.append(button("Use another account", async () => { location.href = "/sign-in?add=1&next=" + encodeURIComponent(location.pathname + location.search); }));
+  as.hidden = false;
+};`,
   });
 }
 
 export interface CliLoginOptions {
+  user: string;
   email: string | undefined;
   device: string;
   port: number;
   state: string;
 }
 
-export function cliLoginPage({ email, device, port, state }: CliLoginOptions): Response {
+export function cliLoginPage({ user, email, device, port, state }: CliLoginOptions): Response {
   return page({
     title: "Connect a laptop",
     body: `<p>The <strong>kipi</strong> command on <strong>${escape(device)}</strong> wants to sync your Kipi record.</p>
 <p class="note">Continue only if you just ran <code>kipi login</code>. It won't see your sensitive notes unless you allow it.${email ? ` You're signed in as ${escape(email)}.` : ""}</p>
-<form method="post"><input type="hidden" name="port" value="${port}"><input type="hidden" name="state" value="${escape(state)}"><input type="hidden" name="device" value="${escape(device)}">
+<form method="post"><input type="hidden" name="user" value="${escape(user)}"><input type="hidden" name="port" value="${port}"><input type="hidden" name="state" value="${escape(state)}"><input type="hidden" name="device" value="${escape(device)}">
 <input type="hidden" name="selection">${picker}<button disabled>Connect</button></form>`,
     script: `${choose}
 run(async()=>{
@@ -239,7 +277,7 @@ export function cliLoginDone({
   port,
   state,
   token,
-}: Omit<CliLoginOptions, "email" | "device"> & { token: string }) {
+}: Omit<CliLoginOptions, "user" | "email" | "device"> & { token: string }) {
   return page({
     title: "Connect a laptop",
     body: `<p>Handing the connection to your terminal…</p>
@@ -259,6 +297,28 @@ export const cliLoginInvalid = () =>
 const CLERK_JS = "6.48.1";
 const CLERK_UI = "1.46.0";
 
+/**
+ * This browser's copies of records (apps/web/src/record.ts): one for each person, and whose is open. Every tab hears
+ * when that changes, and goes to the same person's record, so none saves to the one before. A tab closes its copy
+ * first; one that doesn't answer in a few seconds (an old build) keeps it until it closes, when the deletion still
+ * queued here goes through.
+ */
+const LOCAL = `const tell = (said) => { try { new BroadcastChannel("kipi:session").postMessage(said); } catch {} };
+const remember = (user) => { try { localStorage.setItem("kipi:user", user); } catch {} };
+const forget = async (user) => {
+  if (user === undefined) {
+    tell("signed-out");
+    try { localStorage.removeItem("kipi:user"); } catch {}
+  }
+  const all = ((await indexedDB.databases?.()) ?? []).map((db) => db.name).filter((name) => name?.startsWith("kipi:"));
+  const theirs = user === undefined ? all : all.filter((name) => name === "kipi:" + user || name.startsWith("kipi:" + user + ":"));
+  await Promise.all(theirs.map((name) => new Promise((done) => {
+    const deleting = indexedDB.deleteDatabase(name);
+    deleting.onsuccess = deleting.onerror = done;
+    deleting.onblocked = () => setTimeout(done, 3000);
+  })));
+};`;
+
 export function authScript(mode: {
   readonly dev: boolean;
   readonly clerk?: { key: string; frontendApi: string };
@@ -269,7 +329,9 @@ export function authScript(mode: {
     fresh: async () => {},
     passkey: async (action) => ${mode.dev ? '(await fetch("/dev/passkey", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(action === undefined ? {} : { action }) })).ok' : "false"},
     addPasskey: async () => false,
-    signOut: async () => { ${mode.dev ? 'await fetch("/dev/sign-out", { method: "POST" });' : ""} },
+    accounts: async () => ({ list: [], canAdd: false }),
+    use: async () => false,
+    leave: async () => { ${mode.dev ? 'await fetch("/dev/sign-out", { method: "POST" });' : ""} await forget(); return "/sign-in"; },
     signIn: () => false,
     passkeySignIn: async () => false,
     olderPasskeySignIn: async () => false,
@@ -303,6 +365,11 @@ export function authScript(mode: {
       window.Clerk.__internal_isWebAuthnAutofillSupported = async () => false;
       return window.Clerk.load({ ui: { ClerkUI: window.__internal_ClerkUICtor } });
     });
+    // Everyone signed in on this browser. Clerk keeps more than one only where the instance allows it.
+    const roster = () => (window.Clerk.client?.signedInSessions ?? []).filter((session) => session.user).map(({ id, user }) => ({
+      session: id, user: user.id, current: id === window.Clerk.session?.id,
+      name: user.fullName ?? "", email: user.primaryEmailAddress?.emailAddress ?? "",
+    }));
     const fresh = async (force) => { await ready; await window.Clerk.session?.getToken({ skipCache: force === true }); };
     // One step of a ceremony with the Worker (index.ts, /account/passkeys/*).
     const ask = async (step, body) => {
@@ -413,7 +480,34 @@ export function authScript(mode: {
         return true;
       },
       addPasskey,
-      signOut: async () => { await ready; await window.Clerk.signOut(); },
+      accounts: async () => { await ready; return { list: roster(), canAdd: window.Clerk.__internal_environment?.authConfig?.singleSessionMode === false }; },
+      use: async (session) => {
+        await ready;
+        const next = roster().find((one) => one.session === session);
+        if (!next) return false;
+        await window.Clerk.setActive({ session });
+        remember(next.user);
+        return true;
+      },
+      // Leaves this account only. Another one signed in here takes its place, with its own copy on this device.
+      leave: async (user) => {
+        await ready;
+        const here = roster().find((one) => one.current);
+        // Asked by a page about someone who isn't the one open now: it shows who is, and signs nobody out.
+        if (user && here && here.user !== user) return "/account";
+        const next = roster().find((one) => !one.current);
+        if (!here || !next) {
+          await window.Clerk.signOut();
+          await forget();
+          return "/sign-in";
+        }
+        await window.Clerk.setActive({ session: next.session });
+        await window.Clerk.signOut({ sessionId: here.session });
+        remember(next.user);
+        tell("signed-out " + here.user);
+        await forget(here.user);
+        return "/";
+      },
       signIn: (element, landsOn) => {
         // It lands on landsOn (from landing), never on a redirect_url in the address, which Clerk would follow itself.
         // Without Clerk's own "Use passkey instead": "Use an older passkey on this browser" above is that, and points a
@@ -452,7 +546,7 @@ export function authScript(mode: {
       manage: () => { window.Clerk.openUserProfile({ appearance: skin({ profileSectionPrimaryButton__passkeys: { display: "none" } }) }); return true; },
     };
   })()`;
-  return new Response(`window.kipiAuth = ${mode.dev || !clerk ? none : clerk};\n`, {
+  return new Response(`{\n${LOCAL}\nwindow.kipiAuth = ${mode.dev || !clerk ? none : clerk};\n}\n`, {
     headers: {
       "content-type": "text/javascript; charset=utf-8",
       "cache-control": "no-store",

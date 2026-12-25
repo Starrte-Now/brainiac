@@ -323,11 +323,26 @@ export const api = async (path: string, init: RequestInit = {}) => {
   );
 };
 
+let closing = false;
+/**
+ * Lets go of this record before the browser opens another one or signs out, so nothing on the page is saved to the
+ * wrong one and its copy here can be deleted. The page is on its way elsewhere, so it says nothing meanwhile.
+ */
+export async function letGo() {
+  closing = true;
+  await stop();
+}
+
 async function stop() {
   stopped = true;
-  const closing = socket;
+  const open = socket;
   socket = undefined;
-  closing?.close();
+  open?.close();
+  if (closing) {
+    await release?.();
+    release = undefined;
+    return;
+  }
   client = undefined;
   accepted.clear();
   forgetPicked();
@@ -342,15 +357,29 @@ async function stop() {
   changed();
 }
 
+/** Goes where the other tabs went. Its copy closes first, so nothing here is saved to either record on the way. */
+async function follow() {
+  await letGo();
+  location.replace("/");
+}
+
 export async function start() {
   if (started) return;
   started = true;
   try {
     const channel = new BroadcastChannel(SIGN_OUT_CHANNEL);
     channel.addEventListener("message", (event) => {
+      if (closing) return;
       if (event.data === "signed-out") void stop();
+      // Signed out of this one alone: another account is open now, and this tab goes to it.
+      else if (event.data === `signed-out ${person}`) void follow();
     });
   } catch {}
+  // Someone else's record was opened from another tab: this one still shows, and would still save to, the one before.
+  window.addEventListener("storage", ({ key, newValue }) => {
+    if (key === LAST_USER && newValue !== null && person !== undefined && newValue !== person && !closing)
+      void follow();
+  });
   const last = remembered();
   if (last) {
     person = last;
@@ -374,10 +403,6 @@ export async function start() {
   watch();
   person = user;
   belongsTo(user);
-  // Someone else signed in from another tab: this one still shows, and would still save to, the person before them.
-  window.addEventListener("storage", ({ key, newValue }) => {
-    if (key === LAST_USER && newValue !== null && newValue !== user) void stop();
-  });
   if (user !== last) {
     try {
       localStorage.setItem(LAST_USER, user);

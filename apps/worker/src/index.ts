@@ -124,6 +124,11 @@ async function personOf(request: Request, env: Env, pool: Pool): Promise<Person 
   const identity = await identityOf(env);
   const who = await identity.who(request);
   if (!who) return undefined;
+  // A page still open for one account, after another tab switched, never acts for the one open now. The site's own
+  // calls (/api/) say so in words of their own (site.ts `refuseSwitched`).
+  const meant = request.headers.get("x-kipi-user");
+  if (meant !== null && meant !== who.userId && !new URL(request.url).pathname.startsWith("/api/"))
+    return undefined;
   const baseId = await baseOf(pool, who.userId, () => env.BASE.newUniqueId().toString());
   return baseId === undefined ? undefined : { who, baseId, identity };
 }
@@ -547,6 +552,7 @@ export default {
           companiesOf(pool, person.who.userId),
         ]);
         return accountPage({
+          user: person.who.userId,
           email,
           passkeys,
           connections,

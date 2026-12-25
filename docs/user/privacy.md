@@ -54,6 +54,16 @@ Agents, tokens, settings notes, and chat clients can only link you to the approv
 - Removing a passkey needs a check with one of yours.
 - Signing in by email, or with a passkey made before Kipi passkeys, works but approves nothing. If you lose every passkey, sign in by email and add a new one.
 
+## Several accounts on one browser
+
+Your initial in the corner says whose record is open. Press it for **Account settings**, **Sign out**, and, where Kipi keeps several accounts, **Add another account**. With two or more, your name shows beside it.
+
+- **Switching** opens the other record right away. Your other Kipi tabs move to it too, so none saves to the wrong one.
+- **Changes that weren't sent yet** stay on this device and go out when you switch back.
+- **Private files** need each account's own passkey check.
+- **Signing out** leaves only the open account and deletes only its copy from this device. Signing out of the last one deletes every copy.
+- **Connecting an agent** shows whose record it gets, above everything else, with a way to use another account.
+
 ## How long Kipi keeps things
 
 - **Deleted notes**: Kept in **Recently deleted** for **30 days**, then removed for good. You can restore them until then.

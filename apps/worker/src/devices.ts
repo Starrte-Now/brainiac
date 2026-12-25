@@ -95,7 +95,11 @@ export async function cliLogin(
     signIn.searchParams.set("next", url.pathname + url.search);
     return Response.redirect(signIn.toString(), 303);
   }
-  if (!post) return cliLoginPage({ email: await person.email(), device, port, state });
+  if (!post) return cliLoginPage({ user: person.userId, email: await person.email(), device, port, state });
+  // The page named whose record the laptop gets. Another tab may have switched to someone else's since.
+  const meant = params.get("user");
+  if (meant !== null && meant !== person.userId)
+    return refused(403, "Another account is open in this browser now. Run kipi login again.");
   const record = recordOf(env, person.baseId);
   if (!record) throw new Error(`The registry names a record that isn't one: ${person.baseId}`);
   let selection: unknown;
