@@ -5,10 +5,11 @@ import { ArrowsClockwise, ArrowsLeftRight, Check, Circle, WarningCircle } from "
 import type { Icon } from "@phosphor-icons/react";
 import { Link, useLocation, useSearch } from "@tanstack/react-router";
 import { motion } from "motion/react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createElement, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Skeleton } from "skullet/react";
 
-import { glance, isYear, scoreOf, shortDetail } from "../glance.ts";
+import { aboutOf, glance, isYear, scoreOf, shortDetail } from "../glance.ts";
+import { kindIcon } from "../icons.ts";
 import { useMedia, WIDE } from "../media.ts";
 import { LIST, PHONE, SPRING } from "../motion.ts";
 import { questionsOf } from "../questions.ts";
@@ -127,6 +128,7 @@ function Row({
   item,
   file,
   score,
+  about,
   asks,
   index,
   first,
@@ -141,6 +143,8 @@ function Row({
   readonly file: FileItem | undefined;
   /** The note's own number, where its headline leaves it out. */
   readonly score: string | undefined;
+  /** What the note says it is, for a kind whose headline is only its title. */
+  readonly about: string | undefined;
   readonly asks: ReadonlyArray<Question>;
   readonly index: number;
   /** The first kind on the page: the tour shows what a mark is on its first row. */
@@ -161,7 +165,7 @@ function Row({
   const name = nameOf(glanced.name, file);
   const value = glanced.value ?? score;
   const detail =
-    name === glanced.name ? glanced.detail : file?.confirmed ? (file.name ?? "") : "Not sorted yet";
+    name === glanced.name ? glanced.detail || about : file?.confirmed ? (file.name ?? "") : "Not sorted yet";
   // What proves an item is on its own page. The list keeps only what's off about it.
   const said = item.superseded ? "replaced" : item.aside.startsWith("proof:") ? "" : item.aside;
   // A sentence goes under the name. Only a word or two fits beside the value.
@@ -244,6 +248,7 @@ function Kinds({ groups }: { readonly groups: ReadonlyArray<readonly [string, Re
       </Link>
       {groups.map(([type, items]) => (
         <Link key={type} to="/" hash={type} activeOptions={ONE}>
+          {createElement(kindIcon(type), { size: 18, "aria-hidden": true })}
           {groupLabel(type)} <span className="count">{items.length}</span>
         </Link>
       ))}
@@ -259,6 +264,7 @@ function Group({
   asks,
   fileFor,
   scoreFor,
+  aboutFor,
   cameFrom,
   beside,
   open,
@@ -268,6 +274,7 @@ function Group({
   readonly beside: boolean;
   readonly cameFrom: string | undefined;
   readonly scoreFor: (noteId: string) => string | undefined;
+  readonly aboutFor: (noteId: string) => string | undefined;
   readonly onPoint: (noteId: string) => void;
   readonly fileFor: (noteId: string) => FileItem | undefined;
   readonly type: string;
@@ -301,6 +308,7 @@ function Group({
             item={item}
             file={fileFor(item.noteId)}
             score={scoreFor(item.noteId)}
+            about={aboutFor(item.noteId)}
             asks={asks.get(item.noteId) ?? []}
             index={index}
             first={first}
@@ -424,6 +432,7 @@ export function Overview() {
               beside={beside}
               open={openNote}
               scoreFor={(noteId) => scoreOf(byId.get(noteId)?.data)}
+              aboutFor={(noteId) => aboutOf(byId.get(noteId)?.data)}
               onPoint={point}
             />
           ))}

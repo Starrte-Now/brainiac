@@ -3668,7 +3668,18 @@ button.shelved-open:hover:not(.primary) {
   /* Nothing can be pointed at with a finger, so there a long name always has its second line. */
   -webkit-line-clamp: 2;
 }
+/* A note can describe itself at any length. A list has room for the beginning. */
+.record-list .item small:not(.warn) {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
 @media (hover: hover) {
+  .record-list .item small:not(.warn) {
+    -webkit-line-clamp: 1;
+    word-break: break-all;
+  }
   .record-list .name {
     -webkit-line-clamp: 1;
     word-break: break-all;
@@ -3677,11 +3688,6 @@ button.shelved-open:hover:not(.primary) {
   .record-list [data-open] .name {
     -webkit-line-clamp: 3;
     word-break: normal;
-  }
-  .record-list .item small:not(.warn) {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 }
 .item .when {

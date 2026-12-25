@@ -84,7 +84,18 @@ const GROUPS: Readonly<Record<string, string>> = {
   Profile: "Profiles",
   Letter: "Letters",
   Fact: "Facts",
+  Me: "About you",
 };
+/** Kinds that are already said of many, or can't be counted. */
+const UNCOUNTED = /(?:s|ing|Education|Research|Work|Experience|Health|Music|Equipment)$/;
+const many = (words: string) =>
+  UNCOUNTED.test(words)
+    ? words
+    : /[^aeiou]y$/.test(words)
+      ? `${words.slice(0, -1)}ies`
+      : /(?:x|z|ch|sh)$/.test(words)
+        ? `${words}es`
+        : `${words}s`;
 /** The record in the order a person tells it: what they're aiming for, what they did, then the papers behind it. */
 const ORDER = [
   "Application",
@@ -109,7 +120,8 @@ export const groupRank = (type: string) => {
   const at = ORDER.indexOf(type);
   return at === -1 ? ORDER.indexOf("Document") - 0.5 : at;
 };
-export const groupLabel = (type: string) => GROUPS[type] ?? type.replaceAll(/(?<=[a-z])(?=[A-Z])/g, " ");
+export const groupLabel = (type: string) =>
+  GROUPS[type] ?? many(type.replaceAll(/(?<=[a-z])(?=[A-Z])/g, " "));
 
 const SPELLED = new Map([
   ["cgpa", "CGPA"],

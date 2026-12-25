@@ -60,6 +60,19 @@ export function scoreOf(data: Fields | undefined): string | undefined {
   return field === undefined ? undefined : show(data?.[field]);
 }
 
+const ABOUT = ["summary", "description", "role"];
+
+/** What a note says it is, when its headline is only a title. A description that opens with the title begins after it. */
+export function aboutOf(data: Fields | undefined): string | undefined {
+  const title = data?.["title"];
+  const said = ABOUT.map((name) => data?.[name]).find(
+    (value): value is string => typeof value === "string" && value.trim() !== "",
+  );
+  if (said === undefined || typeof title !== "string" || !said.startsWith(`${title}: `)) return said;
+  const rest = said.slice(title.length + 2);
+  return rest.charAt(0).toUpperCase() + rest.slice(1);
+}
+
 /**
  * The field review sets large: the one a check is about, or else the note's score. A field whose value is long, or
  * is no single value, stays in the list with the others.

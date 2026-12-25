@@ -139,6 +139,23 @@ it("marks only what isn't checked, and says when a whole kind is", async () => {
   await expect.poll(() => screen.container.querySelectorAll(".item .mark-icon")).toHaveLength(0);
 });
 
+it("says what a note is about under a title that stands alone, in no more than two lines", async () => {
+  const role = "01M6AR0000000000000000000R";
+  const about = "keeps the bus times of a whole city on the phone, ".repeat(8).trim();
+  withNotes(piano(id(1), "facts/buskoi.md", "BusKoi", `description: "BusKoi: ${about}"\n`), {
+    id: role,
+    path: "facts/role.md",
+    raw: `---\nid: ${role}\ntype: Role\ntitle: Pianist\norg: City Hall\nstart: 2024-01-01\ndescription: Plays\n---\n`,
+  });
+  await using screen = await render(<Overview />);
+  const said = screen.getByText(/^Keeps the bus times/);
+  await expect.element(said).toBeVisible();
+  const { height } = said.element().getBoundingClientRect();
+  expect(height).toBeLessThan(2.5 * Number.parseFloat(getComputedStyle(said.element()).lineHeight));
+  // A headline that says more than the title is enough.
+  await expect.element(screen.getByText("Plays")).not.toBeInTheDocument();
+});
+
 const named = (container: HTMLElement) =>
   [...container.querySelectorAll<HTMLElement>(".record-list a.headline")]
     .map((row) => row.style.viewTransitionName)

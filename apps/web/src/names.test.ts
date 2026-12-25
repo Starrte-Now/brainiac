@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   fieldLabel,
+  groupLabel,
   guessKinds,
   nameOf,
   opensToAgents,
@@ -121,4 +122,10 @@ it("says a line's dates in words, and leaves a file's name as its owner wrote it
   );
   expect(plainLine("01_Passport_exp-2027-02.jpg")).toBe("01_Passport_exp-2027-02.jpg");
   expect(plainLine("scan 2027-02.pdf")).toBe("scan 2027-02.pdf");
+});
+
+it("calls a kind Kipi doesn't know by its plural, unless it can't be counted", () => {
+  expect(
+    ["Decision", "MusicGrade", "Hobby", "Branch", "Research", "Skills", "Volunteering"].map(groupLabel),
+  ).toEqual(["Decisions", "Music Grades", "Hobbies", "Branches", "Research", "Skills", "Volunteering"]);
 });
