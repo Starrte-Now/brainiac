@@ -7,8 +7,7 @@ import { parseArgs } from "node:util";
 import { chromium } from "playwright";
 import type { Browser, BrowserContext } from "playwright";
 
-import { devUserId } from "../apps/worker/src/auth/identity.ts";
-import { fixtureEmail, TAG_MAX } from "../apps/worker/src/dev.ts";
+import { TAG_MAX } from "../apps/worker/src/dev.ts";
 import { seed, signInLink } from "./dev-auth.ts";
 import { scriptedAgent } from "./scenarios/agent.ts";
 import { SCENARIOS } from "./scenarios/index.ts";
@@ -40,16 +39,6 @@ async function runScenario(
   const pageFor = async (as: string) => {
     const context = await browser.newContext();
     contexts.push(context);
-    // Each account is new, so the first-visit tour would open over every scenario. This is what skipping it saves, under
-    // the key the site reads before it knows who signed in and the one it reads after (apps/web/src/onboarding.ts).
-    await context.addInitScript(
-      (keys) => {
-        for (const key of keys)
-          if (localStorage.getItem(key) === null)
-            localStorage.setItem(key, JSON.stringify({ tour: "skipped" }));
-      },
-      ["", devUserId(fixtureEmail(as) ?? "")].map((user) => `kipi:onboarding:${user}`),
-    );
     const page = await context.newPage();
     page.setDefaultTimeout(STEP_MS);
     return page;

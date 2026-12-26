@@ -26,7 +26,6 @@ import type { FileHit } from "../decode.ts";
 import { glance, scoreOf } from "../glance.ts";
 import { useLoad } from "../load.ts";
 import { SPRING } from "../motion.ts";
-import { reopenChecklist, setLive } from "../onboarding.ts";
 import { arriving, fieldsIn, fileOf, notesOf, useRecord } from "../record.ts";
 import { groupLabel, groupRank, nameOf } from "../names.ts";
 import { parsedNotes } from "../review.ts";
@@ -57,14 +56,7 @@ const PAGES = [
 
 const THEME = "Switch background black cream white dark light theme";
 const KEYS = "Keyboard shortcuts hotkeys";
-const PAGE_ROWS = [
-  ...PAGES.map(({ label }) => label),
-  "Take the tour",
-  "Getting started",
-  KEYS,
-  THEME,
-  "Account",
-];
+const PAGE_ROWS = [...PAGES.map(({ label }) => label), KEYS, THEME, "Account"];
 
 /** What it opens with, before anything is typed or picked: enough to go back to, not the whole record. */
 const FIRST = 5;
@@ -589,35 +581,8 @@ function Results({ close: shut, onKeys }: { readonly close: () => void; readonly
               </Row>
             ))}
             <Row
-              value="Take the tour"
-              index={notes.length + PAGES.length}
-              glides={glides}
-              selected={value === "Take the tour"}
-              onSelect={() => {
-                close();
-                void navigate({ to: "/" }).then(() => setLive({ tour: "intro", offered: true }));
-              }}
-            >
-              <span>Take the tour</span>
-            </Row>
-            <Row
-              value="Getting started"
-              index={notes.length + PAGES.length + 1}
-              glides={glides}
-              selected={value === "Getting started"}
-              onSelect={() => {
-                close();
-                reopenChecklist();
-                void navigate({ to: "/" }).then(() =>
-                  document.querySelector('[data-tour="checklist"]')?.scrollIntoView({ block: "nearest" }),
-                );
-              }}
-            >
-              <span>Getting started</span>
-            </Row>
-            <Row
               value={KEYS}
-              index={notes.length + PAGES.length + 2}
+              index={notes.length + PAGES.length}
               glides={glides}
               selected={value === KEYS}
               onSelect={() => {
@@ -629,7 +594,7 @@ function Results({ close: shut, onKeys }: { readonly close: () => void; readonly
             </Row>
             <Row
               value={THEME}
-              index={notes.length + PAGES.length + 2}
+              index={notes.length + PAGES.length}
               glides={glides}
               selected={value === THEME}
               onSelect={() => setTheme(theme === "white" ? "black" : "white")}
@@ -638,7 +603,7 @@ function Results({ close: shut, onKeys }: { readonly close: () => void; readonly
             </Row>
             <Row
               value="Account"
-              index={notes.length + PAGES.length + 2}
+              index={notes.length + PAGES.length}
               glides={glides}
               selected={value === "Account"}
               onSelect={() => {

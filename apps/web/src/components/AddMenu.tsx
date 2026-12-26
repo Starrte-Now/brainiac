@@ -21,7 +21,7 @@ export function AddMenu({
   return (
     <>
       <Menu open={open} onOpenChange={onOpenChange} presentation="auto">
-        <MenuTrigger className="add-menu" data-key={phone ? undefined : "a"} data-tour="add">
+        <MenuTrigger className="add-menu" data-key={phone ? undefined : "a"}>
           <Plus size={phone ? 23 : 17} weight="bold" aria-hidden />
           Add
         </MenuTrigger>

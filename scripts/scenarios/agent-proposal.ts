@@ -1,7 +1,6 @@
 import { deepStrictEqual, equal, ok, partialDeepStrictEqual } from "node:assert/strict";
 
 import type { Agent } from "./agent.ts";
-import { comeBack } from "./press.ts";
 import type { Scenario } from "./scenario.ts";
 
 const ROLE = "01M6AGSCW0VCVQ4638KZVD05RK";
@@ -193,12 +192,10 @@ export const firstProject = {
     {
       name: "describe connects and a proposed project can be rejected and corrected",
       run: async (page, { agent }) => {
-        await page.getByText("Waiting for a successful read.").waitFor();
+        await page.getByRole("heading", { level: 1, name: "Keep what every form asks for." }).waitFor();
         const createProject = () =>
           agent.call("create", { type: "Project", fields: { title: "BusKoi", summary } });
         ok((await agent.call("describe", {})).ok);
-        await comeBack(page);
-        await page.getByRole("button", { name: "Copy example" }).waitFor();
         await page.goto(new URL("/account#connection-permissions", page.url()).href);
         await page.getByRole("button", { name: /^Notes it can see/ }).click();
         await page.getByLabel("Selected notes only").check();
@@ -207,39 +204,30 @@ export const firstProject = {
         const saved = page.waitForEvent("load");
         await page.getByRole("button", { name: "Save access" }).click();
         await saved;
-        await page.goto(new URL("/", page.url()).href);
-        await page.getByRole("button", { name: "Copy example" }).waitFor();
         for (const decision of ["Reject", "Accept"]) {
           const result = await createProject();
           ok(result.ok && isWaiting(result.value), JSON.stringify(result));
-          await page.getByText(/A project proposal is pending/).waitFor();
-          await page.getByRole("link", { name: "Open Proposals" }).click();
+          await page.goto(new URL("/proposals", page.url()).href);
           await page.getByRole("button", { name: decision, exact: true }).click();
           await page.getByText("Nothing waits for you.").waitFor();
-          await page.goto(new URL("/", page.url()).href);
         }
-        await page.getByRole("button", { name: "Save one project (done)" }).waitFor();
+        await page.goto(new URL("/#Project", page.url()).href);
+        await page.getByRole("link", { name: /^BusKoi/ }).waitFor();
       },
     },
     {
-      name: "a personal check and a fresh read still leave the answer for her to judge",
+      name: "she checks it, and an AI that has read her record isn't offered to her again",
       run: async (page, { freshAgent }) => {
-        await page.getByRole("link", { name: "Open Review", exact: true }).last().click();
+        await page.goto(new URL("/review", page.url()).href);
         // The list she leaves says it under the project's name too.
         await page.locator(".review").getByText(summary).waitFor();
         await page.getByRole("button", { name: /^Correct/ }).click();
         await page.getByText("All 1 reviewed.").waitFor();
-        await page.goto(new URL("/", page.url()).href);
-        await page.getByRole("button", { name: "Copy question" }).waitFor();
-        await page.getByText(/No matching second read/).waitFor();
         await busKoi(freshAgent());
-        await comeBack(page);
-        await page.getByText(/The same client fetched/).waitFor();
-        await page.getByRole("button", { name: "Ask in a fresh chat", exact: true }).waitFor();
-        await page.getByRole("button", { name: "Answer and citation match" }).click();
-        await page.getByRole("button", { name: "Hide getting started" }).waitFor();
-        await page.getByRole("button", { name: "Ask in a fresh chat (done)" }).click();
-        await page.getByRole("button", { name: "Undo confirmation" }).click();
+        await page.goto(new URL("/", page.url()).href);
+        await page.getByRole("button", { name: /^What do you need/ }).waitFor();
+        if (await page.getByRole("region", { name: "Let Claude use it." }).count())
+          throw new Error("she is offered what she already has");
       },
     },
   ],

@@ -136,7 +136,13 @@ export function FirstNeed() {
   const need = useNeed(true);
   const files = useWaits().find(({ key }) => key === "files");
   const first: Need | undefined =
-    need ?? (files && { about: "Just arrived", said: files.label, press: "Sort them", link: files.link });
+    need ??
+    (files && {
+      about: "Just arrived",
+      said: files.label,
+      press: files.count === 1 ? "Sort it" : "Sort them",
+      link: files.link,
+    });
   if (!first) return null;
   return (
     <section className="needs-you" aria-label="Needs you">

@@ -133,7 +133,7 @@ function laptopTrouble(
   });
 }
 
-const STEPS = ["tour", "connect", "add", "check", "reuse"] as const;
+const STEPS = ["add", "connect"] as const;
 
 /** Everything the report prints, from the events of a period. */
 export function summarize(events: ReadonlyArray<Event>) {

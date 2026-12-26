@@ -41,7 +41,6 @@ import { FileSheet } from "./FileSheet.tsx";
 import type { Point } from "./FileSheet.tsx";
 import { HandOver } from "./HandOver.tsx";
 import { NeedsYou, useNeed } from "./NeedsYou.tsx";
-import { Checklist } from "./Onboarding.tsx";
 import { Piles } from "./Piles.tsx";
 import { Say } from "./Say.tsx";
 import { PickedThumb } from "./Thumb.tsx";
@@ -361,7 +360,6 @@ export function FilesPage() {
             Drop a folder here, or add as many as you like at once. Then your Claude can put them away.
           </Say>
           <AddFile />
-          <Checklist items={[]} files={0} quiet />
         </Clear>
       </section>
     ) : (

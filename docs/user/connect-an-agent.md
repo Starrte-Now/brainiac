@@ -103,13 +103,13 @@ Once you belong to a [company](./companies.md), each agent's sentence says wheth
 
 After connecting, ask your agent "what is my current role and since when?" To try the save-and-cite flow:
 
-1. On **Home**, ask your agent to run Kipi `describe`.
+1. Ask your agent to run Kipi `describe`.
 2. In **Account**, choose notes for the agent and select **Project** under **Folders and note types**. Save access with your passkey.
-3. Ask your agent to save a real project with one decision. The checklist's **Copy example** gives a prompt to edit.
+3. Ask your agent to save a real project with one decision. For example: "Use Kipi to create a Project titled BusKoi with the summary: I chose offline timetables for tunnels."
 4. Accept its proposal in **Proposals**, then check the summary in **Review** and choose **Correct**.
 5. In a fresh chat, ask for the decision and its citation.
 
-**Check activity** on the checklist looks at the last 50 calls per connection. It can see your agent read the project back, but not which chat it was in or what it answered. Only you confirm the citation.
+Under **Settings → AI access**, the time beside the agent opens its last 50 calls, so you can see that it read the project back. Only you can confirm the citation.
 
 ## Troubleshooting
 

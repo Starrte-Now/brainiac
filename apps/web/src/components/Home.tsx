@@ -70,7 +70,7 @@ export function Shelves({
   const deadline = nextDeadline(notes, now)?.date;
   return (
     <div className="shelves record-list">
-      {shelvesOf(items).map((shelf, index) => {
+      {shelvesOf(items).map((shelf) => {
         const { label, kinds, count } = shelf;
         const shown = open === label;
         return (
@@ -93,11 +93,7 @@ export function Shelves({
             </h2>
             <Unfold open={shown}>
               <div className="shelf-body">
-                <Rows
-                  items={previewOf(kinds.flatMap(([, list]) => list))}
-                  first={index === 0}
-                  reading={reading}
-                />
+                <Rows items={previewOf(kinds.flatMap(([, list]) => list))} reading={reading} />
                 <nav aria-label={`Everything in ${label}`}>
                   {kinds.map(([type, { length }]) => (
                     <Link key={type} to="/" hash={type}>

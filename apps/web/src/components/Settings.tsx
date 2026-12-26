@@ -1,8 +1,7 @@
 import { ArrowUpRight, CaretLeft, CaretRight } from "@phosphor-icons/react";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 
-import { reopenChecklist } from "../onboarding.ts";
 import { Background } from "./Background.tsx";
 import { HotkeysHelp } from "./Hotkeys.tsx";
 
@@ -31,7 +30,6 @@ export function SettingsBack() {
 
 /** Everything that is set once or needed rarely, in one list. */
 export function Settings() {
-  const navigate = useNavigate();
   const [keys, setKeys] = useState(false);
   return (
     <section className="settings">
@@ -82,19 +80,6 @@ export function Settings() {
         <li className="settings-keys">
           <button type="button" onClick={() => setKeys(true)} data-line>
             <Words title="Keyboard shortcuts" what="Press ? on any page" />
-            <Opens />
-          </button>
-        </li>
-        <li>
-          <button
-            type="button"
-            data-line
-            onClick={() => {
-              reopenChecklist();
-              void navigate({ to: "/" });
-            }}
-          >
-            <Words title="Getting started" what="Show the first steps again" />
             <Opens />
           </button>
         </li>

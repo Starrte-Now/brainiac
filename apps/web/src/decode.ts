@@ -185,8 +185,6 @@ const Handoff = type({
 });
 const Activity = type({
   connected: "boolean",
-  observed: "boolean",
-  project: type({ id: "string", rev: "number" }).readonly().or("null"),
 });
 const Fill = type({
   id: "string",
