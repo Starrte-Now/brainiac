@@ -77,3 +77,16 @@ it("isn't offered again on this device once it's put off, even where nothing can
   await expect.element(screen.getByRole("button", { name: /^Study/ })).toBeVisible();
   await expect.element(offer()).not.toBeInTheDocument();
 });
+
+it("leaves room for what forms ask, for as long as it isn't there", async () => {
+  withNotes(IELTS_2026);
+  await using screen = await render(<Overview />);
+  const slots = screen.getByRole("region", { name: "Worth adding next" });
+  await expect
+    .element(slots.getByRole("link", { name: /^CGPA/ }))
+    .toHaveAttribute("href", "/new?kind=Education");
+  await expect
+    .element(slots.getByRole("link", { name: /^Passport/ }))
+    .toHaveAttribute("href", "/secrets?add=true");
+  await expect.element(slots.getByRole("link", { name: /^Test score/ })).not.toBeInTheDocument();
+});

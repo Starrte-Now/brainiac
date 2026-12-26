@@ -303,6 +303,19 @@ const textOn = async (pdf: PDFDocumentProxy, index: number) => {
   return items.map((item) => ("str" in item ? item.str + (item.hasEOL ? "\n" : "") : "")).join("");
 };
 
+/** What each page prints, for a file that is in hand. A scan with no text in it gives empty pages. */
+export async function printedText(bytes: Uint8Array, most = 12): Promise<ReadonlyArray<string>> {
+  const task = openPdf(bytes);
+  try {
+    const pdf = await task.promise;
+    return await Promise.all(
+      Array.from({ length: Math.min(pdf.numPages, most) }, (_, index) => textOn(pdf, index)),
+    );
+  } finally {
+    await task.destroy();
+  }
+}
+
 interface Opened {
   readonly pdf: PDFDocumentProxy;
   readonly shape: number;

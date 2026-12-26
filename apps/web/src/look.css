@@ -2278,22 +2278,23 @@ button.danger:hover {
   background: var(--fg);
   color: var(--bg);
 }
-.type-in form {
+.type-in form,
+.says form {
   display: grid;
   gap: 20px;
   justify-items: start;
 }
-.type-in .answer {
+:is(.type-in, .says) .answer {
   display: grid;
   gap: 6px;
   width: 100%;
   max-width: 460px;
 }
-.type-in .answer > label {
+:is(.type-in, .says) .answer > label {
   color: var(--fg-muted);
   font-weight: 500;
 }
-.type-in .answer > :is(input, .answers) {
+:is(.type-in, .says) .answer > :is(input, .answers) {
   width: 100%;
   min-height: 52px;
   padding: 0 16px;
@@ -2303,7 +2304,7 @@ button.danger:hover {
   font-size: 19px;
   font-weight: 500;
 }
-.type-in .answer > [aria-invalid] {
+:is(.type-in, .says) .answer > [aria-invalid] {
   box-shadow: inset 0 0 0 2px var(--danger);
 }
 /* Home asks first. Everything under it is there for when asking isn't quicker. */
@@ -2342,7 +2343,7 @@ button.home-ask:not(.switch, .primary) {
 }
 .slips {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(200px, 288px));
   gap: 18px;
   margin: 0 0 34px;
   padding: 0;
@@ -2571,7 +2572,7 @@ button.home-ask:not(.switch, .primary) {
 }
 @media (max-width: 760px) {
   /* Enough of a new file to know it by, with what to say about it on the same screen. */
-  .note.note[data-proof] .note-grid:has(.kinds) > .file-view {
+  .note.note[data-proof] .note-grid:has(.kinds, .says) > .file-view {
     max-height: 30dvh;
     overflow: auto;
     overscroll-behavior: contain;
@@ -5825,4 +5826,92 @@ button.later:not(.switch, .primary, .ghost, .image) {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+/* What a page says, read off it and asked about, or typed beside it. */
+.says {
+  padding: 4px 0 26px;
+}
+.says > h2 {
+  margin: 0 0 8px;
+  font: 600 27px / 1.1 var(--display);
+  letter-spacing: -0.03em;
+}
+.says > p {
+  margin: 0 0 16px;
+  color: var(--fg-muted);
+}
+.says dl {
+  margin: 0 0 18px;
+}
+.says dl > div {
+  padding: 9px 0;
+  border-top: 1px solid var(--border);
+}
+.says dt {
+  color: var(--fg-muted);
+  font-size: var(--small);
+}
+.says dd {
+  margin: 0;
+  font-weight: 500;
+}
+.says dd[data-lead] {
+  font: 600 40px / 1.1 var(--display);
+  letter-spacing: -0.035em;
+}
+.says dd small {
+  color: var(--fg-muted);
+  font: 400 17px var(--font);
+  letter-spacing: 0;
+}
+:is(.says, .type-in) .decide {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Room for what a form will ask, in the size of what fills it. */
+.slots {
+  margin: 0 0 30px;
+}
+.slots > p {
+  margin: 0 0 10px;
+  color: var(--fg-muted);
+}
+.slots ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.slots a {
+  display: grid;
+  height: 100%;
+  padding: 16px 18px;
+  border: 1.5px dashed var(--border-strong);
+  border-radius: 3px;
+  color: var(--fg);
+  text-decoration: none;
+}
+.slots a:hover {
+  border-color: var(--fg-muted);
+}
+.slots :is(small, span) {
+  color: var(--fg-muted);
+  font: 400 15px / 1.4 var(--font);
+}
+.slots strong {
+  font: 600 26px / 1.4 var(--display);
+  letter-spacing: -0.03em;
+}
+.home > .connect-offer {
+  margin-top: 30px;
+}
+@media (max-width: 760px) {
+  .slots ul {
+    grid-template-columns: 1fr 1fr;
+  }
 }

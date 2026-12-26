@@ -45,6 +45,10 @@ A note shows a form for the fields its type defines, with the page it came from 
 
 **Add**, in the bar on every page, takes **Files** or **Type it in**. For something typed, pick what it is, such as a test score, a degree or a job, and fill in the few details it asks for. Its page opens with the rest, which can wait. It needs you to be online, because scores and grades are never kept on the device.
 
+Once you say a file is a transcript or a test report, Kipi looks for the few facts forms ask for and asks **Did Kipi read this right?** **Yes, keep it** saves them as their own note, with the page they came from. When it can't read some of it, such as a scan, it asks you to fill in the rest beside the page. No model does this: it finds the words printed beside each value.
+
+While your record has little in it, **Home** keeps an empty place for what forms ask for most: a grade, a test score, a passport and a deadline. Press one to add it.
+
 Add files with **Add → Files**, or drop them anywhere on the site. One file opens at once. Several, or a whole folder, wait on [Files](#add-many-files). New notes also come from your Claude, an [import](./import.md), or a file you add to your [local copy](./local-copy.md). **Move**, **Privacy** and **Delete** are at the end of a note. A deleted note stays in **Recently deleted** for **30 days**.
 
 ## Add many files
