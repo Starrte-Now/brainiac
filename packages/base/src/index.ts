@@ -89,6 +89,7 @@ export { CLIENT_SHOWS } from "./forms.ts";
 export { handoff, type Handoff } from "./handoff.ts";
 export { notePrivacy, type NotePrivacy, type PrivacyNoteRef } from "./privacy.ts";
 export { writeDiary, type Written } from "./day-notes.ts";
+export { keepTyped, type TypedNote } from "./typed-notes.ts";
 export {
   backupView,
   BACKUP_TEXT,

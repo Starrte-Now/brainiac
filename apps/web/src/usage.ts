@@ -43,6 +43,7 @@ const PAGES = new Set([
   "secrets",
   "emails",
   "settings",
+  "new",
   "today",
   "values",
   "diary",

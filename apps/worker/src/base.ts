@@ -169,8 +169,9 @@ import {
   takeReminders,
   usageOf,
   writeDiary,
+  keepTyped,
 } from "@kipi/base";
-import type { IndexHealth, Job, Sample, Written } from "@kipi/base";
+import type { IndexHealth, Job, Sample, TypedNote, Written } from "@kipi/base";
 import type {
   Agent,
   CompanyProject,
@@ -412,6 +413,15 @@ export class Base extends DurableObject<Env> {
     const written = writeDiary(this.sql, entry, ctx);
     this.changed(before);
     return written;
+  }
+
+  keepTyped(note: TypedNote, caller: Caller): Written {
+    const ctx = this.context(caller);
+    if ("status" in ctx) return ctx;
+    const before = currentSeq(this.sql);
+    const kept = keepTyped(this.sql, note, ctx);
+    this.changed(before);
+    return kept;
   }
 
   mutate(mutation: Mutation, caller: Caller): MutationResult {

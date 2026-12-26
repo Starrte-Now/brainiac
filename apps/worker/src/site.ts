@@ -1,7 +1,7 @@
 import { isEmail, isLevel, isScope, MAX_UPLOAD_BYTES, validSelection } from "@kipi/base";
 import type { FileToken, Signature, NeedsApproval } from "@kipi/base";
 import { type } from "arktype";
-import { EXTENSION_ORIGIN, isPlanItem } from "@kipi/core";
+import { EXTENSION_ORIGIN, isFields, isPlanItem, isYamlValue } from "@kipi/core";
 import type { Refusal as ApiRefusal } from "@kipi/core";
 
 import { ACTION_LENGTH } from "./auth/identity.ts";
@@ -42,8 +42,10 @@ interface RequestFields {
   readonly decision?: unknown;
   readonly domain?: unknown;
   readonly email?: unknown;
+  readonly fields?: unknown;
   readonly forget?: unknown;
   readonly holdDays?: unknown;
+  readonly id?: unknown;
   readonly ids?: unknown;
   readonly items?: unknown;
   readonly kind?: unknown;
@@ -63,6 +65,7 @@ interface RequestFields {
   readonly selection?: unknown;
   readonly url?: unknown;
   readonly text?: unknown;
+  readonly type?: unknown;
   readonly value?: unknown;
 }
 
@@ -156,6 +159,19 @@ export async function serveApi(
     return json({
       notes: notes.map(({ id, path, rev, raw, class: cls }) => ({ id, path, rev, raw, class: cls })),
     });
+  }
+  if (pathname === "/api/notes" && post) {
+    const { id, type: noteType, fields, text } = body;
+    if (
+      typeof id !== "string" ||
+      typeof noteType !== "string" ||
+      !isYamlValue(fields) ||
+      !isFields(fields) ||
+      typeof text !== "string"
+    )
+      return failed(400, "Say what kind of thing it is, and its details.");
+    const kept = await record.keepTyped({ id, type: noteType, fields, text }, caller);
+    return "noteId" in kept ? json(kept) : refusal(kept);
   }
   if (pathname === "/api/diary" && post) {
     if (typeof body.date !== "string" || typeof body.text !== "string")

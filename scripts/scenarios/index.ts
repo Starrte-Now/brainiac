@@ -22,6 +22,7 @@ import type { Scenario } from "./scenario.ts";
 import sampleFiles from "./sample-files.ts";
 import seededRecord from "./seeded-record.ts";
 import signInAddress from "./sign-in-address.ts";
+import typeIn from "./type-in.ts";
 import uploadHandoff from "./upload-handoff.ts";
 
 export const SCENARIOS = {
@@ -50,5 +51,6 @@ export const SCENARIOS = {
   "sample-files": sampleFiles,
   "seeded-record": seededRecord,
   "sign-in-address": signInAddress,
+  "type-in": typeIn,
   "upload-handoff": uploadHandoff,
 } satisfies Record<string, Scenario>;
