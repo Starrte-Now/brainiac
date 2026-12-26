@@ -74,7 +74,7 @@ async function main() {
     await site.getByLabel("Name").fill(SECRET);
     await site.getByLabel("Value").fill(PASSWORD);
     await site.getByLabel("Address", { exact: true }).fill(PORTAL);
-    await site.getByRole("button", { name: "Save secret" }).click();
+    await site.getByRole("button", { name: "Save it" }).click();
     await site.getByText(SECRET).first().waitFor();
     done("her agent asks for the login to be filled, and gets no password");
 
