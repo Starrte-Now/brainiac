@@ -176,5 +176,12 @@ export default {
         if ((await agent.call("query", {})).ok) throw new Error("Disconnected agent still reads");
       },
     },
+    {
+      name: "a client that takes skills gets Kipi's with the connection",
+      run: async (_page, { agent }) => {
+        const skill = await agent.skill();
+        if (!skill.startsWith("---\nname: kipi\n")) throw new Error(`not the skill: ${skill.slice(0, 80)}`);
+      },
+    },
   ],
 } satisfies Scenario;

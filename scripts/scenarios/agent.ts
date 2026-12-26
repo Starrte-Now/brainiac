@@ -11,6 +11,8 @@ export interface Agent {
   call(name: string, args: S.JsonObject): Promise<ToolAnswer>;
   /** The same call from a client that can show a link in the chat. `again` is what it adds when it calls again. */
   callInChat(name: string, args: S.JsonObject, again?: Again): Promise<InChat>;
+  /** Kipi's skill, as a client that takes skills over MCP reads it. */
+  skill(): Promise<string>;
 }
 
 export interface Again {
@@ -44,6 +46,9 @@ const Asking = S.Struct({
   requestState: S.String,
   inputRequests: S.Struct({ approve: S.Struct({ params: S.Struct({ url: S.String }) }) }),
 });
+
+const Skills = S.Struct({ skills: S.Array(S.Struct({ uri: S.String })) });
+const Contents = S.Struct({ contents: S.Array(S.Struct({ text: S.String })) });
 
 const toolResult = S.decodeUnknownSync(
   S.Struct({
@@ -104,6 +109,26 @@ export function scriptedAgent(origin: string, devToken: string, as: string, gran
     await send(token, "notifications/initialized", {});
     return token;
   }
+  /** A request on the newest protocol, from a client that can show links and forms. */
+  async function newest(method: string, params: object, named?: string) {
+    ready ??= initialize();
+    const version = "2026-07-28";
+    const _meta = {
+      "io.modelcontextprotocol/protocolVersion": version,
+      "io.modelcontextprotocol/clientInfo": { name: "kipi-scenarios", version: "1" },
+      "io.modelcontextprotocol/clientCapabilities": { elicitation: { form: {}, url: {} } },
+    };
+    return request(
+      await ready,
+      method,
+      { ...params, _meta },
+      {
+        "mcp-protocol-version": version,
+        "mcp-method": method,
+        ...(named !== undefined && { "mcp-name": named }),
+      },
+    );
+  }
   return {
     async waitForIndex(noteId, rev) {
       const res = await fetch(`${origin}/dev/wait-for-index?${String(new URLSearchParams({ as }))}`, {
@@ -119,21 +144,16 @@ export function scriptedAgent(origin: string, devToken: string, as: string, gran
       return answerOf(await request(await ready, "tools/call", { name, arguments: args }));
     },
     async callInChat(name, args, again) {
-      ready ??= initialize();
-      const version = "2026-07-28";
-      const _meta = {
-        "io.modelcontextprotocol/protocolVersion": version,
-        "io.modelcontextprotocol/clientInfo": { name: "kipi-scenarios", version: "1" },
-        "io.modelcontextprotocol/clientCapabilities": { elicitation: { form: {}, url: {} } },
-      };
-      const result = await request(
-        await ready,
-        "tools/call",
-        { name, arguments: args, _meta, ...again },
-        { "mcp-protocol-version": version, "mcp-method": "tools/call", "mcp-name": name },
-      );
+      const result = await newest("tools/call", { name, arguments: args, ...again }, name);
       if (!S.is(Asking)(result)) return { answer: answerOf(result) };
       return { asks: result.inputRequests.approve.params.url, state: result.requestState };
+    },
+    async skill() {
+      const [listed] = S.decodeUnknownSync(Skills)(await newest("skills/list", {})).skills;
+      if (!listed) throw new Error("/mcp listed no skill");
+      const { uri } = listed;
+      const [file] = S.decodeUnknownSync(Contents)(await newest("resources/read", { uri }, uri)).contents;
+      return file?.text ?? "";
     },
   };
 }
