@@ -1,8 +1,8 @@
 {
-  "total": 33433,
+  "total": 33800,
   "parts": {
     "MCP instructions": 167,
-    "SKILL.md": 6317,
+    "SKILL.md": 6530,
     "tool add": 612,
     "tool ask": 1742,
     "tool company": 652,
@@ -16,10 +16,10 @@
     "tool log": 679,
     "tool organize": 3074,
     "tool photos": 1219,
-    "tool query": 3483,
+    "tool query": 3556,
     "tool related": 791,
     "tool report": 982,
-    "tool request_info": 1390,
+    "tool request_info": 1471,
     "tool search": 660,
     "tool undo": 498,
     "tool update": 3805

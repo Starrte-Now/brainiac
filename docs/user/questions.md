@@ -22,7 +22,15 @@ Questions are in **Needs you**, on the site or your phone. On a laptop, `kipi qu
 
 Your answer spreads like any edit, so the question leaves every device once the edit arrives. An answer to a sensitive note's question saves only online. Answered questions stay in your record, where your agents can read them. The tree and **Find anything** hide them.
 
-Your Claude isn't notified of an answer. It reads your answer the next time it looks. If the answer bears on a change it proposed, it sees the two together and can revise the proposal. You still accept or reject the proposal.
+### In the chat
+
+In Claude's web, desktop and phone apps and in Claude Code, a question your agent asks shows as a small form right there, with the input that fits. What you fill in is saved to the note as an answer from your agent: unchecked, and waiting in **Needs you** if that agent only suggests. Leave it, and the question waits in Kipi as before.
+
+- **Private questions** open in Kipi instead, when the agent isn't allowed to see the answer.
+- **Never put a password or an ID number** in one. Those go under **Settings → Passwords and IDs**.
+- **Go through what's missing**: ask your Claude "what's missing in my record?". It puts a few questions to you at a time, the soonest deadline first.
+
+An answer you give in Kipi doesn't notify your Claude. It reads your answer the next time it looks. If the answer bears on a change it proposed, it sees the two together and can revise the proposal. You still accept or reject the proposal.
 
 ## Questions from background filing
 
@@ -35,7 +43,7 @@ Background filing reads inbox items nobody has checked yet, and an item can carr
 
 - **Needs you**: Site and phone, with everything else that waits for your answer. **Home** links an item to its question.
 - **Laptop**: `kipi questions`, while online.
-- **Your Claude**: Ask it what questions are waiting, and answer in chat. It saves your reply.
+- **Your Claude**: Ask it what questions are waiting, and answer [in the chat](#in-the-chat). It saves your reply.
 - **Weekly email**: Links to the questions, answered on the site, never by replying to the email.
 
 The browser extension doesn't show questions.
