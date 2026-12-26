@@ -81,7 +81,8 @@ export function useHotkeys(open: { find: () => void; folders: () => void; help: 
       case "arrowleft":
         return turn(-1);
       case "escape":
-        return trigger(inMain("[data-back]")[0]);
+        // What opened last closes first: a note beside the page, before the page.
+        return trigger(inMain("[data-back]").filter(seen).at(-1));
       default:
         return /^[1-4]$/.test(key)
           ? place(Number(key))

@@ -1,4 +1,4 @@
-import { MagnifyingGlass, Plus, SidebarSimple } from "@phosphor-icons/react";
+import { MagnifyingGlass, Plus } from "@phosphor-icons/react";
 
 import { PHONE_PLACES, PLACES } from "../places.ts";
 import { PageLoading } from "./Loading.tsx";
@@ -33,14 +33,9 @@ export function Frame() {
   return (
     <div className="app frame">
       <header className="bar">
-        <div className="bar-start">
-          <button type="button" inert className="side-toggle" aria-label="Folders">
-            <SidebarSimple size={23} />
-          </button>
-          <a href="/" className="home" aria-label="Home">
-            <Mark />
-          </a>
-        </div>
+        <a href="/" className="home" aria-label="Home">
+          <Mark />
+        </a>
         <nav aria-label="Main">
           {PLACES.map((place) => (
             <Place key={place.to} place={place} />

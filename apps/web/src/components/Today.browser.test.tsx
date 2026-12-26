@@ -76,7 +76,7 @@ it("asks one thing at a time, and brings back what was put off", async () => {
   await screen.getByRole("button", { name: /^Skip/ }).click();
   await screen.getByRole("button", { name: "Done" }).click();
   await expect.element(screen.getByRole("heading", { name: "Nothing needs you." })).toBeVisible();
-  await expect.element(screen.getByRole("link", { name: "Back to your data" })).toBeVisible();
+  await expect.element(screen.getByRole("link", { name: "Back to Home" })).toBeVisible();
   await screen.getByRole("button", { name: "Show what you put off" }).click();
   await expect.element(screen.getByRole("button", { name: "Accept" })).toBeVisible();
 });

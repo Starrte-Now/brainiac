@@ -42,7 +42,7 @@ export default {
         await find.waitFor();
         await page.waitForURL((url) => url.pathname === "/" && url.hash === "");
         await page.reload();
-        await page.getByRole("heading", { level: 1, name: "Your data" }).waitFor();
+        await page.getByRole("heading", { level: 1, name: "Home" }).waitFor();
         if (await find.isVisible()) throw new Error("Find opened again");
       },
     },

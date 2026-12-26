@@ -94,7 +94,7 @@ export default {
     {
       name: "her years are laid out on the record, and one of them opens its note",
       run: async (page) => {
-        await page.goto(new URL("/", page.url()).toString());
+        await page.goto(new URL("/?view=timeline", page.url()).toString());
         const years = page.getByRole("region", { name: "Your years" });
         await years.getByRole("link", { name: "IELTS Academic 8.0" }).waitFor();
         await years.getByRole("link", { name: "BSc Computer Science" }).click();

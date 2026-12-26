@@ -73,7 +73,7 @@ export function typedKind(text: string): string {
 const GROUPS: Readonly<Record<string, string>> = {
   Application: "Applying to",
   TestScore: "Tests",
-  Role: "Work",
+  Role: "Jobs",
   Paper: "Papers",
   Project: "Projects",
   Award: "Awards",

@@ -26,7 +26,7 @@ export function NoteLink({
   return (
     <Link
       to="/"
-      search={{ note: noteId }}
+      search={({ view }) => ({ note: noteId, ...(view && { view }) })}
       // The router reads a masked address's hash back without its first character, taking it for the "#".
       hash={(kind) => (kind ? `#${kind}` : "")}
       mask={{ to: "/n/$noteId", params: { noteId } }}
@@ -59,7 +59,14 @@ function Panel({ noteId, label }: { readonly noteId: string; readonly label: str
   const close = () => {
     if (!present) return;
     if (router.state.location.state.under !== undefined) router.history.back();
-    else void navigate({ to: "/", hash: true, replace: true, resetScroll: false });
+    else
+      void navigate({
+        to: "/",
+        search: ({ view }) => (view ? { view } : {}),
+        hash: true,
+        replace: true,
+        resetScroll: false,
+      });
   };
   useEffect(() => {
     if (present) return;

@@ -14,7 +14,7 @@ export default {
     {
       name: "the number keys go to each place",
       run: async (page) => {
-        await page.getByRole("heading", { level: 1, name: "Your data" }).waitFor();
+        await page.getByRole("heading", { level: 1, name: "Home" }).waitFor();
         for (const [key, path] of [
           ["3", "/files"],
           ["4", "/diary"],
@@ -24,17 +24,19 @@ export default {
           await page.keyboard.press(key);
           await at(page, path);
         }
-        await page.getByRole("heading", { level: 1, name: "Your data" }).waitFor();
+        await page.getByRole("heading", { level: 1, name: "Home" }).waitFor();
       },
     },
     {
       name: "the arrows turn the tabs, j and k move along the list, Enter opens and Esc goes back",
       run: async (page) => {
-        await page.getByRole("link", { name: /^Applying to/ }).waitFor();
-        await page.keyboard.press("ArrowRight");
-        await at(page, "/#Application");
+        await page.getByRole("button", { name: /^Study/ }).click();
+        await page.getByRole("link", { name: /^Tests \d/ }).click();
+        await at(page, "/#TestScore");
         await page.keyboard.press("ArrowLeft");
-        await at(page, "/");
+        await at(page, "/#Education");
+        await page.keyboard.press("ArrowRight");
+        await at(page, "/#TestScore");
         await page.keyboard.press("j");
         const first = await focused(page);
         await page.keyboard.press("j");
@@ -44,7 +46,7 @@ export default {
           throw new Error(`j and k went from ${first} to ${second} to ${await focused(page)}`);
         await page.keyboard.press("Enter");
         await page.waitForURL(/\/n\/\w{26}$/);
-        await page.locator("[data-back]").waitFor();
+        await page.getByRole("complementary").locator("[data-back]").waitFor();
         const opened = page.url();
         await page.keyboard.press("j");
         await page.waitForURL((url) => /\/n\/\w{26}$/.test(url.pathname) && url.href !== opened);

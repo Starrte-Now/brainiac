@@ -12,7 +12,7 @@ import { overviewOf } from "../review.ts";
 import { saveChecked } from "../reviewing.ts";
 import { Clear } from "./Clear.tsx";
 import { PageLoading } from "./Loading.tsx";
-import { Tick } from "./Overview.tsx";
+import { Tick } from "./Rows.tsx";
 import { bare, forgetReview } from "./Review.tsx";
 import { Say } from "./Say.tsx";
 

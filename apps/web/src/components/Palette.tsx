@@ -20,6 +20,7 @@ import type { ReactNode } from "react";
 
 import { ask, jsonPost } from "../ask.ts";
 import { useCompanies } from "../companies.ts";
+import { copy } from "../copy.ts";
 import { foundOf } from "../decode.ts";
 import type { FileHit } from "../decode.ts";
 import { glance, scoreOf } from "../glance.ts";
@@ -178,12 +179,6 @@ const matches = (value: string, search: string) => {
     : 0;
 };
 
-const copy = (value: string) =>
-  void navigator.clipboard.writeText(value).then(
-    () => toast.success(`Copied ${value}`),
-    () => toast.error("This browser didn't let Kipi copy it."),
-  );
-
 /** For a pointer. The keyboard has ⌘C, so Tab passes this by. */
 const CopyValue = ({
   value,
@@ -331,7 +326,7 @@ function Results({ close: shut, onKeys }: { readonly close: () => void; readonly
     ? notes.toSorted((a, b) => ulidTime(b.id) - ulidTime(a.id)).slice(0, FIRST)
     : notes.filter(({ type }) => only === undefined || only === kindKey(type));
   const showCompanies = only === undefined || only === COMPANIES;
-  // The bar and the drawer already lead to pages, so they wait to be asked for, unless there is nothing else.
+  // The bar already leads to pages, so they wait to be asked for, unless there is nothing else.
   const showPages = only === PAGES_ONLY || (only === undefined && (!idle || notes.length === 0));
   const choose = (key: string | undefined) => {
     setOnly(key);

@@ -24,6 +24,7 @@ export default {
           },
         });
         if (!made.ok) throw new Error(`create answered ${JSON.stringify(made)}`);
+        await page.goto(new URL("/#Profile", page.url()).href);
         await page.getByRole("link", { name: TITLE }).waitFor();
       },
     },
@@ -48,7 +49,7 @@ export default {
       run: async (page) => {
         await page.getByRole("button", { name: /^Correct/ }).click();
         await page.getByText("Marked correct").first().waitFor();
-        await page.goto(new URL("/", page.url()).toString());
+        await page.goto(new URL("/#Profile", page.url()).href);
         await page
           .getByRole("listitem")
           .filter({ has: page.getByRole("link", { name: TITLE }) })
