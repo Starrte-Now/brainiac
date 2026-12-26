@@ -17,12 +17,12 @@ export default {
       },
     },
     {
-      name: "a test score opens as a sensitive note",
+      name: "a test score opens, and says only she can see it",
       run: async (page) => {
         await page.getByRole("link", { name: score }).click();
         await page.waitForURL(/\/n\//);
         await page.getByRole("heading", { level: 1, name: "IELTS Academic, November 2026" }).waitFor();
-        await page.getByText("Sensitive", { exact: true }).waitFor();
+        await page.getByRole("button", { name: "Only you can see it" }).waitFor();
       },
     },
   ],

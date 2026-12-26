@@ -8,10 +8,10 @@ The page is one list, in the order it matters:
 
 1. **Waiting for your answer**: What can't go on without you. Suggestions are grouped by who sent them, each saying what it would add or change, with **Accept** and **Reject** beside it. Press one to see every value in it. **Accept all** takes everything one sender suggests, and **Undo** takes it back. Changes that need your passkey, questions, edits your record turned down, company invites and decisions waiting for you as a company's owner are here too.
 2. **Just arrived**: Files nobody has said what they are.
-3. **Used by your applications, not checked**: Values an open application relies on, or that look wrong. Press **It's right** when everything on the line is. **Undo** takes it back. Press the name to see the page that proves it. What looks wrong has **Look** instead, because it takes more than a line.
+3. **Used by your applications**: Values an open application relies on that nobody has checked. When something looks wrong, this part is **Worth a look** and says what. Press **It's right** when everything on the line is. **Undo** takes it back. Press the name to see the page that proves it. What looks wrong has **Look** instead, because it takes more than a line.
 4. **Check the rest when you like**: Everything else nobody has checked, folded away. Nothing waits on it.
 
-The number beside **Needs you** counts only the first part, and **Home** says the same number. With nothing waiting, the page says **Nothing needs you.** Something that arrives while you're on the page goes under what is there, so nothing moves as you press.
+The number beside **Needs you** counts only the first part, and **Home** says the same number. With nothing waiting, the page says **Nothing needs you.** and keeps the last two parts under it. Something that arrives while you're on the page goes under what is there, so nothing moves as you press.
 
 ## Read your record
 

@@ -14,7 +14,7 @@ import { saveChecked } from "../reviewing.ts";
 import { bare, forgetReview } from "./Review.tsx";
 import { Unfold } from "./Unfold.tsx";
 
-const looksOff = ({ mark }: Item) => mark === "wrong" || mark === "conflict";
+export const looksOff = ({ mark }: Item) => mark === "wrong" || mark === "conflict";
 
 interface Saved {
   readonly before: string;
@@ -51,8 +51,7 @@ export function useToCheck() {
 }
 
 /** How many are left, of lines that stay where they are once they're checked. */
-export const unchecked = (items: ReadonlyArray<Item>) =>
-  items.filter(({ mark }) => mark !== "checked").length;
+const unchecked = (items: ReadonlyArray<Item>) => items.filter(({ mark }) => mark !== "checked").length;
 
 /** A line shows all that pressing its button vouches for. What looks off takes more than a line, so it opens its card. */
 export function ToCheck({
@@ -184,9 +183,12 @@ export function ToCheck({
       {soon.length > 0 && (
         <section aria-labelledby="soon">
           <h2 id="soon">
-            {soon.some(looksOff) ? "Worth a look" : "Used by your applications, not checked"}{" "}
+            {soon.some(looksOff) ? "Worth a look" : "Used by your applications"}{" "}
             <span className="count">{unchecked(soon)}</span>
           </h2>
+          <p className="muted">
+            Nobody has checked these yet. Look once now, and a wrong one never goes out with an application.
+          </p>
           <ul>{soon.map(row)}</ul>
         </section>
       )}

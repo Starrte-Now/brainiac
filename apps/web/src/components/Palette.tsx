@@ -427,20 +427,29 @@ function Results({ close: shut, onKeys }: { readonly close: () => void; readonly
               </>
             ) : (
               <>
-                <p>Nothing in your record says that.</p>
-                <button
-                  type="button"
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") event.stopPropagation();
-                  }}
-                  onClick={() => {
-                    close();
-                    void navigate({ to: "/new" });
-                  }}
-                >
-                  Type it in
-                </button>
-                <p>Passwords and ID numbers aren't searched. They're in Settings, under Passwords and IDs.</p>
+                <p>Nothing in your notes or files says that. Passwords and ID numbers are kept apart.</p>
+                <div className="palette-next" role="group" aria-label="What to do instead">
+                  {(
+                    [
+                      ["/new", "Type it in"],
+                      ["/secrets", "Look in Passwords and IDs"],
+                    ] as const
+                  ).map(([to, label]) => (
+                    <button
+                      key={to}
+                      type="button"
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") event.stopPropagation();
+                      }}
+                      onClick={() => {
+                        close();
+                        void navigate({ to });
+                      }}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
               </>
             )}
           </CommandEmpty>

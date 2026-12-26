@@ -50,9 +50,12 @@ a.button,
   justify-content: center;
   background: var(--bg-input);
 }
-button:not(.switch, .primary, .ghost, .image):hover,
-.add-file:hover {
-  background: var(--bg-hover);
+/* A finger has no hover, and the one a tap leaves behind makes two buttons look chosen. */
+@media (hover: hover) {
+  button:not(.switch, .primary, .ghost, .image):hover,
+  .add-file:hover {
+    background: var(--bg-hover);
+  }
 }
 button.primary,
 a.button {
@@ -1141,6 +1144,11 @@ button.note-more:not(.switch, .primary, .image):is(:hover, [data-popup-open], [a
 }
 .palette [data-slot="command-empty"] p {
   margin: 0;
+}
+.palette-next {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 .palette .copy-value {
   flex: none;
@@ -5760,8 +5768,9 @@ button.later:not(.switch, .primary, .ghost, .image) {
 .later[aria-expanded="true"] svg {
   rotate: 90deg;
 }
+.needs section > .muted,
 #to-check .muted {
-  margin: 0 0 14px;
+  margin: 0 0 12px;
 }
 /* A mouse has no swipe. */
 @media (hover: hover) {

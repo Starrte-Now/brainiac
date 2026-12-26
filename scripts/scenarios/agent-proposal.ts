@@ -33,7 +33,7 @@ export default {
         await page.goto(new URL("/?view=folders", page.url()).href);
         await page.getByRole("treeitem", { name: "Software Engineering Intern, Acme Robotics" }).click();
         await page.waitForURL(new RegExp(`/n/${ROLE}$`));
-        const short = page.getByRole("textbox", { name: /^Title short/ });
+        const short = page.getByRole("textbox", { name: /^Short title/ });
         await short.waitFor();
         if ((await short.inputValue()) !== "Robotics intern")
           throw new Error(`the note's page still shows ${await short.inputValue()}`);

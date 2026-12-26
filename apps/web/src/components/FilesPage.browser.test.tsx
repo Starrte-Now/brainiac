@@ -127,7 +127,7 @@ it("hands over only what an agent may read, and never the passport", async () =>
   await using screen = await render(<FilesPage />);
   await screen.getByRole("button", { name: "Give them to Claude" }).click();
   await expect
-    .element(screen.getByText(/Your agent reads 2 of these.*The other one stays with you/))
+    .element(screen.getByText(/Your AI reads 2 of these.*The other one stays with you/))
     .toBeVisible();
   await screen.getByRole("button", { name: "Just copy" }).click();
   await expect.element(screen.getByText(/Your AI has 2 of these/)).toBeVisible();
@@ -144,7 +144,7 @@ it("leaves out a file she takes back before handing over", async () => {
   await screen.getByRole("button", { name: "Give them to Claude" }).click();
   await screen.getByRole("button", { name: "Scan 7.txt", exact: true }).click();
   await expect
-    .element(screen.getByText(/Your agent reads this one.*The other one stays with you/))
+    .element(screen.getByText(/Your AI reads this one.*The other one stays with you/))
     .toBeVisible();
   await screen.getByRole("button", { name: "Just copy" }).click();
   await expect.element(screen.getByText(/Your AI has one of these/)).toBeVisible();

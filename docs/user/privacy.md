@@ -16,7 +16,7 @@ The rules are the same on the site, on a laptop, and for every agent.
 
 ### Make a note sensitive or normal
 
-Open the note, press **More** (the three dots under its name), then **Privacy**, and choose **Make sensitive** or **Make normal**. Pressing **Sensitive** on the note opens the same thing. Making a note normal loosens privacy, so it needs your passkey. You can make a note normal on its own. Sensitive notes that quote it stay sensitive until you loosen them too. Changing privacy needs the site online.
+Open the note, press **More** (the three dots under its name), then **Privacy**, and choose **Make sensitive** or **Make normal**. The line under the name says who can see it, **Only you can see it** or **Sensitive**, and pressing that opens the same thing. Making a note normal loosens privacy, so it needs your passkey. You can make a note normal on its own. Sensitive notes that quote it stay sensitive until you loosen them too. Changing privacy needs the site online.
 
 ### Secrets
 

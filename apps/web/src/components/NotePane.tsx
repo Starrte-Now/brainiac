@@ -68,22 +68,28 @@ const sentence = (type: string) => {
 /** What the note is and how far to trust it, with what can be done to it as a whole at the end of the same line. */
 function NoteHead({
   kind,
+  alone,
   children,
   ...note
-}: Parameters<typeof useNoteActions>[0] & { readonly kind: string; readonly children: ReactNode }) {
+}: Parameters<typeof useNoteActions>[0] & {
+  readonly kind: string;
+  /** No AI and no laptop is let in, so there is nobody else to see it. */
+  readonly alone: boolean;
+  readonly children: ReactNode;
+}) {
   const actions = useNoteActions(note);
   return (
     <>
       <div className="note-line">
         <span className="badge">{kind}</span>
-        {note.remote?.class === "sensitive" && (
+        {(alone || note.remote?.class === "sensitive") && (
           <button
             type="button"
-            className="badge sensitive"
+            className={note.remote?.class === "sensitive" ? "badge sensitive" : "badge"}
             title="Who can see this note"
             onClick={() => actions?.choose("privacy")}
           >
-            Sensitive
+            {alone ? "Only you can see it" : "Sensitive"}
           </button>
         )}
         {children}
@@ -186,6 +192,7 @@ export function NotePane({
           remote={remote}
           file={file}
           online={status === "live"}
+          alone={alone}
           kind={typeof data["type"] === "string" ? sentence(data["type"]) : "No type"}
           onDeleted={
             onDeleted &&

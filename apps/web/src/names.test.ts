@@ -70,7 +70,7 @@ it("says who can see a file without the checks' own words", () => {
 it("names fields the way people do", () => {
   expect([fieldLabel("cgpa"), fieldLabel("title_short"), fieldLabel("deadline")]).toEqual([
     "CGPA",
-    "Title short",
+    "Short title",
     "Deadline",
   ]);
 });

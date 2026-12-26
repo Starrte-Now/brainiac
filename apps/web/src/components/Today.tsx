@@ -13,7 +13,7 @@ import { PageLoading } from "./Loading.tsx";
 import { Questions } from "./Questions.tsx";
 import { Say } from "./Say.tsx";
 import { Suggestions } from "./Suggestions.tsx";
-import { ToCheck, unchecked, useToCheck } from "./Values.tsx";
+import { looksOff, ToCheck, useToCheck } from "./Values.tsx";
 
 /** What this page answers itself. The rest is decided on a page of its own, so it is a line that leads there. */
 const HERE: ReadonlySet<string> = new Set(["approvals", "proposals", "questions", "files", "review"]);
@@ -100,7 +100,7 @@ export function Today() {
   const blocks = useInOrder(waiting, !asking);
   const files = waits.find(({ key }) => key === "files");
   const count = pressingOf(waits);
-  const some = blocks.length > 0 || files !== undefined || unchecked(toCheck.soon) > 0;
+  const some = blocks.length > 0 || files !== undefined || toCheck.soon.some(looksOff);
 
   // An email, or an older link, leads to one part of the page, which comes in after the page does.
   const ready = client !== undefined && !asking && (some || toCheck.later.length > 0);
