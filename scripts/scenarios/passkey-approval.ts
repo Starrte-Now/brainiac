@@ -3,7 +3,7 @@ import type { Page } from "playwright";
 import { authScript } from "../../apps/worker/src/auth/pages.ts";
 import type { Scenario } from "./scenario.ts";
 
-const SECRET = "portal.northvale";
+const SECRET = "login.portal.northvale.example";
 
 const CLERK = "https://clerk.fixture.test";
 
@@ -45,10 +45,11 @@ export default {
       name: "a secret that fills without asking waits for her passkey",
       run: async (page) => {
         await useVirtualPasskey(page);
-        await page.getByLabel("Name").fill(SECRET);
-        await page.getByLabel("Value").fill("a-fixture-password");
-        await page.getByLabel("Address", { exact: true }).fill("https://portal.northvale.example/login");
-        await page.getByLabel("When").click();
+        await page.getByRole("button", { name: "Website login" }).click();
+        await page.getByLabel("Website").fill("https://portal.northvale.example/login");
+        await page.getByLabel("Password").fill("a-fixture-password");
+        await page.getByText("When it fills in a form").first().click();
+        await page.getByRole("combobox", { name: "When it fills in a form" }).click();
         await page.getByRole("option", { name: "Fill on its domain without asking" }).click();
         await page.getByRole("button", { name: "Save it" }).click();
         await page.getByRole("button", { name: "Approve with your passkey" }).waitFor();
