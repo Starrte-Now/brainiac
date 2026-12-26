@@ -1,6 +1,6 @@
 import { overview, parseNote } from "@kipi/core";
 import type { QuestionNote } from "@kipi/core";
-import { expect, it } from "vite-plus/test";
+import { beforeEach, expect, it } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import { render } from "../../test/render.tsx";
@@ -12,12 +12,19 @@ import "../motion.css";
 
 const NOW = Date.UTC(2026, 11, 26, 9);
 const idOf = (n: number) => `01M6AF${String(n).padStart(20, "0")}`;
-const notes: ReadonlyArray<QuestionNote> = ["Harbour", "Tidepool", "Moss", "Kettle"].map((title, n) => ({
+const notes: ReadonlyArray<QuestionNote> = [
+  ["Project", "Harbour"],
+  ["Project", "Kettle"],
+  ["Project", "Moss"],
+  ["Role", "Brightwork"],
+  ["Paper", "Tides"],
+  ["Paper", "Currents"],
+].map(([type, title], n) => ({
   id: idOf(n),
-  path: `facts/projects/${title}.md`,
+  path: `facts/${title}.md`,
   rev: 1,
   class: "normal",
-  data: parseNote(`---\nid: ${idOf(n)}\ntype: Project\ntitle: ${title}\n---\n`).data,
+  data: parseNote(`---\nid: ${idOf(n)}\ntype: ${type}\ntitle: ${title}\n---\n`).data,
 }));
 const { items } = overview(notes, null, NOW);
 const ui = (ai: Ai) => <Brief items={items} notes={notes} now={NOW} ai={ai} />;
@@ -26,51 +33,126 @@ const uses = (...ids: ReadonlyArray<string>): Ai => ({
   used: { by: ["claude.ai"], notes: ids.map((id) => ({ id, times: 3 })) },
 });
 
-it("lights a phrase's dots at a press, says what it is, and opens it at the next", async () => {
+beforeEach(() => localStorage.clear());
+
+const middle = (target: Element) => {
+  const { top, bottom } = target.getBoundingClientRect();
+  return (top + bottom) / 2;
+};
+
+/** A finger that lands on the disc, slides to the middle of each target in turn, and stays down. */
+function finger(disc: Element) {
+  const fire = (type: string, y: number) =>
+    disc.dispatchEvent(
+      new PointerEvent(type, { bubbles: true, isPrimary: true, pointerId: 1, clientX: 60, clientY: y }),
+    );
+  // A made-up pointer can't be captured.
+  Object.defineProperty(disc, "setPointerCapture", { value: () => undefined });
+  return {
+    down: () => fire("pointerdown", middle(disc)),
+    to: (target: Element) => fire("pointermove", middle(target)),
+    up: (target: Element) => {
+      fire("pointerup", middle(target));
+      // As a browser does after any press.
+      disc.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    },
+    cancel: () => fire("pointercancel", 0),
+  };
+}
+
+it("opens a name at a press, and marks the ones an AI used", async () => {
   await page.viewport(390, 844);
   await using screen = await render(ui(uses(idOf(0))));
-  await expect.element(screen.getByText("Claude used 1 of your 4 notes this week")).toBeVisible();
+  await expect.element(screen.getByText("Claude used 1 of your 6 notes this week")).toBeVisible();
   const harbour = screen.getByRole("link", { name: "Harbour" });
   await expect.element(harbour).toHaveAttribute("data-used");
-  await harbour.click();
-  const slip = screen.getByRole("complementary");
-  await expect.element(slip.getByText("Project, used 3 times this week")).toBeVisible();
-  await expect.element(harbour).toHaveAttribute("data-chosen");
-  expect(screen.router.state.location.pathname).toBe("/");
-  await screen.getByText(/^Your projects include/).click({ position: { x: 4, y: 8 } });
-  await expect.element(slip).not.toBeInTheDocument();
-  await harbour.click();
+  await expect.element(screen.getByRole("link", { name: "Kettle" })).not.toHaveAttribute("data-used");
   await harbour.click();
   await expect.poll(() => screen.router.state.location.pathname).toBe(`/n/${idOf(0)}`);
 });
 
-it("goes straight to a note from the keyboard", async () => {
-  await using screen = await render(ui(uses()));
-  screen.getByRole("link", { name: "Kettle" }).element().focus();
-  await userEvent.keyboard("{Enter}");
-  await expect.poll(() => screen.router.state.location.pathname).toBe(`/n/${idOf(3)}`);
+it("opens the kinds under a finger that holds the disc, and goes to the one it lets go on", async () => {
+  await page.viewport(390, 844);
+  await using screen = await render(ui(uses(idOf(0), idOf(4))));
+  const map = screen.getByRole("button", { name: /^Your notes/ });
+  const touch = finger(map.element());
+  await expect.element(screen.getByText("Hold the circle to go to a kind")).toBeVisible();
+  touch.down();
+  await expect.element(screen.getByText("Slide down to a kind")).toBeVisible();
+  const papers = screen.getByRole("link", { name: "Papers 2" });
+  touch.to(papers.element());
+  await expect.element(papers).toHaveAttribute("data-picked");
+  await expect.element(screen.getByText("Claude used 1 of these 2 this week")).toBeVisible();
+  expect(map.element().querySelectorAll("[data-dim]:not([d=''])")).toHaveLength(2);
+  touch.up(papers.element());
+  await expect.poll(() => screen.router.state.location.hash).toBe("Paper");
+  await expect.element(map).toHaveAttribute("aria-expanded", "false");
+  await expect.element(screen.getByText("Hold the circle to go to a kind")).not.toBeInTheDocument();
 });
 
-it("opens the disc, reads the dot under a finger, and closes at a press outside", async () => {
+it("goes nowhere when the finger slides back or is taken away", async () => {
   await page.viewport(390, 844);
   await using screen = await render(ui(uses()));
   const map = screen.getByRole("button", { name: /^Your notes/ });
+  const touch = finger(map.element());
+  const papers = screen.getByRole("link", { name: "Papers 2" });
+  touch.down();
+  await expect.element(papers).toBeVisible();
+  touch.to(papers.element());
+  touch.to(map.element());
+  touch.up(map.element());
+  await expect.element(papers).not.toBeInTheDocument();
+  touch.down();
+  await expect.element(papers).toBeVisible();
+  touch.to(papers.element());
+  touch.cancel();
+  await expect.element(papers).not.toBeInTheDocument();
+  expect(screen.router.state.location.hash).toBe("");
+});
+
+it("opens the kinds at a tap or a key, to press, and closes at a press outside", async () => {
+  await page.viewport(390, 844);
+  await using screen = await render(ui(uses()));
+  const map = screen.getByRole("button", { name: /^Your notes/ });
+  const papers = screen.getByRole("link", { name: "Papers 2" });
   await map.click();
+  await expect.element(papers).toBeVisible();
+  await screen.getByText(/^6 notes/).click();
+  await expect.element(papers).not.toBeInTheDocument();
+  map.element().focus();
+  await userEvent.keyboard("{Enter}");
   await expect.element(map).toHaveAttribute("aria-expanded", "true");
-  const width = () => map.element().getBoundingClientRect().width;
-  await expect.poll(width).toBe(300);
-  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
-  await expect.element(screen.getByRole("complementary")).not.toBeInTheDocument();
-  await userEvent.keyboard("{ArrowRight}");
-  await expect.element(screen.getByRole("complementary").getByRole("strong")).toBeVisible();
   await userEvent.keyboard("{Escape}");
   await expect.element(map).toHaveAttribute("aria-expanded", "false");
-  await expect.poll(width).toBeCloseTo(120);
+  await map.click();
+  await papers.click();
+  await expect.poll(() => screen.router.state.location.hash).toBe("Paper");
+});
+
+it("keeps every kind within reach on a small phone", async () => {
+  await page.viewport(320, 568);
+  const many = Array.from({ length: 16 }, (_, n) => ({
+    id: idOf(n),
+    path: `facts/${n}.md`,
+    rev: 1,
+    class: "normal" as const,
+    data: parseNote(`---\nid: ${idOf(n)}\ntype: Kind${n}\ntitle: One\n---\n`).data,
+  }));
+  await using screen = await render(
+    <Brief items={overview(many, null, NOW).items} notes={many} now={NOW} ai={uses()} />,
+  );
+  await screen.getByRole("button", { name: /^Your notes/ }).click();
+  await expect.element(screen.getByRole("navigation")).toBeVisible();
+  const rows = [...screen.getByRole("navigation").element().querySelectorAll("a")];
+  expect(rows).toHaveLength(16);
+  const foot = screen.getByRole("navigation").element().getBoundingClientRect().bottom;
+  for (const row of rows) expect(row.getBoundingClientRect().bottom).toBeLessThanOrEqual(foot);
+  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320);
 });
 
 it("claims nothing of an AI until it is known", async () => {
   await using screen = await render(ui(undefined));
-  await expect.element(screen.getByText("4 notes in your record")).toBeVisible();
+  await expect.element(screen.getByText("6 notes in your record")).toBeVisible();
   await screen.rerender(ui({ connected: false }));
-  await expect.element(screen.getByText("4 notes. The ones your AI uses will light up.")).toBeVisible();
+  await expect.element(screen.getByText("6 notes. The ones your AI uses will light up.")).toBeVisible();
 });
