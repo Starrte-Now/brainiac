@@ -87,7 +87,7 @@ body{margin:0;min-height:100dvh;display:flex;flex-direction:column;font:16px/1.5
 [data-theme=white] body{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .27 0 0 0 0 .12 0 0 0 .055 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E")}
 header,footer{display:flex;align-items:center;padding:12px max(24px,50% - 656px)}
 header a{display:flex;align-items:center;gap:9px;min-height:44px;font:600 20px var(--display);letter-spacing:-.03em;color:inherit;text-decoration:none}header svg{width:30px;height:30px}
-header nav{display:flex;margin-left:10px}header nav a{padding:0 15px;border-radius:99px;font:500 16px "Funnel Sans Variable",system-ui,sans-serif;letter-spacing:0;color:var(--muted)}header nav a:hover{color:var(--fg)}.tools{display:flex;gap:8px;margin-left:auto}header .tools a{padding:0 16px;border-radius:99px;font:500 16px "Funnel Sans Variable",system-ui,sans-serif;letter-spacing:0;color:var(--muted);background:var(--raised)}header .tools .add{gap:7px;padding-left:14px;font-weight:600;color:var(--on-accent);background:var(--accent)}header .tools svg{width:17px;height:17px}header .tools a{gap:9px}header .corner{justify-content:center;width:44px;color:var(--muted)}header .corner svg{width:24px;height:24px}
+header nav{display:flex;margin-left:10px}header nav a{padding:0 15px;border-radius:99px;font:500 16px "Funnel Sans Variable",system-ui,sans-serif;letter-spacing:0;color:var(--muted)}header nav a:hover{color:var(--fg)}.tools{display:flex;gap:8px;margin-left:auto}header .tools a{padding:0 16px;border-radius:99px;font:500 16px "Funnel Sans Variable",system-ui,sans-serif;letter-spacing:0;color:var(--muted);background:var(--raised)}header .tools .add{gap:7px;padding-left:14px;font-weight:600;color:var(--fg);background:var(--input)}header .tools svg{width:17px;height:17px}header .tools a{gap:9px}header .corner{justify-content:center;width:44px;color:var(--muted)}header .corner svg{width:24px;height:24px}
 main{width:100%;max-width:calc(36rem + 32px);margin:clamp(1.5rem,8vh,6rem) auto 4rem;padding:0 16px}
 footer{margin-top:auto;justify-content:flex-end;font-size:15px}footer a{color:var(--faint);text-decoration:none}
 .in main{max-width:calc(36rem + 48px);margin:clamp(18px,5vh,56px) auto 4rem max(0px,50% - 474px);padding:0 24px}
@@ -116,7 +116,7 @@ details{padding:.5rem 0;border-bottom:1px solid var(--line)}summary{min-height:4
 @media (max-width:760px){header :is(nav,.tools){display:none}header .corner{margin-left:auto}body:has(.tabs){--tabs-h:calc(62px + max(14px,env(safe-area-inset-bottom)));padding-bottom:var(--tabs-h)}
 .tabs{position:fixed;inset:auto 0 0;z-index:10;display:flex;gap:10px;height:var(--tabs-h);padding:0 14px max(14px,env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--bg) 70%);pointer-events:none}
 .tabs>*{background:var(--input);box-shadow:0 0 0 1px var(--line-2),0 10px 30px var(--shadow);pointer-events:auto}.tabs>div{display:flex;flex:1;min-width:0;padding:4px;border-radius:99px}
-.tabs a{display:flex;align-items:center;justify-content:center;text-decoration:none}.tabs div .add{color:var(--on-accent)!important;background:var(--accent)}.tabs div a{flex:1;flex-direction:column;gap:4px;min-width:0;border-radius:99px;color:var(--muted);font-size:12px;font-weight:600;line-height:1}.tabs svg{width:23px;height:23px}
+.tabs a{display:flex;align-items:center;justify-content:center;text-decoration:none}.tabs div .add{color:var(--fg)!important}.tabs div a{flex:1;flex-direction:column;gap:4px;min-width:0;border-radius:99px;color:var(--muted);font-size:12px;font-weight:600;line-height:1}.tabs svg{width:23px;height:23px}
 .tabs .find{flex:none;width:62px;border-radius:50%;color:var(--fg)}.tabs .find svg{width:25px;height:25px}}
 @media (max-width:359px){.tabs div a{font-size:11px}}
 @media (max-width:760px){.in main{padding:0 16px}}@media (max-width:600px){header,footer{padding:16px}main{margin-top:2.25rem}}@media (prefers-reduced-motion:reduce){button,summary::before{transition:none}main>*,main>#error:not(:empty){animation:fade .18s ease backwards}}
@@ -147,20 +147,28 @@ const KEY = `<svg viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><
 
 /** Clerk's form without its card, so it reads as the rest of the page. Its first step needs no title of its own. */
 const SIGN_IN_STYLES = `main{max-width:540px}#passkeys{margin:0}#passkey{min-height:54px;font-size:17px}#passkey svg{width:20px;height:20px}#error{margin-top:18px;text-align:center}
-.cl-signIn-start .cl-header,:is(.cl-signIn-start,.cl-signUp-start) .cl-dividerRow{display:none}
-main:has(.cl-cardBox):not(:has(.cl-signIn-start,.cl-signUp-start)) #passkeys{display:none}
+[data-been] .is-new,html:not([data-been]) .is-back{display:none!important}.lead{margin:-14px 0 28px;font-size:18px;color:var(--muted);text-wrap:pretty}
+.cl-signIn-start .cl-header,[data-been] :is(.cl-signIn-start,.cl-signUp-start) .cl-dividerRow{display:none}
+html:not([data-been]) #clerk :is(.cl-signIn-start,.cl-signUp-start) .cl-socialButtonsBlockButton,html:not([data-been]) #clerk :is(.cl-signIn-start,.cl-signUp-start) .cl-socialButtonsBlockButton:hover{background:var(--accent)!important}html:not([data-been]) #clerk :is(.cl-signIn-start,.cl-signUp-start) .cl-socialButtonsBlockButtonText{color:var(--on-accent)!important}
+main:has(.cl-cardBox):not(:has(.cl-signIn-start,.cl-signUp-start)) :is(#passkeys,.lead,.is-new.center,.is-back.center){display:none!important}
 #clerk :is(.cl-cardBox,.cl-card){width:100%;max-width:none}#clerk .cl-formFieldInput{max-height:none;height:54px}#clerk :is(.cl-socialButtonsBlockButton,.cl-formButtonPrimary,.cl-formFieldInput):not(:focus-visible){border-color:transparent!important;box-shadow:none!important}
-#passkeys:not([hidden])~#clerk :is(.cl-signIn-start,.cl-signUp-start) .cl-formButtonPrimary{color:var(--fg)!important;background:var(--input)!important}#passkeys:not([hidden])~#clerk :is(.cl-signIn-start,.cl-signUp-start) .cl-formButtonPrimary:hover{background:var(--hover)!important}`;
+#clerk :is(.cl-signIn-start,.cl-signUp-start) .cl-formButtonPrimary{color:var(--fg)!important;background:var(--input)!important}#clerk :is(.cl-signIn-start,.cl-signUp-start) .cl-formButtonPrimary:hover{background:var(--hover)!important}`;
 
 export function signInPage(landsOn: string): Response {
   return page({
     title: "Sign in",
-    heading: "Sign in <span>to your record.</span>",
+    // Someone new is told what this is and given the two ways in. A browser someone has signed in on before gets the
+    // passkey first. Known before anything is drawn, so the page never changes under a finger.
+    head: `<script>try{if(localStorage.getItem("kipi:been")||new URLSearchParams(location.search).has("add"))document.documentElement.dataset.been=""}catch{}</script>`,
+    heading: `<span class="is-new">Start your record.</span><span class="is-back">Sign in <span>to your record.</span></span>`,
     styles: SIGN_IN_STYLES,
-    body: `<section id="passkeys" hidden><button type="button" class="wide" id="passkey">${KEY}<span>Sign in with your passkey</span></button>
+    body: `<p class="lead is-new">Keep every grade, score and date a form asks for, beside the page that proves it. Free for 300 notes.</p>
+<section id="passkeys" class="is-back" hidden><button type="button" class="wide" id="passkey">${KEY}<span>Sign in with your passkey</span></button>
 <p class="center" hidden><button type="button" class="link" id="older-passkey">Use an older passkey on this browser</button></p>
 <div class="or">or</div></section>
-<div id="clerk"></div><p class="note" id="no-clerk" hidden>This server has no Clerk keys, so nobody can sign in here by hand. Use the dev sign-in link: <code>vp run dev:sign-in --stage &lt;stage&gt;</code>.</p>`,
+<div id="clerk"></div>
+<p class="center is-new" id="been-before" hidden>Been here before? <button type="button" class="link">Sign in with your passkey</button></p>
+<p class="center is-back">New here? <button type="button" class="link" id="new-here">Start your record</button></p><p class="note" id="no-clerk" hidden>This server has no Clerk keys, so nobody can sign in here by hand. Use the dev sign-in link: <code>vp run dev:sign-in --stage &lt;stage&gt;</code>.</p>`,
     script: `const landsOn = ${JSON.stringify(landsOn).replaceAll("<", String.raw`\u003c`)};
 // Clerk's sign-in and sign-up forms redeem a ticket in their address by themselves, and anyone with a passkey can now
 // get a ticket for their own account: a link carrying one would sign the visitor in to someone else's record. They also
@@ -199,7 +207,7 @@ run(async () => {
     kipiAuth.go(again ? location.origin + "/" : landsOn);
   }
   else if (!kipiAuth.signIn(document.getElementById("clerk"), landsOn, adding)) document.getElementById("no-clerk").hidden = false;
-  else if (window.PublicKeyCredential) document.getElementById("passkeys").hidden = false;
+  else if (window.PublicKeyCredential) document.getElementById("passkeys").hidden = document.getElementById("been-before").hidden = false;
 })();
 // A password manager can hold the request for seconds before any prompt shows, so the button says it's working.
 const passkey = document.getElementById("passkey");
@@ -221,6 +229,8 @@ passkey.onclick = run(async () => {
     says.textContent = label;
   }
 });
+document.querySelector("#been-before button").onclick = () => { document.documentElement.dataset.been = ""; passkey.click(); };
+document.getElementById("new-here").onclick = () => { delete document.documentElement.dataset.been; };
 older.onclick = run(async () => {
   if (await kipiAuth.olderPasskeySignIn()) kipiAuth.go(landsOn);
 });`,
@@ -353,7 +363,8 @@ const CLERK_UI = "1.46.0";
  * queued here goes through.
  */
 const LOCAL = `const tell = (said) => { try { new BroadcastChannel("kipi:session").postMessage(said); } catch {} };
-const remember = (user) => { try { localStorage.setItem("kipi:user", user); } catch {} };
+// That someone signed in here once is kept after they leave: it says nothing of who, and brings their passkey up first.
+const remember = (user) => { try { localStorage.setItem("kipi:user", user); localStorage.setItem("kipi:been", "1"); } catch {} };
 const forget = async (user) => {
   if (user === undefined) {
     tell("signed-out");

@@ -154,7 +154,9 @@ async function withSessions(users: ReadonlyArray<string>, singleSessionMode = fa
       head: { append: (tag: { onload: () => void }) => tag.onload() },
     },
     localStorage: {
-      setItem: (_: string, user: string) => void did.push(`remember ${user}`),
+      setItem: (key: string, user: string) => {
+        if (key === "kipi:user") did.push(`remember ${user}`);
+      },
       removeItem: () => void did.push("remember nobody"),
     },
     BroadcastChannel: class {

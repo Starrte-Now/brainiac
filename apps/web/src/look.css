@@ -244,11 +244,12 @@ select:focus {
   gap: 7px;
   margin-inline: 6px 8px;
   padding: 0 18px 0 14px;
-  background: var(--fg);
-  color: var(--bg);
+  /* The one white button on a page is what that page is for. This one is on every page. */
+  background: var(--bg-input);
+  color: var(--fg);
 }
 .bar .add-menu:is(:hover, [data-open]) {
-  background: color-mix(in srgb, var(--fg) 86%, var(--bg));
+  background: var(--bg-hover);
 }
 .needs-place {
   display: inline-flex;
@@ -1398,8 +1399,8 @@ button.note-more:not(.switch, .primary, .image):is(:hover, [data-popup-open], [a
   .tabs .add-menu {
     min-height: 0;
     padding: 0;
-    background: var(--fg);
-    color: var(--bg);
+    background: none;
+    color: var(--fg);
   }
   .tabs a[aria-current="page"] {
     color: var(--fg);

@@ -4,7 +4,7 @@ Kipi works in the browser with nothing installed. Install the `kipi` CLI when yo
 
 ## Start on the web only
 
-1. Sign up on the site.
+1. Press **Start your record** on [keepkipi.com](https://keepkipi.com), and continue with Google or your email. On a browser you have signed in on before, your passkey comes first.
 2. Open **Settings → AI access** and connect your agent ([Connect an agent](./connect-an-agent.md)).
 3. Tell your agent about a role or a project, or upload your CV on the site and let an agent with sensitive access file it from **Unorganized**. Your agent proposes notes, and you accept or reject them in **Needs you**. A LinkedIn export imports from a laptop ([Import your record](./import.md)).
 
