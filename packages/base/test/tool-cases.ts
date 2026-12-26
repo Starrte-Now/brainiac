@@ -13,6 +13,7 @@ import {
   connect,
   digest,
   decide,
+  decline,
   draftRendering,
   dueJobs,
   finishJob,
@@ -2170,6 +2171,31 @@ export const toolCases: Record<string, Case> = {
       })["status"],
       "applied",
     );
+  },
+
+  "a change the person turned down isn't asked for again when the agent sends it with the old approval": (
+    sql,
+    fixtures,
+  ) => {
+    const n = record(sql, fixtures);
+    const writer = as(connection(sql, { level: "write", sensitive: true, holdDays: 0 }));
+    const change = { id: n.ielts, rev: 1, set: { overall: 8.5 } };
+    const approvalId = String(call(sql, writer, "update", change)["approval_id"]);
+    equal(decline(sql, approvalId), true);
+    const again = call(sql, writer, "update", { ...change, approval_id: approvalId });
+    equal(again["status"], "forbidden");
+    match(String(again["message"]), /turned this down/);
+    same(sql.all("SELECT id FROM approvals WHERE assertion = ''"), []);
+    equal(revOf(sql, n.ielts), 1);
+  },
+
+  "what an agent proposed comes with one link to where the person accepts it": (sql, fixtures) => {
+    const n = record(sql, fixtures);
+    const floor = as(connection(sql, { level: "propose", sensitive: true }));
+    const link = (origin: string, rev: number) =>
+      call(sql, { ...floor, origin }, "update", { id: n.ielts, rev, set: { overall: 8.5 } })["link"];
+    equal(link("https://kipi.test", 1), "https://kipi.test/today");
+    equal(link("https://kipi.test/c/acme", 1), "https://kipi.test/c/acme");
   },
 
   "a held bulk change applies whole when its hold runs out, or waits if a note moved on": (sql, fixtures) => {

@@ -120,7 +120,7 @@ export async function serveMcp(request: Request, records: Records, options: McpO
       calls.push(answer);
       return answer;
     },
-    { ...(options.passages && { passages: true }) },
+    { ...(options.passages && { passages: true }), ...(via.background && { unattended: true }) },
   );
   // Only for a client that asks (scripts/latency.ts): a header goes out before the answer, so this one waits for the
   // tool to end. Everyone else gets each answer as it comes, and the library's keep-alive while a tool is slow. A tool

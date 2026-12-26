@@ -144,19 +144,27 @@ async function agentOf(who: Person, query: string) {
     headers: { authorization: `Bearer ${TOKEN}` },
   });
   const { access_token: token } = Reply.assert(await res.json());
-  return async (name: string, args: object) => {
+  /** `inChat` sends it as a client on the newest protocol that can show a link in the chat. */
+  return async (name: string, args: object, inChat = false) => {
+    const version = "2026-07-28";
+    const _meta = {
+      "io.modelcontextprotocol/protocolVersion": version,
+      "io.modelcontextprotocol/clientInfo": { name: "test", version: "1" },
+      "io.modelcontextprotocol/clientCapabilities": { elicitation: { form: {}, url: {} } },
+    };
     const answer = await mf.dispatchFetch(`${SITE}/mcp`, {
       method: "POST",
       headers: {
         authorization: `Bearer ${String(token)}`,
         "content-type": "application/json",
         accept: "application/json, text/event-stream",
+        ...(inChat && { "mcp-protocol-version": version, "mcp-method": "tools/call", "mcp-name": name }),
       },
       body: JSON.stringify({
         jsonrpc: "2.0",
         id: 1,
         method: "tools/call",
-        params: { name, arguments: args },
+        params: { name, arguments: args, ...(inChat && { _meta }) },
       }),
     });
     return (await answer.text()).replaceAll(String.raw`\"`, '"');
@@ -311,6 +319,20 @@ describe("companies", () => {
     expect(form).toContain("Acme Robotics");
     // Her own record says nothing of the company's.
     expect(await agent("draft", { kind: "form", page })).not.toContain("acme.example");
+  });
+
+  it("asks an owner in the chat to approve a change to the company, with a link to the company's own page", async () => {
+    const priya = await person("owner-9");
+    const company = await start(priya);
+    const agent = await agentOf(priya, "level=write&companies=1&sensitive=1");
+    const profile = (await notesOf(priya, company)).find((note) => note.path === "company/profile.md");
+    const move = { id: profile?.id, rev: profile?.rev, move: "about/profile.md" };
+    const tidy = { company, tool: "organize", args: { notes: [move] } };
+    const asked = await agent("company", tidy, true);
+    expect(asked).toContain('"resultType":"input_required"');
+    expect(asked).toMatch(new RegExp(`"url":"${SITE}/c/${company}/approvals/[\\w-]+"`));
+    // A client that can't show one gets the same link in its answer.
+    expect(await agent("company", tidy)).toMatch(/"status":"needsApproval".*\/approvals\//);
   });
 
   it("is called what its profile says, everywhere, and keeps someone's place when they come back", async () => {

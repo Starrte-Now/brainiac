@@ -43,7 +43,7 @@ Every new agent starts at the floor:
 - **Proposes changes**: Each change to your notes waits for you in **Needs you**. Inbox items it adds and questions it asks appear at once.
 - **Sees no notes**: A new remote agent sees nothing until you choose notes for it in **Account**. A laptop sees the notes you chose when you ran `kipi login`, and an agent using `kipi mcp serve` on that laptop shares them.
 - **No sensitive notes**: Sensitive notes (grades, IDs, health, money, family) stay hidden until you allow them with your passkey.
-- **Needs your passkey**: For anything on the approval list ([Privacy and approvals](./privacy.md#what-needs-your-passkey)). No agent can approve.
+- **Needs your passkey**: For anything on the approval list ([Privacy and approvals](./privacy.md#what-needs-your-passkey)). No agent can approve. In a chat that can open links, such as Claude's web, desktop and phone apps and Claude Code, Kipi asks right there: open the link, approve, then continue, and the agent goes on by itself. Anywhere else the agent gives you the link, and you tell it once you've approved.
 
 An agent you connected before keeps the access you gave it when it reconnects.
 

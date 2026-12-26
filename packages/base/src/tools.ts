@@ -44,7 +44,7 @@ import type { Type } from "arktype";
 import { datesIn, numbersIn, uncited } from "./answers.ts";
 import { checksOf } from "./applications.ts";
 import type { Checks } from "./applications.ts";
-import { relationResolver } from "./approvals.ts";
+import { relationResolver, wasAsked } from "./approvals.ts";
 import type { NeedsApproval } from "./approvals.ts";
 import { followUp, recordAudit } from "./audit.ts";
 import type { FollowUp } from "./audit.ts";
@@ -272,7 +272,7 @@ function outcome(
     case "needsApproval":
       return approval(result, ctx);
     case "proposed":
-      return proposed(result);
+      return proposed(result, ctx);
     case "forbidden":
       return { status: "forbidden" as const, message: result.reason };
     case "invalid":
@@ -296,14 +296,38 @@ const approval = (result: NeedsApproval, ctx: Pick<ToolContext, "origin">) => ({
     "Nothing changed: this needs the person's passkey. Give them the link to approve it in Kipi, and once they say they have, send the same call again with this approval_id.",
 });
 
-const proposed = (result: Proposed) => ({
+// Here and not with the MCP server's code: a Worker loads that inside its first request, where a schema can't compile.
+const HeldAnswer = type({
+  status: "'needsApproval'",
+  approval_id: "string",
+  link: "string",
+  items: type({ path: "string" }).array(),
+});
+export type Held = typeof HeldAnswer.infer;
+/** What `company` answers with: the tool's own answer, one level in. */
+const HeldInCompany = type({ company: "string", answer: HeldAnswer });
+
+/** The change an answer says waits for a passkey, in the person's record or a company's. */
+export function heldIn(answer: Answer): Held | undefined {
+  if (!answer.ok) return undefined;
+  const own = HeldAnswer(answer.value);
+  if (!(own instanceof type.errors)) return own;
+  const company = HeldInCompany(answer.value);
+  return company instanceof type.errors ? undefined : company.answer;
+}
+
+/** Where the person accepts what waits: Needs you, or a company's own page, which lists it there. */
+const waitsAt = (origin: string) => (new URL(origin).pathname === "/" ? `${origin}/today` : origin);
+
+const proposed = (result: Proposed, { origin }: Pick<ToolContext, "origin">) => ({
   status: "proposed" as const,
   proposal: result.proposalId,
+  ...(origin !== undefined && { link: waitsAt(origin) }),
   autoApplyAt: iso(result.autoApplyAt),
   ...(result.again && { already: true }),
   message: `${result.again ? "Already proposed: this is the same change, still waiting, not a new one. " : ""}${
     result.autoApplyAt === null
-      ? "Waiting for the person to accept it. You can withdraw it with update {withdraw}."
+      ? "Waiting for the person to accept it. Once you're done, give them the link, one time for all you proposed. You can withdraw it with update {withdraw}."
       : "Held: it applies on its own at autoApplyAt unless the person rejects it first. You can withdraw it with update {withdraw}."
   }`,
 });
@@ -334,7 +358,7 @@ function wouldBe(result: MutationResult | BatchResult | UndoResult | Organized) 
     };
   }
   if (out.status === "proposed") {
-    const { proposal: _proposal, ...rest } = out;
+    const { proposal: _proposal, link: _link, ...rest } = out;
     return { dryRun: true as const, ...rest };
   }
   if (out.status === "applied") {
@@ -3997,7 +4021,7 @@ function citedApproval(sql: Sql, args: unknown): string | undefined {
   if (typeof args !== "object" || args === null || !("approval_id" in args)) return undefined;
   const id = args.approval_id;
   if (typeof id !== "string") return undefined;
-  return sql.all("SELECT 1 FROM approvals WHERE id = ?", id).length > 0 ? id : undefined;
+  return wasAsked(sql, id) ? id : undefined;
 }
 
 /** How long after a connection's failed call the same tool failing again counts as stuck. */

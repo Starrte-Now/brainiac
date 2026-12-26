@@ -17,7 +17,7 @@ const next = ({ from, by }: Waiting) =>
     ? "Approved. Your tab sends the edit again on its own."
     : by === "laptop"
       ? "Approved. If your laptop's sync asked, it sends the edit again by itself. If an AI there did, tell it to try again."
-      : `Approved. Tell ${from} to try again.`;
+      : `Approved. Go back to ${from} and continue there. If it doesn't go on, tell it to try again.`;
 
 export function ApprovalCard({
   plan,
