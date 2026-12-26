@@ -8,78 +8,87 @@ export interface Pose {
   readonly rz: number;
   readonly dim: number;
 }
-
 export interface Key extends Pose {
   readonly at: number;
 }
-
 export type Track = readonly [Key, ...Array<Key>];
-
 const REST: Pose = { x: 0, y: 0, scale: 1, rx: 0, ry: 0, rz: 0, dim: 0 };
 const key = (at: number, pose: Partial<Pose> = {}): Key => ({ ...REST, ...pose, at });
 
-/** The five documents that start in the pile, back to front. */
-export const PILE = ["paper", "offer", "passport", "transcript", "ielts"] as const;
-/** The three places a checked number goes, left to right. */
-export const OUTS = ["cv", "form", "letter"] as const;
-export type Sheet = (typeof PILE)[number] | (typeof OUTS)[number];
+/** One paper from each part of a life, back to front, with the printed dots it breaks into and the logo's hole its dots end in. */
+export const PAPERS = [
+  { name: "ielts", part: "studies", cols: 5, rows: 7, hole: [-13, 13] },
+  { name: "receipt", part: "home", cols: 3, rows: 7, hole: [13, -13] },
+  { name: "card", part: "you", cols: 6, rows: 4, hole: [0, 0] },
+  { name: "passport", part: "trips", cols: 5, rows: 4, hole: [-13, 0] },
+  { name: "decision", part: "decisions", cols: 6, rows: 6, hole: [0, -13] },
+  { name: "project", part: "projects", cols: 5, rows: 7, hole: [-13, -13] },
+] as const;
+export type Paper = (typeof PAPERS)[number]["name"];
+export const OUTS = ["laptop", "browser", "home", "phone"] as const;
+export type Out = (typeof OUTS)[number];
 
-/** Each sheet's path through the story. A phone gets the same moves in a narrower frame. */
-export function tracks(wide: boolean): Record<Sheet, Track> {
-  const w = wide ? 1 : 0.62;
-  const out = wide ? 0.94 : 0.62;
-  const close = { y: -0.52, scale: wide ? 1.75 : 1.26 };
-  const aside = wide ? { x: -0.72, ry: 16, dim: 0.35 } : { y: -0.16, scale: 0.8, dim: 0.6 };
+/** The questions: where they start, each one's share of the story, and how many there are. */
+export const ASK_FROM = 0.462;
+export const ASK = 0.0845;
+export const ASKED = 4;
+/** The story runs on past 1, for the machines. */
+export const END = 1.27;
+
+/** The papers lie flat and still from here until they come apart. */
+export const FLAT = 0.165;
+
+const fan = (pile: Partial<Pose>, open: Partial<Pose>, flat: Partial<Pose>): Track => [
+  key(0, { rx: 58, ...pile }),
+  key(0.07, { rx: 40, ...open }),
+  key(FLAT, flat),
+  key(0.4, flat),
+];
+
+/** A machine comes up straight and stands level: only paper lies at an angle. */
+const up = (from: number, x: number, y: number, scale: number): Track => [
+  key(from, { x, y: 2.7, rx: 22, scale }),
+  key(from + 0.09, { x, y, scale }),
+  key(END, { x, y: y - 0.025, scale }),
+];
+
+export function tracks(wide: boolean): Record<Paper | Out, Track> {
+  const p = <T>(w: T, n: T) => (wide ? w : n);
   return {
-    transcript: [
-      key(0, { x: 0.05, y: 0.02, scale: 1.02, rx: 58, rz: -12 }),
-      key(0.09, { x: 0.02, rx: 44, rz: -5 }),
-      key(0.2, { scale: 1.02 }),
-      key(0.29, close),
-      key(0.42, close),
-      key(0.52, aside),
-      key(0.6, wide ? { x: -0.74, ry: 18, dim: 0.4 } : { y: -0.18, scale: 0.8, dim: 0.66 }),
-      key(0.7, { ...(wide ? { x: -3.2 } : { y: -2.4 }), scale: 0.9, ry: 40, rz: -8, dim: 0.8 }),
-    ],
-    ielts: [
-      key(0, { x: -0.12, y: -0.05, rx: 58, rz: 14 }),
-      key(0.09, { x: -0.7 * w, y: -0.15, rx: 48, rz: 30, dim: 0.1 }),
-      key(0.2, { x: -1.5 * w, y: -0.28, scale: 0.9, rx: 24, ry: 16, rz: 20, dim: 0.62 }),
-      key(0.29, { x: -2.9 * w, y: -0.5, scale: 0.9, rx: 10, ry: 20, rz: 26, dim: 0.9 }),
-    ],
-    passport: [
-      key(0, { x: 0.32, y: 0.1, rx: 58, rz: -34, dim: 0.05 }),
-      key(0.09, { x: 0.85 * w, y: 0.16, rx: 48, rz: -42, dim: 0.12 }),
-      key(0.2, { x: 1.42 * w, y: 0.42, scale: 0.95, rx: 22, ry: -14, rz: -24, dim: 0.55 }),
-      key(0.29, { x: 2.9 * w, y: 0.8, scale: 0.95, rx: 10, ry: -20, rz: -30, dim: 0.9 }),
-    ],
-    offer: [
-      key(0, { x: -0.3, y: 0.12, rx: 58, rz: 32, dim: 0.12 }),
-      key(0.09, { x: -0.9 * w, y: 0.34, rx: 50, rz: 44, dim: 0.25 }),
-      key(0.2, { x: -1.1 * w, y: 0.86, scale: 0.9, rx: 34, ry: 10, rz: 34, dim: 0.7 }),
-      key(0.29, { x: -2.4 * w, y: 1.5, scale: 0.9, rx: 20, ry: 10, rz: 40, dim: 0.92 }),
-    ],
-    paper: [
-      key(0, { x: 0.22, y: -0.1, rx: 58, rz: 40, dim: 0.16 }),
-      key(0.09, { x: 0.95 * w, y: -0.36, rx: 50, rz: 50, dim: 0.3 }),
-      key(0.2, { x: 1.24 * w, y: -0.62, scale: 0.85, rx: 34, ry: -12, rz: 26, dim: 0.72 }),
-      key(0.29, { x: 2.5 * w, y: -1.2, scale: 0.85, rx: 20, ry: -12, rz: 34, dim: 0.92 }),
-    ],
-    cv: [
-      key(0.6, { x: wide ? -1.15 : -0.5, y: 2.6, rx: 30, rz: -14 }),
-      key(0.74, { x: wide ? -1.08 : -0.33, y: wide ? 0.03 : 0.1, scale: out, rz: -4 }),
-      key(1, { x: wide ? -1.1 : -0.34, y: wide ? 0 : 0.08, scale: out, rz: -5 }),
-    ],
-    form: [
-      key(0.62, { y: 2.6, rx: 30, rz: 6 }),
-      key(0.77, { y: wide ? -0.02 : -0.34, scale: wide ? 1 : 0.62, rz: 0.6 }),
-      key(1, { y: wide ? -0.04 : -0.36, scale: wide ? 1 : 0.62, rz: 0.4 }),
-    ],
-    letter: [
-      key(0.64, { x: wide ? 1.15 : 0.5, y: 2.6, rx: 30, rz: 16 }),
-      key(0.8, { x: wide ? 1.08 : 0.34, y: wide ? 0.03 : 0.2, scale: out, rz: 4 }),
-      key(1, { x: wide ? 1.1 : 0.35, y: wide ? 0 : 0.18, scale: out, rz: 5 }),
-    ],
+    ielts: fan(
+      { x: 0.24, y: -0.1, rz: 40, dim: 0.12 },
+      { x: p(1, 0.4), y: -0.3, rz: 34 },
+      p({ x: 1.48, y: -0.16, scale: 0.72, rz: 8 }, { x: 0.36, y: 0.62, scale: 0.42, rz: 7 }),
+    ),
+    receipt: fan(
+      { x: -0.34, y: 0.08, rz: 36, dim: 0.1 },
+      { x: p(-0.75, -0.4), y: 0.3, rz: 24 },
+      p({ x: -0.6, y: 0.33, scale: 0.72, rz: -6 }, { x: -0.36, y: 0.22, scale: 0.58, rz: -6 }),
+    ),
+    card: fan(
+      { x: 0.36, y: 0.14, rz: -30, dim: 0.05 },
+      { x: p(0.8, 0.42), y: 0.35, rz: -20 },
+      p({ x: 0.52, y: 0.5, scale: 0.8, rz: 5 }, { x: 0.3, y: 0.12, scale: 0.5, rz: 5 }),
+    ),
+    passport: fan(
+      { x: -0.22, y: -0.04, rz: 14 },
+      { x: p(0.35, 0.2), y: -0.45, rz: 2 },
+      p({ x: 0.46, y: -0.42, scale: 0.86, rz: -5 }, { x: 0.32, y: -0.72, scale: 0.5, rz: 6 }),
+    ),
+    decision: fan(
+      { x: 0.2, y: 0.06, rz: -16 },
+      { x: p(-0.35, -0.25), y: -0.3, rz: -8 },
+      p({ x: -0.58, y: -0.52, scale: 0.6, rz: 5 }, { x: 0.3, y: -0.3, scale: 0.44, rz: -4 }),
+    ),
+    project: fan(
+      { x: -0.04, y: 0.02, rz: -10 },
+      { x: p(-0.95, -0.3), y: -0.1, rz: -16 },
+      p({ x: -1.52, y: -0.12, scale: 0.8, rz: -7 }, { x: -0.36, y: -0.66, scale: 0.46, rz: -6 }),
+    ),
+    laptop: up(0.812, p(-1.315, -0.26), p(0.42, -0.365), p(1, 0.72)),
+    phone: up(0.824, p(-0.524, -0.465), p(0.42, 0.53), p(1, 0.78)),
+    browser: up(0.836, p(0.173, 0.3), p(0.42, 0.163), p(1, 0.78)),
+    home: up(0.848, p(1.244, 0.24), p(0.42, 0.886), p(1, 0.66)),
   };
 }
 
@@ -87,7 +96,7 @@ export function tracks(wide: boolean): Record<Sheet, Track> {
 export function poseAt(track: Track, at: number, ease: (t: number) => number): Pose | undefined {
   const first = track[0];
   const last = track.at(-1) ?? first;
-  if ((first.at > 0 && at <= first.at) || (last.at < 1 && at >= last.at)) return undefined;
+  if (first.at > 0 && at <= first.at) return undefined;
   const next = track.find((k) => k.at > at);
   if (!next) return last;
   const from = track.findLast((k) => k.at <= at) ?? first;

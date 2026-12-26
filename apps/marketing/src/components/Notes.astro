@@ -1,0 +1,47 @@
+---
+// Kipi as a notes app: a note typed by hand, a file dropped beside it, a line in the diary, and an AI that uses all three.
+// The diary does what the app's does: you write, your AI takes what matters, and a tick says where your words went. The people are made up.
+import claude from "../icons/claude.svg?url";
+import Mark from "./Mark.astro";
+
+const SAYS = ["Write it down, like any note.", "Drop in the file that goes with it.", "Or just write how your day went.", "Your AI works from all of it."];
+const WRITTEN = ["She liked the Swahili paper.", "Wants two pages, not ten.", "No jargon. She said it twice."];
+---
+<section class="notes" aria-label="Notes and files">
+  <h2 class="disp">It's your notes app, too.</h2>
+  <div class="pin">
+    <div class="says">{SAYS.map((line) => <p class="disp">{line}</p>)}</div>
+    <div class="map">
+      <div class="desk2">
+        <article class="note">
+          <header><span class="logo"><Mark /></span><span>Your note</span><span class="saved">Saved</span></header>
+          <h3 class="type"><span>Call with Prof. Okafor</span></h3>
+          {WRITTEN.map((line, i) => <p class="type">{i === 1 && <u></u>}<span>{line}</span></p>)}
+        </article>
+        <article class="file">
+          <header><b>PDF</b><span>Scholarship rules</span></header>
+          <h4>What we pay for</h4>
+          <i></i><i></i><i class="short"></i>
+          <p class="limit"><u></u><span>Budget</span><b>up to 12,000</b></p>
+          <i></i><i class="short"></i>
+          <small>Page 4 of 12</small>
+        </article>
+        <article class="diary">
+          <header><span>Diary</span><span>Today</span></header>
+          <em aria-hidden="true">What happened today?</em>
+          <p class="type"><span>She said yes! So happy.</span></p>
+          <p class="type"><u></u><span>It's due 15 January.</span></p>
+          <p class="took"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.4 3.4L13 4.8" /></svg>Eastmere, due 15 January</p>
+        </article>
+      </div>
+      <div class="chat">
+        <p class="me">Draft my proposal for Eastmere.</p>
+        <div class="reply">
+          <img src={claude} alt="Claude" />
+          <div><p>Here it is, in <s>two pages</s>. The budget stays under <s>12,000</s>. It's due <s>15 January</s>, so there's time to edit.</p><small><i data-end></i>From your note, page 4 and your diary</small></div>
+        </div>
+      </div>
+    </div>
+    <p class="under">No AI opens your files or your diary until you say so.</p>
+  </div>
+</section>

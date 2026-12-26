@@ -17,7 +17,8 @@ function show(window: HTMLElement, { paper, line }: NonNullable<Fact["source"]>)
     window.dataset["paper"] = paper;
     sheet = copy;
   }
-  sheet.style.fontSize = `${window.clientWidth / 41}px`;
+  const across = Number(sheet.dataset["across"] ?? 42);
+  sheet.style.fontSize = `${window.clientWidth / (across - 1)}px`;
   const target = one(`[data-line=${line}]`, sheet);
   for (const other of sheet.querySelectorAll(".ln")) other.classList.toggle("hit", other === target);
   let y = target.offsetTop + target.offsetHeight / 2;
@@ -71,7 +72,7 @@ export function startSearch(still: boolean, changed: () => void) {
     results = find(input.value);
     list.replaceChildren(...results.map(row));
     const none = input.value.trim() !== "" && results.length === 0;
-    said.textContent = none ? "Nothing in Nadia's record matches that." : "Try";
+    said.textContent = none ? "Nothing in this memory matches that." : "Try";
     choose(0);
     changed();
   }
@@ -114,7 +115,7 @@ export function startSearch(still: boolean, changed: () => void) {
   void document.fonts.ready.then(() => choose(chosen));
 
   // It types once when you reach it, unless you got there first.
-  const word = "ielts";
+  const word = "warranty";
   if (still) {
     input.value = word;
     draw();

@@ -1,0 +1,13 @@
+---
+import Line from "./Line.astro";
+// May 2027 starts on a Saturday.
+const DAYS = Array.from({ length: 31 }, (_, i) => ({ day: i + 1, x: ((i + 5) % 7) * 50 + 26, y: Math.floor((i + 5) / 7) * 29 + 47 }));
+---
+<div class="pp project" data-paper="project">
+  <header><div><h4>Launch plan</h4><p>Everything for the first release</p></div><p class="pg">Project notes<br>Today</p></header>
+  <svg class="month" viewBox="0 0 352 216" aria-hidden="true"><text class="m" x="14" y="21">May</text>{DAYS.map(({ day, x, y }) => <g>{day === 12 && <circle cx={x} cy={y - 5} r="13.5" />}{day === 5 && <path d={`M${x - 11} ${y + 3}L${x + 11} ${y - 13}`} />}<text x={x} y={y} class={day === 12 ? "on" : undefined}>{day}</text></g>)}</svg>
+  <Line name="date" label="Launch" value="12 May" />
+  <Line name="price" label="Price" value="Agreed, 29 a year" />
+  <Line name="next" label="Next" value="Write the press invite" />
+  <footer><div><span class="sig">N. Karim</span><p>Project lead</p></div></footer>
+</div>

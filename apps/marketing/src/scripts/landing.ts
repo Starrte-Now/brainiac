@@ -1,5 +1,6 @@
 import { startLens } from "./lens.ts";
 import { one } from "./math.ts";
+import { startPlans } from "./plans.ts";
 import { startSearch } from "./search.ts";
 import { startStory } from "./story.ts";
 import { startTheme } from "./theme.ts";
@@ -11,7 +12,11 @@ startTheme(still);
 
 let changed = () => {};
 const lens = startLens(still, () => changed());
-const story = startStory(still, lens.onScroll);
+const plans = startPlans(still);
+const story = startStory(still, () => {
+  lens.onScroll();
+  plans.onScroll();
+});
 changed = story.changed;
 startSearch(still, story.changed);
 

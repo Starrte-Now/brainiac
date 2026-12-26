@@ -1,0 +1,68 @@
+---
+// How it fits together: the apps you use, the AIs that read them, and what Kipi keeps. Kipi never reads the apps itself,
+// so each fact goes through an AI. At night the same three places turn into bots, which read nothing here and answer from Kipi.
+import antigravity from "../icons/antigravity.svg?url";
+import claude from "../icons/claude.svg?url";
+import claudeDuet from "../icons/claude-duet.svg?url";
+import codex from "../icons/codex.svg?url";
+import dots from "../icons/dots.webp?url";
+import drive from "../icons/drive.svg?url";
+import gmail from "../icons/gmail.svg?url";
+import calendar from "../icons/google-calendar.svg?url";
+import grokBot from "../icons/grok-bot.svg?url";
+import messages from "../icons/messages.svg?url";
+import slack from "../icons/slack.svg?url";
+import Mark from "./Mark.astro";
+
+/** `via` is the AI that reads it, and `row` the line it becomes. In this order no two lines cross. */
+const APPS = [
+  { app: "Gmail", icon: gmail, from: "Priya, studio", said: "You're booked in for Friday.", via: 0, row: 0 },
+  { app: "Calendar", icon: calendar, from: "Friday, all day", said: "Launch shoot", via: 0, row: 0 },
+  { app: "Messages", icon: messages, from: "Sam", said: "I can only do after 2.", via: 0, row: 1 },
+  { app: "Slack", icon: slack, from: "Maya, #launch", said: "Go with the blue one, not green.", via: 1, row: 2 },
+  { app: "Drive", icon: drive, from: "Shared with you", said: "Shot list v3", via: 2, row: 3 },
+];
+/** Each AI you talk to, and the bot its place turns into. */
+const AIS = [
+  [{ name: "Claude", icon: claude }, { name: "Claude Duet", icon: claudeDuet }],
+  [{ name: "Codex", icon: codex }, { name: "Grok Bot", icon: grokBot }],
+  [{ name: "Antigravity", icon: antigravity }, { name: "dots", icon: dots }],
+];
+const ROWS = [
+  { name: "Day", value: "Friday" },
+  { name: "Time", value: "After 2" },
+  { name: "Product", value: "Blue, not green" },
+  { name: "Shots", value: "Shot list v3" },
+];
+const LINES = [
+  "What you need is all over the place.",
+  "Your AIs read it. Kipi keeps what matters.",
+  "Your bots know it too, even while you sleep.",
+];
+---
+<section class="web" aria-label="How Kipi connects to your apps and your AIs">
+  <h2 class="disp">Your apps talk. Your AI listens. Kipi remembers.</h2>
+  <div class="pin">
+    <div class="says">{LINES.map((line) => <p class="disp">{line}</p>)}</div>
+    <div class="map">
+      <svg class="ways" aria-hidden="true"></svg>
+      <div class="left">
+        <ul class="apps">{APPS.map(({ app, icon, from, said, via, row }) => (
+          <li data-via={via} data-row={row}><img src={icon} alt={app} /><p><span>{from}</span><b>{said}</b></p></li>
+        ))}</ul>
+        <div class="chat"><p class="mail"><img src={gmail} alt="Gmail" /><span><small>Noor, photographer, 11:40 pm</small>What time on Friday? And which one are we shooting?</span></p><p class="reply"><img src={grokBot} alt="" /><span><small>Grok Bot, for you</small>After 2. The <b>blue one, not green</b>. Follow shot list v3.</span></p></div>
+      </div>
+      <ul class="ais">{AIS.map((faces) => <li>{faces.map(({ name, icon }) => <div><span><img src={icon} alt="" /></span><b>{name}</b></div>)}</li>)}</ul>
+      <div class="kept">
+        <header><span class="logo"><Mark /></span><h3>Launch shoot</h3></header>
+        <dl>{ROWS.map(({ name, value }, i) => (
+          <div><dt>{name}</dt><dd>{value}</dd><span class="from">{APPS.map(({ icon, row }, j) => row === i && <img src={icon} alt="" data-app={j} />)}</span></div>
+        ))}</dl>
+      </div>
+      {APPS.map(({ icon }) => <img class="fact" src={icon} alt="" />)}
+      <i class="ask" aria-hidden="true"></i>
+      <i class="hub" data-stop="web" aria-hidden="true"></i>
+    </div>
+    <p class="note">Kipi never opens your inbox. It gets only what your AI saves.</p>
+  </div>
+</section>
