@@ -66,5 +66,20 @@ export default {
         await page.getByText("Sign in to see your record.").waitFor();
       },
     },
+    {
+      name: "a browser nobody has signed in on is told what Kipi is, and one that has is asked for the passkey",
+      run: async (page, { another }) => {
+        const { page: theirs } = await another();
+        const address = new URL("/sign-in", page.url()).href;
+        await theirs.goto(address);
+        await theirs.getByRole("heading", { level: 1, name: "Start your record." }).waitFor();
+        await theirs.getByText(/^Keep every grade, score and date/).waitFor();
+        await theirs.evaluate(() => localStorage.setItem("kipi:been", "1"));
+        await theirs.goto(address);
+        await theirs.getByRole("heading", { level: 1, name: "Sign in to your record." }).waitFor();
+        await theirs.getByRole("button", { name: "Start your record" }).click();
+        await theirs.getByRole("heading", { level: 1, name: "Start your record." }).waitFor();
+      },
+    },
   ],
 } satisfies Scenario;
