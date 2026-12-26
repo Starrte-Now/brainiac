@@ -111,7 +111,7 @@ export function NeedsYou({
 }: {
   readonly need: Need | undefined;
   /** The kind the page it stands on already shows. */
-  readonly here: "files" | "review";
+  readonly here: "files";
 }) {
   const waits = useWaits().filter(({ key }) => key !== here);
   const rest = need && waits.length === 1 && waits[0]?.count === 1 ? [] : waits;
@@ -124,6 +124,23 @@ export function NeedsYou({
           <WaitLinks waits={rest} />
         </nav>
       )}
+    </section>
+  );
+}
+
+/**
+ * Home's one line of it: the first thing that waits, or else files that arrived. How many more there are is in the bar,
+ * and values to check can always wait.
+ */
+export function FirstNeed() {
+  const need = useNeed(true);
+  const files = useWaits().find(({ key }) => key === "files");
+  const first: Need | undefined =
+    need ?? (files && { about: "Just arrived", said: files.label, press: "Sort them", link: files.link });
+  if (!first) return null;
+  return (
+    <section className="needs-you" aria-label="Needs you">
+      <First need={first} />
     </section>
   );
 }

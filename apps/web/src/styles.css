@@ -372,23 +372,6 @@ kbd,
   color: var(--fg-muted);
 }
 
-.drawer-overlay {
-  background: var(--overlay);
-}
-.drawer {
-  height: 100%;
-  max-height: none;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  color: var(--fg);
-  display: flex;
-  flex-direction: column;
-  background: var(--bg);
-  border-right: 1px solid var(--border-strong);
-  outline: none;
-}
-
 .palette-backdrop {
   position: fixed;
   inset: 0;
@@ -2041,7 +2024,6 @@ h2 {
   text-wrap: balance;
 }
 /* Overlays only: the main pane keeps scroll chaining, so pull-to-refresh still works on a phone. */
-.drawer,
 .palette [data-slot="command-list"] {
   overscroll-behavior: contain;
 }

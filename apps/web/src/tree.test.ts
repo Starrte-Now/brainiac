@@ -28,18 +28,13 @@ const RECORD = ["Decisions/Germany first", "Facts/Education/BSc Physics", "Facts
 it("opens the top folders and the way to the note being read, unless the person chose otherwise", () => {
   const folders = foldersOf(RECORD);
   expect(folders).toEqual(["Decisions", "Facts", "Facts/Education", "Facts/Tests"]);
-  expect(openFolders(folders, 3, new Map(), undefined)).toEqual(folders);
-  expect(openFolders(folders, 200, new Map(), undefined)).toEqual(["Decisions", "Facts"]);
-  expect(openFolders(folders, 200, new Map(), "Facts/Tests/IELTS")).toEqual([
-    "Decisions",
-    "Facts",
-    "Facts/Tests",
-  ]);
+  expect(openFolders(folders, 3, new Map())).toEqual(folders);
+  expect(openFolders(folders, 200, new Map())).toEqual(["Decisions", "Facts"]);
   const chosen = new Map([
     ["Decisions", false],
     ["Facts/Education", true],
   ]);
-  expect(openFolders(folders, 200, chosen, undefined)).toEqual(["Facts", "Facts/Education"]);
+  expect(openFolders(folders, 200, chosen)).toEqual(["Facts", "Facts/Education"]);
 });
 
 it("finds a note by its own name or its folder's, and counts in order", () => {

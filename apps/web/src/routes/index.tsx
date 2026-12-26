@@ -3,7 +3,9 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Overview } from "../components/Overview.tsx";
 
 export const Route = createFileRoute("/")({
-  validateSearch: (search): { note?: string } =>
-    typeof search["note"] === "string" ? { note: search["note"] } : {},
+  validateSearch: ({ note, view }): { note?: string; view?: "timeline" | "folders" } => ({
+    ...(typeof note === "string" && { note }),
+    ...((view === "timeline" || view === "folders") && { view }),
+  }),
   component: Overview,
 });

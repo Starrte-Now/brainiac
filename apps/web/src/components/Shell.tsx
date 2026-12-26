@@ -1,19 +1,19 @@
-import { MagnifyingGlass, SidebarSimple, X } from "@phosphor-icons/react";
-import { Link, useLocation, useMatch, useMatches, useRouter } from "@tanstack/react-router";
+import { MagnifyingGlass } from "@phosphor-icons/react";
+import { Link, useLocation, useMatches, useNavigate, useRouter } from "@tanstack/react-router";
 import type { AnyRoute } from "@tanstack/react-router";
 import { Toasts } from "../toast.tsx";
 import { MotionConfig } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { Drawer, DrawerBackdrop, DrawerClose, DrawerContent, DrawerTitle } from "@ui-sdk/react/drawer";
 
 import { forgetSentBack, sentBack } from "../auth.ts";
 import { useMedia } from "../media.ts";
 import { BASE, PHONE, still } from "../motion.ts";
 import { tourOpen } from "../onboarding.ts";
+import { OpenFind } from "../finding.ts";
 import { useHotkeys } from "../hotkeys.ts";
 import { linkHere } from "../invite.ts";
-import { notesOf, start, useOnline, useRecord } from "../record.ts";
+import { start, useOnline, useRecord } from "../record.ts";
 import type { Status } from "../record.ts";
 import { PHONE_PLACES, PLACES } from "../places.ts";
 import { useGlide } from "../tabrow.ts";
@@ -23,14 +23,12 @@ import { AddingDock, DropAnywhere } from "./AddFile.tsx";
 import { AddMenu } from "./AddMenu.tsx";
 import { Accounts } from "./Accounts.tsx";
 import { Feedback } from "./Feedback.tsx";
-import { Files } from "./Files.tsx";
 import { HotkeysHelp } from "./Hotkeys.tsx";
 import { Mark } from "./Mark.tsx";
 import { Tour } from "./Onboarding.tsx";
 import { Palette } from "./Palette.tsx";
 import { Say } from "./Say.tsx";
 import { IN_SETTINGS, SettingsBack } from "./Settings.tsx";
-import { Tree } from "./Tree.tsx";
 import { NeedsPlace, WaitsNav } from "./Waits.tsx";
 
 /** Where Account's own bar sends Find (apps/worker/src/auth/pages.ts): that page has nothing to look through. */
@@ -150,17 +148,10 @@ function useEveryPage(up: boolean) {
 }
 
 export function Shell({ children }: { readonly children: ReactNode }) {
-  const { status, client, files } = useRecord();
+  const { status, client } = useRecord();
   // The page on the screen. The one being gone to is known before that (`pathname`), and must not move this one.
   const own = useMatches({ select: (matches) => matches.at(-1)?.pathname ?? "/" });
-  const note = useMatch({ from: "/n/$noteId", shouldThrow: false, select: ({ params }) => params.noteId });
-  const beside = useMatch({ from: "/", shouldThrow: false, select: ({ search }) => search.note });
-  const fileId = useMatch({
-    from: "/files/$fileId",
-    shouldThrow: false,
-    select: ({ params }) => params.fileId,
-  });
-  const [drawer, setDrawer] = useState(false);
+  const navigate = useNavigate();
   const [palette, setPalette] = useState(() => location.hash === FIND);
   const [help, setHelp] = useState(false);
   const [feedback, setFeedback] = useState(false);
@@ -170,7 +161,7 @@ export function Shell({ children }: { readonly children: ReactNode }) {
   );
   useHotkeys({
     find: () => setPalette(true),
-    folders: () => setDrawer(true),
+    folders: () => void navigate({ to: "/", search: { view: "folders" } }),
     help: () => setHelp(true),
   });
   const phone = useMedia(PHONE);
@@ -179,7 +170,6 @@ export function Shell({ children }: { readonly children: ReactNode }) {
   if (over !== pathname) {
     // Whatever stood open over the last page, Back included.
     setOver(pathname);
-    setDrawer(false);
     setPalette(false);
     setHelp(false);
     setAdding(undefined);
@@ -239,32 +229,13 @@ export function Shell({ children }: { readonly children: ReactNode }) {
     return () => removeEventListener("keydown", onKey);
   }, []);
   if (status === "signed-out") return <SignedOut />;
-  const side = (
-    <>
-      <Tree notes={notesOf(client)} files={files} selected={note ?? beside} onOpen={() => setDrawer(false)} />
-      <Files files={files} selected={fileId} onOpen={() => setDrawer(false)} />
-    </>
-  );
   return (
     <MotionConfig reducedMotion="user" transition={BASE}>
       <div className="app">
         <header className="bar">
-          {/* Opens what is beside the page, so it sits at that edge and not among the places to go. */}
-          <div className="bar-start">
-            <button
-              type="button"
-              className="side-toggle"
-              aria-label="Folders"
-              title="Folders"
-              aria-expanded={drawer}
-              onClick={() => setDrawer(true)}
-            >
-              <SidebarSimple size={23} />
-            </button>
-            <Link to="/" className="home" aria-label="Home">
-              <Mark />
-            </Link>
-          </div>
+          <Link to="/" className="home" aria-label="Home">
+            <Mark />
+          </Link>
           <nav ref={bar} data-tour="nav" aria-label="Main">
             {PLACES.map((place) => (
               <Place key={place.to} place={place} here={here} />
@@ -289,22 +260,10 @@ export function Shell({ children }: { readonly children: ReactNode }) {
             <Accounts onFeedback={() => setFeedback(true)} />
           </div>
         </header>
-        <Drawer open={drawer} onOpenChange={setDrawer} side="left">
-          <DrawerBackdrop className="drawer-overlay" />
-          <DrawerContent className="drawer" initialFocus="content">
-            <header className="drawer-head">
-              <DrawerTitle>Folders</DrawerTitle>
-              <DrawerClose className="ghost" aria-label="Close folders">
-                <X size={20} />
-              </DrawerClose>
-            </header>
-            {side}
-          </DrawerContent>
-        </Drawer>
         <main ref={main} className="main">
           {DECIDING.test(own) && <WaitsNav />}
           {IN_SETTINGS.test(own) && <SettingsBack />}
-          {children}
+          <OpenFind value={() => setPalette(true)}>{children}</OpenFind>
         </main>
         <nav className="tabs" data-tour="nav" aria-label="Main, at the bottom">
           <div>

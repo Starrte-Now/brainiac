@@ -35,6 +35,7 @@ export default {
         if (!value || typeof value !== "object" || !("id" in value) || typeof value.id !== "string")
           throw new Error(`create answered ${JSON.stringify(made)}`);
         factId = value.id;
+        await page.goto(new URL("/#Fact", page.url()).href);
         await page.getByRole("link", { name: TITLE }).waitFor();
       },
     },
@@ -61,7 +62,7 @@ export default {
         await page.getByText("Marked correct").first().waitFor();
         if (!(await factOf(agent, factId)).bodyVerified)
           throw new Error("the record didn't keep the body check");
-        await page.goto(new URL("/", page.url()).toString());
+        await page.goto(new URL("/#Fact", page.url()).href);
         await page
           .getByRole("listitem")
           .filter({ has: page.getByRole("link", { name: TITLE }) })

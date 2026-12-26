@@ -17,6 +17,7 @@ export default {
           body: BODY,
         });
         if (!made.ok) throw new Error(`create answered ${JSON.stringify(made)}`);
+        await page.goto(new URL("/#Fact", page.url()).href);
         await page.getByRole("link", { name: TITLE }).waitFor();
       },
     },
@@ -36,7 +37,8 @@ export default {
           .waitFor({ state: "detached" });
         await page.getByRole("button", { name: /^Correct/ }).click();
         await page.getByText("All 1 reviewed.").waitFor();
-        await page.getByRole("link", { name: "Back to your data" }).click();
+        await page.getByRole("link", { name: "Back to Home" }).click();
+        await page.getByRole("button", { name: /^Everything else/ }).click();
         await page
           .getByRole("listitem")
           .filter({ has: page.getByRole("link", { name: TITLE }) })
@@ -54,7 +56,7 @@ export default {
     {
       name: "deleting the checked fact returns to the record only after passkey approval",
       run: async (page) => {
-        await page.goto(new URL("/", page.url()).toString());
+        await page.goto(new URL("/#Fact", page.url()).href);
         await page.getByRole("link", { name: TITLE }).click();
         await page.getByRole("button", { name: "Delete", exact: true }).click();
         await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();

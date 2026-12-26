@@ -72,7 +72,7 @@ export default {
         const text = page.locator(".reader-text");
         await text.getByText("Community clinic, two evenings a week since 2023").waitFor();
         await page.goto(new URL("/", page.url()).href);
-        await page.getByRole("button", { name: "Find anything" }).click();
+        await page.getByRole("button", { name: /^What do you need/ }).click();
         await page.getByRole("combobox", { name: "Find anything" }).fill("two evenings");
         await page.getByRole("option", { name: /Community clinic, two evenings/ }).click();
         await page.waitForURL(/\/files\//);
@@ -91,8 +91,7 @@ export default {
         await page.getByRole("textbox", { name: "What is it?" }).fill("Birth certificate");
         await page.getByRole("button", { name: "Save", exact: true }).click();
         await page.getByText("Birth certificate. Saved.").first().waitFor();
-        await page.goto(new URL("/", page.url()).href);
-        await page.getByRole("link", { name: /^Show all \d+: Documents$/ }).click();
+        await page.goto(new URL("/#Document", page.url()).href);
         await page.getByRole("link", { name: "Birth certificate", exact: true }).waitFor();
       },
     },

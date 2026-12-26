@@ -232,7 +232,7 @@ export default {
       name: "what she accepted stays in her own record",
       run: async () => {
         const { page } = second();
-        await page.goto(new URL("/", page.url()).href);
+        await page.goto(new URL("/#Project", page.url()).href);
         await page.getByRole("link", { name: /Gripper Pro/ }).click();
         await page.waitForFunction(
           "[...document.querySelectorAll('input, textarea')].some((field) => field.value === 'Sensor design')",

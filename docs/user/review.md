@@ -9,19 +9,22 @@ Approvals, proposals and questions come first, because someone is waiting on the
 - **Later** puts one off. It comes back with **Show what you put off**, and the next time you open Kipi.
 - The number beside **Needs you** counts what can't go on without you: approvals, proposals, questions, edits your record turned down, company invites, and decisions waiting for you as a company's owner. It changes as things arrive.
 - Files to sort and values to check aren't counted, because they can always wait. With nothing waiting, the page says **Nothing needs you.**
-- The links along the top open one kind at a time, such as all your **Proposals**. **Values to check** lists them all, worst first, each with everything its circle vouches for. Press the circle when the line is right, and again to take it back. Press the name for its card, with the proof beside it. What looks wrong has **Look** instead of a circle, because it needs its card. **Home** and **Files** show the first thing waiting and the same links.
+- The links along the top open one kind at a time, such as all your **Proposals**. **Values to check** lists them all, worst first, each with everything its circle vouches for. Press the circle when the line is right, and again to take it back. Press the name for its card, with the proof beside it. What looks wrong has **Look** instead of a circle, because it needs its card. **Home** shows the first thing waiting, and **Files** shows it with the same links.
 
 ## Read your record
 
-Your years come first: a bar for each degree or role, a point for each test, paper or award, and a flag for each deadline ahead. Press one to open it. A role with no end date shows only as its first day, unless its note says it's current. The years appear once two items have dates. On a phone they sit in a panel, one year at a time: swipe or use the arrows for another, and press **Name all** to list its papers, awards and tests. Under it, the row of kinds takes you down the page to one, and **Show all** gives a kind its own page.
+**Home** asks what you need. Press the question, or `⌘K`, to find anything.
 
-Press an item, in the years or in the list, and it opens beside the list, where you can read and change it. Press another to see that one, or use `j` and `k` to go through them. `Esc` or Back closes it, and **Open full page** gives it the whole window. On a phone it opens as its own page.
+- **Ready to copy**: Up to three facts sit under it, each with **Copy**. The numbers your open applications ask for come first, then your other scores and grades, newest first, and your next deadline. One you've replaced is never offered.
+- **The shelves**: Your record is on up to five: **Applying to**, **Study**, **Work**, **You** and **Everything else**. Press one to see a few of its items, anything that looks wrong first. The kinds under them each open a page with every item of that kind. The shelf you opened last stays open.
+- **Timeline**: At the foot of **Home**, **a timeline** lays your record out in years: a bar for each degree or role, a point for each test, paper or award, and a flag for each deadline ahead. A role with no end date shows only as its first day, unless its note says it's current. It's offered once two items have dates. On a phone it shows one year at a time: swipe or use the arrows for another, and press **Name all** to list its papers, awards and tests.
+- **Folders**: Beside it, **folders** shows the same notes as your files are kept.
 
-On a wide screen, the page that proves an item shows beside the list as you point at it. An item with no page shows what its note says.
+On a kind's page and the timeline, press an item and it opens beside the list, where you can read and change it. Press another to see that one, or use `j` and `k` to go through them. `Esc` or Back closes it, and **Open full page** gives it the whole window. On a phone, and from a shelf, it opens as its own page.
 
-**Home** opens with a few items of each kind, anything that looks wrong first. Press a kind at the top, or **Show all**, to see every item of it.
+On a wide screen, the page that proves an item shows beside a kind's list as you point at it. An item with no page shows what its note says.
 
-Each line is the item's name, its details and its value. A long name is cut to one line: point at it to read the whole of it. Only what needs you has a mark. When a kind has nothing left to check, its heading says **all checked**.
+Each line is the item's name, its details and its value. A long name is cut to one line: point at it to read the whole of it. Only what needs you has a mark. When a kind has nothing left to check, its page says **all checked**.
 
 | Mark                                          | Meaning                                                        |
 | --------------------------------------------- | -------------------------------------------------------------- |
@@ -31,7 +34,7 @@ Each line is the item's name, its details and its value. A long name is cut to o
 | **Checked over a year ago, or expiring soon** | Check it again.                                                |
 | **Conflicts with another note**               | Two notes about the same item say different things.            |
 
-When something looks wrong or two notes disagree, a line under the title says so and leads to it.
+When something looks wrong or two notes disagree, a line on **Home** says so and leads to it.
 
 Kipi runs these checks itself, with no model, and each flag names the stored values it compared:
 

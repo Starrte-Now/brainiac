@@ -194,7 +194,7 @@ export function Today() {
         </button>
       )}
       <Link to="/" className="button">
-        Back to your data
+        Back to Home
       </Link>
     </Clear>
   );

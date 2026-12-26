@@ -4,10 +4,10 @@ Every note and file opens in one pane, with its fields beside its body. The site
 
 ## Find a note
 
-- **Home** (site): Where you land, and where the Kipi mark takes you. What needs you comes first, then everything you've kept, grouped by kind, with each item's value and whether you checked it.
+- **Home** (site): Where you land, and where the Kipi mark takes you. It asks what you need, keeps the facts forms ask for ready to copy, and has everything else on a few [shelves](./review.md#read-your-record).
 - **Files** (site): What just arrived comes first, then every file in piles of its own pages.
 - **Find anything** (site): Press `⌘K` (`Ctrl+K` on Windows and Linux), or the magnifying glass beside the bar at the bottom of a phone. It lists notes with every word you type in their title, path, or uploaded file name, so "ielts" lists your IELTS notes. Under those come the lines inside your files and notes that say what you typed, and pressing one opens the file there. Files are searched once you've said what they are, and only while you're online. Scans, photos and vault documents aren't. A file only your passkey opens is searched once you press **Search private files too** and use your passkey. `Enter` opens the note. **Copy** beside a score or grade copies it, ready for a form, and so does `⌘C` (`Ctrl+C`) on the highlighted note. Names work offline.
-- **Folders** (site): The button at the top left opens the folder tree, with a search box. Notes go by their titles. With more than 20 notes, only the top folders start open.
+- **Folders** (site): **folders**, at the foot of **Home**, opens the folder tree, with a search box. Notes go by their titles. With more than 20 notes, only the top folders start open.
 - **Laptop**: Your notes are markdown files in your folder. See [Local copy](./local-copy.md).
 - **Agents**: Ask your Claude. It searches and cites notes by their stored values. See [Connect an agent](./connect-an-agent.md).
 

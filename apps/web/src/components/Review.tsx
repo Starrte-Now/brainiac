@@ -32,7 +32,7 @@ import { Paste } from "./Drift.tsx";
 import { Clear } from "./Clear.tsx";
 import { EditFigure } from "./Figure.tsx";
 import { Mark } from "./Mark.tsx";
-import { MarkIcon, titleTransition } from "./Overview.tsx";
+import { MarkIcon, titleTransition } from "./Rows.tsx";
 import { Proof, proofOf } from "./Proof.tsx";
 import { Say } from "./Say.tsx";
 import { Sources } from "./Sources.tsx";
@@ -407,7 +407,7 @@ export function Review({
             </button>
           ) : (
             <Link to="/" className="button">
-              Back to your data
+              Back to Home
             </Link>
           )}
         </p>

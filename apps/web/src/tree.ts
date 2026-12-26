@@ -64,10 +64,5 @@ export const openFolders = (
   folders: ReadonlyArray<string>,
   notes: number,
   chosen: ReadonlyMap<string, boolean>,
-  current: string | undefined,
 ): Array<string> =>
-  folders.filter(
-    (folder) =>
-      chosen.get(folder) ??
-      (notes <= SHORT || !folder.includes("/") || current?.startsWith(`${folder}/`) === true),
-  );
+  folders.filter((folder) => chosen.get(folder) ?? (notes <= SHORT || !folder.includes("/")));

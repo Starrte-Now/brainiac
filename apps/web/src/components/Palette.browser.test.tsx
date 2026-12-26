@@ -88,9 +88,7 @@ it("Enter opens the first note as typed, and Copy copies its score without openi
 
 it("hides stored Question notes from the palette and tree while keeping ordinary notes and the Questions page", async () => {
   const client = mockRecord(IELTS_2025, IELTS_2026, OPEN_QUESTION, MOVED_QUESTION, NOTE_IN_QUESTIONS);
-  await using screen = await render(
-    <Tree files={[]} notes={notesOf(client)} selected={undefined} onOpen={vi.fn()} />,
-  );
+  await using screen = await render(<Tree files={[]} notes={notesOf(client)} />);
 
   await expect.element(screen.getByRole("treeitem", { name: "IELTS Academic, March 2025" })).toBeVisible();
   await expect.element(screen.getByRole("treeitem", { name: "Interview preparation notes" })).toBeVisible();

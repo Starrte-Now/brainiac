@@ -8,7 +8,7 @@ import type { Approval, Field, SaveOnline } from "../fields.ts";
 import { UNNAMED } from "../names.ts";
 import { saveOnline } from "../record.ts";
 import { HeldEdit } from "./Approval.tsx";
-import { titleTransition } from "./Overview.tsx";
+import { titleTransition } from "./Rows.tsx";
 
 /** A note's title, renamed where it stands: press it, type, then Enter or leave. Escape puts it back. */
 export function TitleEdit({
