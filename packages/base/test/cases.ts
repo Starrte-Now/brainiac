@@ -45,6 +45,7 @@ import { privacyCases } from "./privacy-cases.ts";
 import { profilesCases } from "./profiles-cases.ts";
 import { remindersCases } from "./reminders-cases.ts";
 import { toolCases } from "./tool-cases.ts";
+import { typedCases } from "./typed-cases.ts";
 import { vaultCases } from "./vault-cases.ts";
 
 export const AGENT: Principal = { sensitive: false };
@@ -167,6 +168,7 @@ export const cases: Record<string, Case> = {
   ...keptCases,
   ...privacyCases,
   ...dayCases,
+  ...typedCases,
   ...laptopCases,
   ...vaultCases,
   ...handoffCases,

@@ -488,7 +488,12 @@ export function Overview() {
       )}
       <header className="record-head">
         <h1>{alone ?? "Your data"}</h1>
-        <AddFile />
+        <div className="adds">
+          <Link to="/new" className="add-file">
+            Type it in
+          </Link>
+          <AddFile />
+        </div>
         {alone && <p>{countOf(inView)}</p>}
         {items.length === 0 && <p>Nothing in your record yet.</p>}
         {status === "live" && schemaLoaded && off && (

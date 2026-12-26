@@ -43,7 +43,9 @@ A note shows a form for the fields its type defines, with the page it came from 
 - **Sensitive notes offline**: A sensitive note saves only online. Offline, you can read it but not edit it.
 - **Changes from elsewhere**: An edit from another tab, your phone, your laptop or an agent appears at once. It doesn't move your cursor or drop what you are typing. If two devices change the same field, Kipi keeps both values and asks you to choose in **Proposals**.
 
-Add files with **Add files** on **Files** or **Data**, or drop them anywhere on the site. One file opens at once. Several, or a whole folder, wait on [Files](#add-many-files). The site doesn't create other notes. New notes come from your Claude, an [import](./import.md), or a file you add to your [local copy](./local-copy.md). **Move**, **Privacy** and **Delete** are at the end of a note. A deleted note stays in **Recently deleted** for **30 days**.
+To type something in, press **Type it in** on **Data**. Pick what it is, such as a test score, a degree or a job, and fill in the few details it asks for. Its page opens with the rest, which can wait. It needs you to be online, because scores and grades are never kept on the device.
+
+Add files with **Add files** on **Files** or **Data**, or drop them anywhere on the site. One file opens at once. Several, or a whole folder, wait on [Files](#add-many-files). New notes also come from your Claude, an [import](./import.md), or a file you add to your [local copy](./local-copy.md). **Move**, **Privacy** and **Delete** are at the end of a note. A deleted note stays in **Recently deleted** for **30 days**.
 
 ## Add many files
 

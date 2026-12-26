@@ -70,6 +70,7 @@ select:focus {
   display: inline-flex;
   align-items: center;
   cursor: pointer;
+  text-decoration: none;
 }
 .add-file:focus-within {
   outline: 2px solid var(--accent);
@@ -2494,6 +2495,72 @@ button.danger:hover {
   padding: 5px 14px;
   border-radius: 99px;
   font: 500 15px var(--font);
+}
+/* Typed in by hand */
+.type-in {
+  max-width: 620px;
+  margin: 0 auto;
+  padding: 0 16px 80px;
+}
+.type-in-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 26px 0 30px;
+}
+.type-in-kinds a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 18px;
+  border-radius: 99px;
+  background: var(--bg-input);
+  color: var(--fg);
+  font-weight: 600;
+  text-decoration: none;
+}
+.type-in-kinds a:hover {
+  background: var(--bg-hover);
+}
+.type-in-kinds a[aria-current] {
+  background: var(--fg);
+  color: var(--bg);
+}
+.type-in form {
+  display: grid;
+  gap: 20px;
+  justify-items: start;
+}
+.type-in .answer {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  max-width: 460px;
+}
+.type-in .answer > label {
+  color: var(--fg-muted);
+  font-weight: 500;
+}
+.type-in .answer > :is(input, .answers) {
+  width: 100%;
+  min-height: 52px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--bg-input);
+  font-size: 19px;
+  font-weight: 500;
+}
+.type-in .answer > [aria-invalid] {
+  box-shadow: inset 0 0 0 2px var(--danger);
+}
+.adds {
+  display: flex;
+  gap: 8px;
+}
+.type-in small {
+  color: var(--fg-muted);
+  font: 400 var(--small) / 1.45 var(--font);
 }
 .company-form.fields label {
   grid-template-columns: minmax(0, 1fr);

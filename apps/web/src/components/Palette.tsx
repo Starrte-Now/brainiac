@@ -40,6 +40,7 @@ const PAGES = [
   { to: "/files", label: "Files" },
   { to: "/diary", label: "Diary" },
   { to: "/today", label: "Needs you" },
+  { to: "/new", label: "Type something in" },
   { to: "/review", label: "Review" },
   { to: "/values", label: "Values to check" },
   { to: "/questions", label: "Questions" },

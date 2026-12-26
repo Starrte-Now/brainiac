@@ -290,6 +290,23 @@ const refreshSoon = () => {
   }, 200);
 };
 
+const ARRIVES_MS = 4_000;
+
+/** Settles once a note the server just made is in this tab, or when waiting longer would help nobody. */
+export function arrival(noteId: string): Promise<void> {
+  const here = client;
+  if (!here || here.state.remote.has(noteId)) return Promise.resolve();
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      stop();
+      resolve();
+    };
+    const timer = setTimeout(done, ARRIVES_MS);
+    const stop = here.subscribe(() => here.state.remote.has(noteId) && done());
+  });
+}
+
 export async function refresh() {
   const asked = ++refreshAsked;
   const next = await Promise.all([
