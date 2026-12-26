@@ -2,7 +2,7 @@ import type { SyncClient } from "@kipi/sync";
 import { Dialog, DialogBackdrop, DialogClose, DialogContent } from "@ui-sdk/react/dialog";
 import { foldText, headline, placesIn, splitNote, str, ulidTime } from "@kipi/core";
 import type { Fields } from "@kipi/core";
-import { X } from "@phosphor-icons/react";
+import { Copy, X } from "@phosphor-icons/react";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "../toast.tsx";
 import { motion } from "motion/react";
@@ -140,7 +140,7 @@ function Row({
   /** The pointer moved the highlight here. A key moves it at once. */
   readonly glides: boolean;
   readonly index: number;
-  readonly onSelect: (event: Event) => void;
+  readonly onSelect: () => void;
   readonly children: ReactNode;
 }) {
   return (
@@ -181,6 +181,31 @@ const copy = (value: string) =>
     () => toast.success(`Copied ${value}`),
     () => toast.error("This browser didn't let Kipi copy it."),
   );
+
+/** For a pointer. The keyboard has ⌘C, so Tab passes this by. */
+const CopyValue = ({
+  value,
+  onCopy,
+}: {
+  readonly value: string;
+  readonly onCopy: (value: string) => void;
+}) => (
+  <button
+    type="button"
+    className="copy-value"
+    tabIndex={-1}
+    aria-label={`Copy ${value}`}
+    // The cursor stays in the search, and the row under it isn't opened.
+    onMouseDown={(event) => event.preventDefault()}
+    onClick={(event) => {
+      event.stopPropagation();
+      onCopy(value);
+    }}
+  >
+    <Copy size={16} aria-hidden />
+    Copy
+  </button>
+);
 
 /** What a note's row is found by, and what tells the rows apart. */
 const rowOf = ({ title, path, name }: { title: string; path: string; name?: string | null | undefined }) =>
@@ -339,6 +364,10 @@ function Results({ close: shut, onKeys }: { readonly close: () => void; readonly
   const chosen = notes.find((note) => rowOf(note) === value);
   const shown = client && chosen && parsedNotes(client).find((note) => note.id === chosen.id);
   const cited = shown && proofOf(client, files, shown.id, shown.data);
+  const copyValue = (text: string) => {
+    tried.current = { ...tried.current, opened: true };
+    copy(text);
+  };
   const page = picked ? pageOf(picked.file, picked.hit.page) : cited;
   return (
     <Command
@@ -367,6 +396,14 @@ function Results({ close: shut, onKeys }: { readonly close: () => void; readonly
     >
       <CommandInput
         aria-label="Find anything"
+        onKeyDown={(event) => {
+          const { selectionStart, selectionEnd } = event.currentTarget;
+          if (event.key.toLowerCase() !== "c" || !(event.metaKey || event.ctrlKey)) return;
+          // Letters picked out in the search are what ⌘C means there.
+          if (chosen?.value === undefined || selectionStart !== selectionEnd) return;
+          event.preventDefault();
+          copyValue(chosen.value);
+        }}
         placeholder="Find anything"
         // oxlint-disable-next-line jsx-a11y/no-autofocus -- the palette opens on a key press to be typed into.
         autoFocus
@@ -410,12 +447,9 @@ function Results({ close: shut, onKeys }: { readonly close: () => void; readonly
                   index={index}
                   glides={glides}
                   selected={value === rowValue}
-                  onSelect={(event) => {
+                  onSelect={() => {
                     close();
-                    // Enter copies a value, ready to paste into a form. With ⌘ held, or on a row with no value, it opens.
-                    const copies = event instanceof KeyboardEvent && !event.metaKey && !event.ctrlKey;
-                    if (copies && note.value !== undefined) copy(note.value);
-                    else void navigate({ to: "/n/$noteId", params: { noteId: note.id } });
+                    void navigate({ to: "/n/$noteId", params: { noteId: note.id } });
                   }}
                 >
                   <span className="n">
@@ -424,7 +458,12 @@ function Results({ close: shut, onKeys }: { readonly close: () => void; readonly
                       {note.name && note.name !== note.title ? note.name : groupLabel(note.type) || note.path}
                     </small>
                   </span>
-                  {note.value !== undefined && <span className="v">{note.value}</span>}
+                  {note.value !== undefined && (
+                    <>
+                      <span className="v">{note.value}</span>
+                      <CopyValue value={note.value} onCopy={copyValue} />
+                    </>
+                  )}
                 </Row>
               );
             })}
@@ -628,11 +667,13 @@ function Results({ close: shut, onKeys }: { readonly close: () => void; readonly
         ) : (
           <>
             <span>
-              <kbd>↵</kbd> copies the value
+              <kbd>↵</kbd> opens
             </span>
-            <span>
-              <kbd>⌘↵</kbd> opens the note
-            </span>
+            {chosen?.value !== undefined && (
+              <span>
+                <kbd>⌘C</kbd> copies {chosen.value}
+              </span>
+            )}
           </>
         )}
         <span>
