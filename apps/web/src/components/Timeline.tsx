@@ -88,6 +88,8 @@ export function Timeline({
   const drawing = useDrawing();
   const measure = useCallback((element: HTMLElement | null) => {
     if (!element) return;
+    // Now, and not only when the observer says so: that is a frame later, and the list below would jump down.
+    setWidth(element.getBoundingClientRect().width);
     const sized = new ResizeObserver(([entry]) => entry && setWidth(entry.contentRect.width));
     sized.observe(element);
     return () => sized.disconnect();

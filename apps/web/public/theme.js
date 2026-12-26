@@ -9,4 +9,6 @@
     document.documentElement.dataset.theme = "white";
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", "#f6f1e6");
   }
+  // The extension's own window has no bar, so the app's frame in index.html isn't drawn there (styles.css).
+  if (location.pathname === "/fill") document.documentElement.dataset.bare = "";
 })();

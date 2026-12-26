@@ -27,11 +27,11 @@ const waves = (container: Element) =>
     return [Number(delay), Number(duration)];
   });
 
-it("brings a page in as one wave, title first, all of it within half a second", async () => {
+it("brings a page in as one wave, title first, all of it within a third of a second", async () => {
   await using screen = await render(<Page />);
   const steps = waves(screen.container);
-  expect(steps.map(([delay]) => delay)).toEqual([0, 50, 90]);
-  for (const [delay = 0, duration = 0] of steps) expect(delay + duration).toBeLessThanOrEqual(500);
+  expect(steps.map(([delay]) => delay)).toEqual([0, 30, 55]);
+  for (const [delay = 0, duration = 0] of steps) expect(delay + duration).toBeLessThanOrEqual(340);
 });
 
 it("moves nothing for the keyboard, and doesn't make up for it at the next click", async () => {

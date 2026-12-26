@@ -1,12 +1,12 @@
 import { Link } from "@tanstack/react-router";
 
 import { ROLE_NAMES, useCompanies } from "../companies.ts";
-import { useRecord } from "../record.ts";
+import { reachable, useRecord } from "../record.ts";
 
 /** The person's companies in the bar, beside their own record. */
 export function CompanyPlaces() {
   const { status } = useRecord();
-  const listed = useCompanies(status === "live");
+  const listed = useCompanies(reachable(status));
   return listed?.companies.slice(0, 2).map(({ id, name }) => (
     <Link key={id} to="/c/$companyId" params={{ companyId: id }} className="company-place">
       {name}
@@ -17,7 +17,7 @@ export function CompanyPlaces() {
 /** The person's companies, under their own folders and never among them. */
 export function CompanySide({ onOpen }: { readonly onOpen: () => void }) {
   const { status } = useRecord();
-  const listed = useCompanies(status === "live");
+  const listed = useCompanies(reachable(status));
   // Its place is kept while it loads: anything that grew here would move the folders under a finger.
   return (
     <nav className="companies" aria-label="Companies">

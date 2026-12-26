@@ -398,3 +398,16 @@ it("offers Move, Privacy and Delete as buttons at the end of a note", async () =
   await expect.element(move).toHaveAttribute("aria-expanded", "false");
   await expect.element(manage.getByRole("button", { name: "Make sensitive" })).toBeInViewport({ ratio: 1 });
 });
+
+it("stays where it is when its only note is deleted before the record has connected", async () => {
+  const only = piano("01M6AFACT0PIAN0GRADE8NNNNN", "facts/piano-grade-8.md", "Grade 8 piano");
+  withNotes(only);
+  const record = { ...vi.mocked(useRecord)(), status: "connecting" as const };
+  vi.mocked(useRecord).mockReturnValue(record);
+  await using screen = await render(<Overview />);
+  await expect.element(screen.getByRole("listitem")).toBeVisible();
+  record.client?.delete(only.id);
+  await screen.rerender(<Overview />);
+  // Its placeholder would take away the open note too, and what the note knows about being deleted.
+  await expect.element(screen.getByRole("heading", { name: "Your data" })).toBeVisible();
+});

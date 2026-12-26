@@ -1,5 +1,15 @@
-import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
+import {
+  createRootRoute,
+  HeadContent,
+  Outlet,
+  Scripts,
+  useHydrated,
+  useMatches,
+} from "@tanstack/react-router";
 import type { ReactNode } from "react";
+
+import { Frame } from "../components/Frame.tsx";
+import { Shell } from "../components/Shell.tsx";
 
 import look from "../look.css?url";
 import motion from "../motion.css?url";
@@ -17,17 +27,40 @@ export const Route = createRootRoute({
     ],
     links: [
       { rel: "stylesheet", href: "/fonts.css" },
+      // Found only in the stylesheet, they came after the first words, which then moved.
+      ...["sans", "display"].map((face) => ({
+        rel: "preload",
+        as: "font",
+        type: "font/woff2",
+        href: `/fonts/funnel-${face}-latin.woff2`,
+        crossOrigin: "anonymous" as const,
+      })),
       { rel: "stylesheet", href: styles },
       { rel: "stylesheet", href: look },
       { rel: "stylesheet", href: motion },
     ],
     scripts: [{ src: "/theme.js" }, { src: "/auth.js" }],
   }),
-  shellComponent: Shell,
-  component: Outlet,
+  shellComponent: Document,
+  component: App,
 });
 
-function Shell({ children }: { children: ReactNode }) {
+/** One shell for every page, so the bar someone pressed is still there, and still theirs to press, when the page comes. */
+function App() {
+  const hydrated = useHydrated();
+  // Its own window, which the extension opens over a form.
+  const bare = useMatches({ select: (matches) => matches.at(-1)?.routeId === "/fill" });
+  if (!hydrated) return <Frame />;
+  return bare ? (
+    <Outlet />
+  ) : (
+    <Shell>
+      <Outlet />
+    </Shell>
+  );
+}
+
+function Document({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
       <head>

@@ -12,6 +12,7 @@ import type { ProposalItem } from "../record.ts";
 import { useWaits } from "../waits.ts";
 import { ApprovalCard } from "./Approvals.tsx";
 import { Clear } from "./Clear.tsx";
+import { PageLoading } from "./Loading.tsx";
 import { ProposalCard } from "./Proposals.tsx";
 import { QuestionCard } from "./Questions.tsx";
 import { Review } from "./Review.tsx";
@@ -105,11 +106,10 @@ export function Today() {
   const [left, setLeft] = useState<"answered" | "later">("answered");
   const [phase, setPhase] = useState<"asking" | "reviewing" | "reviewed">("asking");
   if (!client)
-    return (
-      <Clear
-        late={status === "loading"}
-        title={status === "loading" ? "Opening your record" : "No record yet"}
-      />
+    return status === "loading" ? (
+      <PageLoading label="Opening your record" />
+    ) : (
+      <Clear title="No record yet" />
     );
 
   const asks: ReadonlyArray<Ask> = [
@@ -135,7 +135,7 @@ export function Today() {
   };
 
   if (phase === "asking" && asking && (!ask || ask.id !== current))
-    return <Clear late title="Opening your record" />;
+    return <PageLoading label="Opening your record" />;
   // Not hearing is not the same as nothing waiting, so nobody is told they're done.
   if (phase === "asking" && !ask && online && (listed === null || plans === "error"))
     return (

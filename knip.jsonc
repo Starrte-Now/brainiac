@@ -13,7 +13,8 @@
       "entry": ["alchemy.run.ts", "scripts/*.ts", "evals/*/run.ts"],
       "project": ["*.ts", "scripts/**/*.ts", "evals/**/*.ts"],
       // Loaded as a tsconfig plugin, so no import references it.
-      "ignoreDependencies": ["@effect/language-service"],
+      // tear splits its component tests with TypeScript and runs them on Bun (`vp run test:tear`).
+      "ignoreDependencies": ["@effect/language-service", "typescript", "bun"],
     },
     // workers-types is loaded through tsconfig "types".
     // The engine runners are started by engines.test.ts (and sync's by stores.test.ts) (Bun by path, workerd from a bundle), and Bun is
@@ -37,7 +38,14 @@
     // re-export (vite-plus/test/browser-playwright), with playwright as its peer.
     "apps/web": {
       // public/ is served as it is and linked from the account pages too (apps/worker).
-      "entry": ["src/routes/**/*.tsx", "public/*.{js,css}"],
+      // tear and Bombadil load their tests by path, and tear its Vite config.
+      "entry": [
+        "src/routes/**/*.tsx",
+        "public/*.{js,css}",
+        "test/*.tear.tsx",
+        "test/bombadil.ts",
+        "test/tear.vite.config.ts",
+      ],
       "ignoreDependencies": ["@vitest/browser-playwright", "playwright"],
     },
     // workers-types is loaded through tsconfig "types"; tests start the Worker through scripts/ocr-worker.ts.

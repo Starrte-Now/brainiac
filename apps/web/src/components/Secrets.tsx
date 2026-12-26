@@ -5,6 +5,7 @@ import { forgetSecret, listSecrets, POLICIES, saveSecret } from "../secrets.ts";
 import type { Policy, Secret, SecretInput } from "../secrets.ts";
 import { ApproveButton } from "./Approval.tsx";
 import { Art } from "./Art.tsx";
+import { ListLoading } from "./Loading.tsx";
 import { Pick } from "./Pick.tsx";
 import { useAutoAnimate } from "@formkit/auto-animate/react";
 import { LIST } from "../motion.ts";
@@ -255,7 +256,7 @@ export function Secrets() {
         </p>
       </header>
       {secrets === undefined ? (
-        <p className="empty late">Loading…</p>
+        <ListLoading label="Loading your secrets" />
       ) : secrets === null ? (
         <p className="empty">Your secrets load when you're online.</p>
       ) : (

@@ -1,30 +1,30 @@
 import {
   Archive,
-  CalendarBlank,
-  Files as FilesIcon,
   Keyboard,
   EnvelopeSimple,
   Key,
   MagnifyingGlass,
   PlugsConnected,
   SidebarSimple,
-  Stack,
   Trash,
   X,
 } from "@phosphor-icons/react";
-import { Link, useLocation, useMatch } from "@tanstack/react-router";
+import { Link, useLocation, useMatch, useMatches, useRouter } from "@tanstack/react-router";
+import type { AnyRoute } from "@tanstack/react-router";
 import { Toasts } from "../toast.tsx";
 import { MotionConfig } from "motion/react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Drawer, DrawerBackdrop, DrawerClose, DrawerContent, DrawerTitle } from "@ui-sdk/react/drawer";
 
 import { forgetSentBack, sentBack } from "../auth.ts";
 import { useMedia } from "../media.ts";
-import { BASE, PHONE } from "../motion.ts";
+import { BASE, PHONE, still } from "../motion.ts";
 import { tourOpen } from "../onboarding.ts";
 import { useHotkeys } from "../hotkeys.ts";
-import { notesOf, start, useRecord } from "../record.ts";
+import { notesOf, start, useOnline, useRecord } from "../record.ts";
+import type { Status } from "../record.ts";
+import { PLACES } from "../places.ts";
 import { useGlide } from "../tabrow.ts";
 import { followDevice } from "../theme.ts";
 import { viewed } from "../usage.ts";
@@ -41,12 +41,6 @@ import { Palette } from "./Palette.tsx";
 import { Say } from "./Say.tsx";
 import { Tree } from "./Tree.tsx";
 import { NeedsPlace, WaitsNav } from "./Waits.tsx";
-
-const PLACES = [
-  { to: "/", label: "Data", icon: Stack },
-  { to: "/files", label: "Files", icon: FilesIcon },
-  { to: "/diary", label: "Diary", icon: CalendarBlank },
-] as const;
 
 /** Where Account's own bar sends Find (apps/worker/src/auth/pages.ts): that page has nothing to look through. */
 const FIND = "#find";
@@ -114,18 +108,59 @@ function SignedOut() {
   );
 }
 
-export function Shell({
-  noteId,
-  fileId,
-  companyId,
-  children,
-}: {
-  readonly noteId?: string;
-  readonly fileId?: string;
-  readonly companyId?: string;
-  readonly children: ReactNode;
-}) {
+/** Long enough that a page opening, or a line that drops and comes straight back, says nothing. */
+const LOST_MS = 2500;
+
+/** Said once the record is out of reach for good, and not each time the tab tries again. */
+function Reach({ status }: { readonly status: Status }) {
+  const online = useOnline();
+  const [said, setSaid] = useState(false);
+  const lost = status === "offline" || status === "connecting";
+  useEffect(() => {
+    if (!lost) return;
+    const timer = setTimeout(() => setSaid(true), online ? LOST_MS : 0);
+    return () => {
+      clearTimeout(timer);
+      setSaid(false);
+    };
+  }, [lost, online]);
+  if (!lost || !said) return null;
+  return (
+    <span
+      className="status"
+      role="status"
+      title={status === "offline" ? "Your sensitive notes come in when you're online." : undefined}
+    >
+      {status === "offline" ? "Offline: this device's copy" : "Connecting…"}
+    </span>
+  );
+}
+
+/** The code of every page, asked for once the first one is up, so a press only ever has to draw. */
+function useEveryPage(up: boolean) {
+  const router = useRouter();
+  useEffect(() => {
+    if (!up) return;
+    const routes: ReadonlyArray<AnyRoute> = Object.values({ ...router.routesById });
+    const timer = setTimeout(() => {
+      // One that doesn't load now is asked for again by the press that needs it.
+      for (const route of routes) void Promise.resolve(router.loadRouteChunk(route)).catch(() => undefined);
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [router, up]);
+}
+
+export function Shell({ children }: { readonly children: ReactNode }) {
   const { status, client, files } = useRecord();
+  // The page on the screen. The one being gone to is known before that (`pathname`), and must not move this one.
+  const own = useMatches({ select: (matches) => matches.at(-1)?.pathname ?? "/" });
+  const note = useMatch({ from: "/n/$noteId", shouldThrow: false, select: ({ params }) => params.noteId });
+  const beside = useMatch({ from: "/", shouldThrow: false, select: ({ search }) => search.note });
+  const fileId = useMatch({
+    from: "/files/$fileId",
+    shouldThrow: false,
+    select: ({ params }) => params.fileId,
+  });
   const [drawer, setDrawer] = useState(false);
   const [palette, setPalette] = useState(() => location.hash === FIND);
   const [help, setHelp] = useState(false);
@@ -136,8 +171,15 @@ export function Shell({
   });
   const phone = useMedia(PHONE);
   const pathname = useLocation({ select: (location) => location.pathname });
-  // Its own address: the one being gone to is known while this page is still on the screen, and must not move it.
-  const own = useMatch({ strict: false, select: (match) => match.pathname });
+  const [over, setOver] = useState(pathname);
+  if (over !== pathname) {
+    // Whatever stood open over the last page, Back included.
+    setOver(pathname);
+    setDrawer(false);
+    setPalette(false);
+    setHelp(false);
+  }
+  useEveryPage(client !== undefined);
   // A note opened beside the list is a note seen.
   const address = useLocation({
     select: (location) => location.maskedLocation?.pathname ?? location.pathname,
@@ -146,19 +188,21 @@ export function Shell({
   const bar = useRef<HTMLElement>(null);
   useGlide(bar, "bar", pathname);
   const main = useRef<HTMLElement>(null);
-  useEffect(() => {
+  const shown = useRef<string>(undefined);
+  useLayoutEffect(() => {
     const element = main.current;
     if (!element) return;
-    // The page's first wave has steps. What comes later comes when it's asked for (motion.css).
-    element.dataset["wave"] = `${pathname} ${status}`;
+    // The first page takes over from the frame it was painted in. Each one gone to comes in as a wave (motion.css).
+    if (shown.current === undefined) still(element);
+    else if (shown.current !== own) delete element.dataset["still"];
+    shown.current = own;
+    // The page's first wave has steps. What comes later comes when it's asked for.
+    delete element.dataset["settled"];
     const timer = setTimeout(() => {
       element.dataset["settled"] = "";
     }, WAVE_MS);
-    return () => {
-      clearTimeout(timer);
-      delete element.dataset["settled"];
-    };
-  }, [pathname, status]);
+    return () => clearTimeout(timer);
+  }, [own]);
   useEffect(() => void start(), []);
   useEffect(followDevice, []);
   // Found once: coming back to this page later isn't asking again.
@@ -171,7 +215,7 @@ export function Shell({
     addEventListener("pagehide", leave);
     return () => removeEventListener("pagehide", leave);
   }, []);
-  // After start, whose session lets usage events begin; each page mounts its own Shell, so repeats are dropped there.
+  // After start, whose session lets usage events begin.
   useEffect(() => {
     if (status === "loading" || status === "signed-out") return;
     forgetSentBack();
@@ -189,7 +233,7 @@ export function Shell({
   if (status === "signed-out") return <SignedOut />;
   const side = (
     <>
-      <Tree notes={notesOf(client)} files={files} selected={noteId} onOpen={() => setDrawer(false)} />
+      <Tree notes={notesOf(client)} files={files} selected={note ?? beside} onOpen={() => setDrawer(false)} />
       <Files files={files} selected={fileId} onOpen={() => setDrawer(false)} />
       <CompanySide onOpen={() => setDrawer(false)} />
       <div className="side-links">
@@ -254,15 +298,7 @@ export function Shell({
             <CompanyPlaces />
           </nav>
           <div className="bar-end">
-            {status !== "live" && status !== "loading" && (
-              <span
-                className="status"
-                role="status"
-                title={status === "offline" ? "Your sensitive notes come in when you're online." : undefined}
-              >
-                {status === "offline" ? "Offline: this device's copy" : "Connecting…"}
-              </span>
-            )}
+            <Reach status={status} />
             <button
               type="button"
               className="find"
@@ -304,7 +340,7 @@ export function Shell({
           </button>
         </nav>
         {/* A file dropped goes in the person's own record, so never while a company's page is open. */}
-        {companyId === undefined && <DropAnywhere />}
+        {!own.startsWith("/c/") && <DropAnywhere />}
         <AddingDock shown={!/^\/files\/?$/.test(pathname)} />
         <Palette open={palette} onOpenChange={setPalette} onKeys={() => setHelp(true)} />
         <HotkeysHelp open={help} onOpenChange={setHelp} />

@@ -23,6 +23,8 @@ allowBuilds:
 overrides:
   miniflare>sharp: 0.35.5
   miniflare>undici: 7.30.1
+  # The browser the other browser tests already download, rather than a second one.
+  "@anomaly/tear-browser>playwright-core": 1.64.1
 patchedDependencies:
   # A Worker can't build code from strings: the fixed functions the Typst compiler builds that way, written out (apps/typst).
   "@myriaddreamin/typst-ts-web-compiler@0.7.0": patches/@myriaddreamin__typst-ts-web-compiler@0.7.0.patch

@@ -15,6 +15,7 @@ import type { ProposalItem } from "../record.ts";
 import { fieldLabel } from "../names.ts";
 import { ApproveButton, Plan } from "./Approval.tsx";
 import { Clear } from "./Clear.tsx";
+import { ListLoading } from "./Loading.tsx";
 import { noteTitle } from "./Palette.tsx";
 import { Say } from "./Say.tsx";
 import { Unfold } from "./Unfold.tsx";
@@ -365,28 +366,29 @@ export function Proposals() {
   const { status, proposals } = useRecord();
   const [list] = useAutoAnimate<HTMLUListElement>(LIST);
   const online = status === "live";
-  if (proposals === undefined || proposals === null)
+  if (proposals === undefined || proposals === null) {
+    const away = status === "offline" || status === "signed-out";
     return (
       <section className="proposals">
         <header className="pane-head">
           <h1>Proposals</h1>
-          <p className="muted">
-            {status === "offline" || status === "signed-out" ? (
-              "Proposals live in your record: they show when you're online."
-            ) : proposals === null ? (
-              <>
+          {away ? (
+            <p className="muted">Proposals live in your record: they show when you're online.</p>
+          ) : (
+            proposals === null && (
+              <p className="muted">
                 Proposals couldn't load.{" "}
                 <button type="button" onClick={() => void loadProposals()}>
                   Try again
                 </button>
-              </>
-            ) : (
-              "Loading…"
-            )}
-          </p>
+              </p>
+            )
+          )}
         </header>
+        {!away && proposals === undefined && <ListLoading label="Loading proposals" />}
       </section>
     );
+  }
   // Two versions of a note are the person's to pick between, one at a time, so they come first and in no group.
   const changes = proposals.filter(({ kind }) => kind === "change");
   // By who sent them, never by name: an agent chooses its own, and could take the laptop's.

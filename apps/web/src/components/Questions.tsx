@@ -7,6 +7,7 @@ import { choiceLabel } from "../names.ts";
 import { answer, questionsOf } from "../questions.ts";
 import { saveOnline, useRecord } from "../record.ts";
 import { Clear } from "./Clear.tsx";
+import { PageLoading } from "./Loading.tsx";
 import { useEmails } from "./Emails.tsx";
 import { noteTitle } from "./Palette.tsx";
 import { Say } from "./Say.tsx";
@@ -150,7 +151,12 @@ export function Questions() {
   const [saved, setSaved] = useState(false);
   const [list] = useAutoAnimate<HTMLUListElement>(LIST);
   const [now] = useState(Date.now);
-  if (!client) return <p className="empty">{status === "loading" ? "Loading…" : "No record yet."}</p>;
+  if (!client)
+    return status === "loading" ? (
+      <PageLoading label="Opening your questions" />
+    ) : (
+      <p className="empty">No record yet.</p>
+    );
   const open = questionsOf(client, manifest, now);
   const asked = all || open.some((q) => hash === q.id) ? open : askNow(open, now);
   const partial = (status !== "live" || !schemaLoaded) && (
@@ -165,10 +171,10 @@ export function Questions() {
   );
   // With part of the record still on its way, an empty list proves nothing yet.
   if (open.length === 0 && partial)
-    return (
-      <Clear title={status === "offline" ? "Nothing missing on this device." : "Looking for what's missing"}>
-        {status === "offline" && partial}
-      </Clear>
+    return status === "offline" ? (
+      <Clear title="Nothing missing on this device.">{partial}</Clear>
+    ) : (
+      <PageLoading label="Looking for what's missing" />
     );
   if (open.length === 0)
     return (
