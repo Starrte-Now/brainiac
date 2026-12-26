@@ -29,7 +29,8 @@ export function Ask() {
 export function Slips({ hands }: { readonly hands: ReadonlyArray<AtHand> }) {
   if (hands.length === 0) return null;
   return (
-    <ul className="slips" aria-label="Ready to copy">
+    // A new row for new cards: scores come in after the deadline, and the browser would stay scrolled to that one.
+    <ul key={hands.map(({ noteId }) => noteId).join()} className="slips" aria-label="Ready to copy">
       {hands.map(({ noteId, label, value, copies, said }) => (
         <li key={`${noteId}:${label}`} className="slip">
           <Link to="/n/$noteId" params={{ noteId }}>

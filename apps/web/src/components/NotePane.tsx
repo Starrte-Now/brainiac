@@ -118,12 +118,12 @@ export function NotePane({
             {/* A diary day is listed in the diary, not among the data. */}
             {data["type"] === "Diary" ? (
               <Link className="back" data-back to="/diary">
-                <ArrowLeft size={16} aria-hidden />
+                <ArrowLeft size={16} weight="bold" aria-hidden />
                 Diary
               </Link>
             ) : (
               <Link className="back" data-back to="/" hash={data["type"]}>
-                <ArrowLeft size={16} aria-hidden />
+                <ArrowLeft size={16} weight="bold" aria-hidden />
                 {groupLabel(data["type"])}
               </Link>
             )}

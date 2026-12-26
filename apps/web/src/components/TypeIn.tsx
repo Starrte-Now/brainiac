@@ -118,7 +118,8 @@ export function TypeIn() {
   const kind = kinds.find(({ type }) => type === picked);
   return (
     <section className="type-in">
-      <h1>What do you want to add?</h1>
+      <h1>Type it in</h1>
+      <p>What do you want to add?</p>
       <nav aria-label="Kinds" className="type-in-kinds">
         {kinds.map(({ type, label }) => (
           <Link

@@ -45,8 +45,10 @@ const ADD =
   "M228,128a12,12,0,0,1-12,12H140v76a12,12,0,0,1-24,0V140H40a12,12,0,0,1,0-24h76V40a12,12,0,0,1,24,0v76h76A12,12,0,0,1,228,128Z";
 const FIND =
   "M232.49,215.51,185,168a92.12,92.12,0,1,0-17,17l47.53,47.54a12,12,0,0,0,17-17ZM44,112a68,68,0,1,1,68,68A68.07,68.07,0,0,1,44,112Z";
-const HEADER = `<nav aria-label="Main">${PLACES.map(({ to, label }) => `<a href="${to}">${label}</a>`).join("")}</nav><span class="tools"><a href="/#find">Find anything</a><a class="add" href="/#add">${icon(ADD)}Add</a></span>`;
-const BACK = `<a class="back" href="/settings">${icon("M165.66,202.34a8,8,0,0,1-11.32,11.32l-80-80a8,8,0,0,1,0-11.32l80-80a8,8,0,0,1,11.32,11.32L91.31,128Z")}Settings</a>`;
+const YOU =
+  "M230.92,212c-15.23-26.33-38.7-45.21-66.09-54.16a72,72,0,1,0-73.66,0C63.78,166.78,40.31,185.66,25.08,212a8,8,0,1,0,13.85,8c18.84-32.56,52.14-52,89.07-52s70.23,19.44,89.07,52a8,8,0,1,0,13.85-8ZM72,96a56,56,0,1,1,56,56A56.06,56.06,0,0,1,72,96Z";
+const HEADER = `<nav aria-label="Main">${PLACES.map(({ to, label }) => `<a href="${to}">${label}</a>`).join("")}</nav><span class="tools"><a href="/#find">${icon(FIND)}Find anything</a><a class="add" href="/#add">${icon(ADD)}Add</a></span><a class="corner" href="/settings" aria-label="Settings">${icon(YOU)}</a>`;
+const BACK = `<a class="back" href="/settings">${icon("M228,128a12,12,0,0,1-12,12H69l51.52,51.51a12,12,0,0,1-17,17l-72-72a12,12,0,0,1,0-17l72-72a12,12,0,0,1,17,17L69,116H216A12,12,0,0,1,228,128Z")}Settings</a>`;
 /** Add stands in the middle, where the diary is not: on a phone Home leads there. */
 const TABS = `<nav class="tabs" aria-label="Main, at the bottom"><div>${PLACES.map((place) =>
   "icon" in place ? `<a href="${place.to}">${icon(place.icon)}${place.label}</a>` : "",
@@ -85,10 +87,11 @@ body{margin:0;min-height:100dvh;display:flex;flex-direction:column;font:16px/1.5
 [data-theme=white] body{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .27 0 0 0 0 .12 0 0 0 .055 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E")}
 header,footer{display:flex;align-items:center;padding:12px max(24px,50% - 656px)}
 header a{display:flex;align-items:center;gap:9px;min-height:44px;font:600 20px var(--display);letter-spacing:-.03em;color:inherit;text-decoration:none}header svg{width:30px;height:30px}
-header nav{display:flex;margin-left:10px}header nav a{padding:0 15px;border-radius:99px;font:500 16px "Funnel Sans Variable",system-ui,sans-serif;letter-spacing:0;color:var(--muted)}header nav a:hover{color:var(--fg)}.tools{display:flex;gap:8px;margin-left:auto}header .tools a{padding:0 16px;border-radius:99px;font:500 16px "Funnel Sans Variable",system-ui,sans-serif;letter-spacing:0;color:var(--muted);background:var(--raised)}header .tools .add{gap:7px;padding-left:14px;font-weight:600;color:var(--on-accent);background:var(--accent)}header .tools svg{width:17px;height:17px}
+header nav{display:flex;margin-left:10px}header nav a{padding:0 15px;border-radius:99px;font:500 16px "Funnel Sans Variable",system-ui,sans-serif;letter-spacing:0;color:var(--muted)}header nav a:hover{color:var(--fg)}.tools{display:flex;gap:8px;margin-left:auto}header .tools a{padding:0 16px;border-radius:99px;font:500 16px "Funnel Sans Variable",system-ui,sans-serif;letter-spacing:0;color:var(--muted);background:var(--raised)}header .tools .add{gap:7px;padding-left:14px;font-weight:600;color:var(--on-accent);background:var(--accent)}header .tools svg{width:17px;height:17px}header .tools a{gap:9px}header .corner{justify-content:center;width:44px;color:var(--muted)}header .corner svg{width:24px;height:24px}
 main{width:100%;max-width:calc(36rem + 32px);margin:clamp(1.5rem,8vh,6rem) auto 4rem;padding:0 16px}
 footer{margin-top:auto;justify-content:flex-end;font-size:15px}footer a{color:var(--faint);text-decoration:none}
-main>.back{display:inline-flex;align-items:center;gap:6px;min-height:44px;margin-bottom:10px;color:var(--muted);font-weight:500;text-decoration:none}main>.back:hover{color:var(--fg)}.back svg{width:16px;height:16px}
+.in main{max-width:calc(36rem + 48px);margin:clamp(18px,5vh,56px) auto 4rem max(0px,50% - 474px);padding:0 24px}
+main>.back{display:inline-flex;align-items:center;gap:7px;min-height:44px;margin:-14px 0 6px;color:var(--muted);font-weight:500;text-decoration:none}main>.back:hover{color:var(--fg)}.back svg{width:16px;height:16px}
 h1{font:600 clamp(42px,6vw,76px)/.98 var(--display);letter-spacing:-.045em;text-wrap:balance;margin:0 0 34px}h1 span{display:block}
 h2{font-size:22px;font-weight:600;letter-spacing:-.015em;margin:0 0 8px}a{color:var(--accent)}:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 form,section{margin:0 0 2.2rem}label{display:block;font-size:15px;font-weight:500;color:var(--muted)}
@@ -110,14 +113,14 @@ details{padding:.5rem 0;border-bottom:1px solid var(--line)}summary{min-height:4
 @keyframes fade{from{opacity:0}}
 @keyframes arrive{from{opacity:0;translate:0 10px}}@keyframes no{20%{translate:-5px}45%{translate:4px}70%{translate:-2px}}main>*{animation:arrive .32s var(--ease) .12s backwards}main>:nth-child(1){animation-delay:0s}main>:nth-child(2){animation-delay:.05s}main>:nth-child(3){animation-delay:.09s}main>#error:not(:empty){animation:no .34s ease}
 .tabs{display:none}
-@media (max-width:760px){header :is(nav,.tools){display:none}body:has(.tabs){--tabs-h:calc(62px + max(14px,env(safe-area-inset-bottom)));padding-bottom:var(--tabs-h)}
+@media (max-width:760px){header :is(nav,.tools){display:none}header .corner{margin-left:auto}body:has(.tabs){--tabs-h:calc(62px + max(14px,env(safe-area-inset-bottom)));padding-bottom:var(--tabs-h)}
 .tabs{position:fixed;inset:auto 0 0;z-index:10;display:flex;gap:10px;height:var(--tabs-h);padding:0 14px max(14px,env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--bg) 70%);pointer-events:none}
 .tabs>*{background:var(--input);box-shadow:0 0 0 1px var(--line-2),0 10px 30px var(--shadow);pointer-events:auto}.tabs>div{display:flex;flex:1;min-width:0;padding:4px;border-radius:99px}
 .tabs a{display:flex;align-items:center;justify-content:center;text-decoration:none}.tabs div .add{color:var(--on-accent)!important;background:var(--accent)}.tabs div a{flex:1;flex-direction:column;gap:4px;min-width:0;border-radius:99px;color:var(--muted);font-size:12px;font-weight:600;line-height:1}.tabs svg{width:23px;height:23px}
 .tabs .find{flex:none;width:62px;border-radius:50%;color:var(--fg)}.tabs .find svg{width:25px;height:25px}}
 @media (max-width:359px){.tabs div a{font-size:11px}}
-@media (max-width:600px){header,footer{padding:16px}main{margin-top:2.25rem}}@media (prefers-reduced-motion:reduce){button,summary::before{transition:none}main>*,main>#error:not(:empty){animation:fade .18s ease backwards}}
-${styles}</style></head><body><header><a href="/">${MARK}Kipi</a>${places ? HEADER : ""}</header>
+@media (max-width:760px){.in main{padding:0 16px}}@media (max-width:600px){header,footer{padding:16px}main{margin-top:2.25rem}}@media (prefers-reduced-motion:reduce){button,summary::before{transition:none}main>*,main>#error:not(:empty){animation:fade .18s ease backwards}}
+${styles}</style></head><body${places ? ' class="in"' : ""}><header>${places ? `<a href="/" aria-label="Home">${MARK}</a>` : `<a href="/">${MARK}Kipi</a>`}${places ? HEADER : ""}</header>
 <main>${places ? BACK : ""}<h1>${heading}</h1>${body}<p id="error" role="alert"></p></main>
 <footer><a href="https://github.com/Starrte-Now/kipi">GitHub</a></footer>${places ? TABS : ""}
 <script src="/auth.js"></script>

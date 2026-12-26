@@ -129,7 +129,7 @@ export function typedNote(
     const value = values[name] ?? "";
     if (value === "") {
       if (optional) continue;
-      return { field: name, problem: `${label} is needed.` };
+      return { field: name, problem: `Fill in “${label}” first.` };
     }
     if (name === TEXT) continue;
     // Half of Europe writes 8,5.

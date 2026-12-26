@@ -94,7 +94,7 @@ function Inside({
   return (
     <section className="overview" data-peek={peek || undefined} data-wide={wide || undefined}>
       <Link to="/" className="back" data-back>
-        <ArrowLeft size={18} weight="bold" aria-hidden />
+        <ArrowLeft size={16} weight="bold" aria-hidden />
         Home
       </Link>
       <header className="record-head">

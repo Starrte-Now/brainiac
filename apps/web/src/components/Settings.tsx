@@ -1,4 +1,4 @@
-import { ArrowUpRight, CaretLeft, CaretRight } from "@phosphor-icons/react";
+import { ArrowLeft, ArrowUpRight, CaretRight } from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 
@@ -22,7 +22,7 @@ const Opens = () => <CaretRight size={16} aria-hidden />;
 export function SettingsBack() {
   return (
     <Link to="/settings" className="back" data-back>
-      <CaretLeft size={16} aria-hidden />
+      <ArrowLeft size={16} weight="bold" aria-hidden />
       Settings
     </Link>
   );
