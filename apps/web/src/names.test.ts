@@ -64,7 +64,7 @@ describe("what a file probably is", () => {
 
 it("says who can see a file without the checks' own words", () => {
   expect(whoSees(file({ class: "vault", findings: ["mrz"] }))).toMatch(/^In your vault\..*passport or ID/);
-  expect(whoSees(file())).toBe("Only you can see it until you say what it is.");
+  expect(whoSees(file())).toBe("Only you can see this for now.");
 });
 
 it("names fields the way people do", () => {

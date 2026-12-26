@@ -25,7 +25,7 @@ import { PageLoading } from "./Loading.tsx";
 import { FirstNeed } from "./NeedsYou.tsx";
 import { Peek } from "./Peek.tsx";
 import { proofOf } from "./Proof.tsx";
-import { countOf, plural, quiet, Rows, titleLeft } from "./Rows.tsx";
+import { plural, Rows, titleLeft, trustOf } from "./Rows.tsx";
 import type { Reading } from "./Rows.tsx";
 import { MissingFromSearch } from "./SearchGap.tsx";
 import { Timeline } from "./Timeline.tsx";
@@ -133,12 +133,7 @@ function Kind({
       items.find((item) => proofOf(client, files, item.noteId, byId.get(item.noteId)?.data ?? {}))) ??
     items[0];
   return (
-    <Inside
-      title={groupLabel(type)}
-      // How many there are is on its tab, when it has one.
-      about={items.every(quiet) || kinds.length === 1 ? countOf(items) : undefined}
-      peek={wide && shown !== undefined}
-    >
+    <Inside title={groupLabel(type)} about={trustOf(items)} peek={wide && shown !== undefined}>
       {kinds.length > 1 && <KindTabs kinds={kinds} here={type} />}
       {type === "Profile" && (
         <span className="group-action">

@@ -26,15 +26,16 @@ On a kind's page and the timeline, press an item and it opens beside the list, w
 
 On a wide screen, the page that proves an item shows beside a kind's list as you point at it. An item with no page shows what its note says.
 
-Each line is the item's name, its details and its value. A long name is cut to one line: point at it to read the whole of it. Only what needs you has a mark. When a kind has nothing left to check, its page says **all checked**.
+Each line is the item's name, its details and its value. A long name is cut to one line: point at it to read the whole of it. A kind's page says in words how much of it you've checked. Only a line with something to look into has a mark:
 
-| Mark                                          | Meaning                                                        |
-| --------------------------------------------- | -------------------------------------------------------------- |
-| **No mark**                                   | You marked the shown values correct at this version.           |
-| **Looks wrong**                               | A check found something that disagrees. It names the evidence. |
-| **Not checked or not proven**                 | Nobody checked it yet, or nothing in your record backs it.     |
-| **Checked over a year ago, or expiring soon** | Check it again.                                                |
-| **Conflicts with another note**               | Two notes about the same item say different things.            |
+| Mark                                          | Meaning                                                                        |
+| --------------------------------------------- | ------------------------------------------------------------------------------ |
+| **No mark**                                   | Nothing is wrong with it. The note itself says **Checked** or **Not checked**. |
+| **Looks wrong**                               | A check found something that disagrees. It names the evidence.                 |
+| **Checked over a year ago, or expiring soon** | Check it again.                                                                |
+| **Conflicts with another note**               | Two notes about the same item say different things.                            |
+
+Every note says under its name whether it's checked. When it isn't, **It's right** checks it there.
 
 When something looks wrong or two notes disagree, a line on **Home** says so and leads to it.
 

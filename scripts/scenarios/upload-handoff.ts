@@ -29,7 +29,7 @@ async function fileFor(agent: Agent, id: string) {
   return notes[0]?.["file"];
 }
 
-const yourClaude = (page: Page) => page.getByRole("region", { name: "Your Claude" });
+const yourClaude = (page: Page) => page.getByRole("region", { name: "Your AI" });
 
 async function expectOriginal(page: Page, expected: Locator) {
   const dialog = page.getByRole("dialog");

@@ -151,17 +151,17 @@ it("cuts a long name to one line, and opens it over the rows below without movin
   await expect.poll(height).toBe(closed);
 });
 
-it("marks only what isn't checked, and says when a whole kind is", async () => {
+it("says in words how much of a kind is checked, and marks no line for only not being", async () => {
   const checked = `verified: {by: human, at: ${isoDay()}, rev: 3, fields: [], body: true}\n`;
   const first = piano(id(1), "facts/one.md", "Piece one", checked);
   withNotes(first, piano(id(2), "facts/two.md", "Piece two"));
   await using screen = await kindPage("Fact");
   await expect.element(screen.getByRole("listitem").first()).toBeVisible();
-  expect(screen.container.querySelectorAll(".item .mark-icon svg")).toHaveLength(1);
-  await expect.element(screen.getByText("all checked")).not.toBeInTheDocument();
+  expect(screen.container.querySelectorAll(".item .mark-icon svg")).toHaveLength(0);
+  await expect.element(screen.getByText("1 not checked")).toBeVisible();
   withNotes(first);
   await screen.rerender(<Overview />);
-  await expect.element(screen.getByText("1 · all checked")).toBeVisible();
+  await expect.element(screen.getByText("All checked")).toBeVisible();
   await expect.element(screen.getByRole("img", { name: "Checked", exact: true })).toBeInTheDocument();
   await expect.poll(() => screen.container.querySelectorAll(".item .mark-icon")).toHaveLength(0);
 });
@@ -395,21 +395,24 @@ it("opens an item from anywhere in the row that lights up, not only from its wor
     expect(document.elementFromPoint(x, y)?.closest("a"), `${x}, ${y}`).toBe(link);
 });
 
-it("offers Move, Privacy and Delete as buttons at the end of a note", async () => {
+it("has Move, Privacy and Delete in a menu beside what the note is", async () => {
   const { screen, line, title } = await beside();
   await using _ = screen;
   await line("Piece 0").click();
   await expect.element(title("Piece 0")).toBeVisible();
-  const manage = screen.getByRole("region", { name: "Manage this note" });
-  const move = manage.getByRole("button", { name: "Move", exact: true }).first();
-  await expect.element(manage.getByRole("button", { name: "Delete" })).toBeVisible();
-  await expect.element(manage.getByLabelText("Folder")).not.toBeInTheDocument();
-  await move.click();
-  await expect.element(move).toHaveAttribute("aria-expanded", "true");
-  await expect.element(manage.getByText("Kept at facts/piano-0.md")).toBeVisible();
-  await manage.getByRole("button", { name: "Privacy" }).click();
-  await expect.element(move).toHaveAttribute("aria-expanded", "false");
-  await expect.element(manage.getByRole("button", { name: "Make sensitive" })).toBeInViewport({ ratio: 1 });
+  const more = page.getByRole("button", { name: "More" });
+  await expect.element(more).toBeInViewport({ ratio: 1 });
+  await more.click();
+  await expect.element(page.getByRole("menuitem", { name: "Delete" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Move" }).click();
+  await expect.element(screen.getByText("Kept at facts/piano-0.md")).toBeInViewport({ ratio: 1 });
+  await more.click();
+  await page.getByRole("menuitem", { name: "Privacy" }).click();
+  await expect.element(screen.getByText("Kept at facts/piano-0.md")).not.toBeInTheDocument();
+  await expect.element(screen.getByRole("button", { name: "Make sensitive" })).toBeInViewport({ ratio: 1 });
+  await more.click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  await expect.element(page.getByRole("alertdialog", { name: "Delete Piece 0?" })).toBeVisible();
 });
 
 it("stays where it is when its only note is deleted before the record has connected", async () => {

@@ -185,6 +185,7 @@ const Handoff = type({
 });
 const Activity = type({
   connected: "boolean",
+  "allowed?": "boolean",
 });
 const Fill = type({
   id: "string",

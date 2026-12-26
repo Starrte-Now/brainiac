@@ -95,5 +95,20 @@ it("withdraws access controls offline and reads current permissions on reconnect
   await expect.element(screen.getByText(/once you're online/)).toBeVisible();
   vi.mocked(useRecord).mockReturnValue(live);
   await screen.rerender(<AgentAccess noteId={NOTE} file={file} />);
-  await expect.element(screen.getByText(/No agent is connected/)).toBeVisible();
+  await expect.element(screen.getByRole("link", { name: "Connect Claude" })).toBeVisible();
+});
+
+it("says nothing of an AI to someone who has none, but that one could help", async () => {
+  vi.mocked(api).mockResolvedValue(Response.json({ ...view("done"), connections: [] }));
+  holding([file]);
+  await using screen = await render(
+    <AgentAccess noteId={NOTE} file={file}>
+      <button type="button">Let your AI see it</button>
+    </AgentAccess>,
+  );
+  await expect
+    .element(screen.getByRole("link", { name: "Connect Claude" }))
+    .toHaveAttribute("href", "/account#with-claude");
+  await expect.element(screen.getByRole("button", { name: "Let your AI see it" })).not.toBeInTheDocument();
+  await expect.element(screen.getByText("Text read")).not.toBeInTheDocument();
 });

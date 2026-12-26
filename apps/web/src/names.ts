@@ -185,8 +185,9 @@ const FOUND = new Map([
   ["card", "a card number"],
 ]);
 
-/** Who can see a file, in one sentence a person can act on. */
-export function whoSees(file: FileItem): string {
+/** Who can see a file, in one sentence a person can act on. With no AI allowed in, there's nobody else to speak of. */
+export function whoSees(file: FileItem, alone = false): string {
+  if (alone && file.class !== "vault") return "Only you can see this.";
   if (file.shared && !file.unreadable)
     return file.text === "searched"
       ? "Your Claude can see this and search its text, because you let it."
@@ -197,13 +198,13 @@ export function whoSees(file: FileItem): string {
   }
   if (file.class === "unclassified")
     return file.text === "searched"
-      ? "Only you can open it. Its text can be searched by you, and by agents you let see sensitive notes."
+      ? "Only you can open it. You can search its text, and so can an AI you let see sensitive notes."
       : file.confirmed
-        ? "Only you can open it. Kipi can't read every part of it, so no agent sees it."
-        : "Only you can see it until you say what it is.";
+        ? "Only you can open it. Kipi can't read all of it, so no AI sees it."
+        : "Only you can see this for now.";
   return file.class === "sensitive"
-    ? "You can see this, and agents you let see sensitive notes."
-    : "You can see this, and agents you share it with.";
+    ? "You can see this, and so can an AI you let see sensitive notes."
+    : "You can see this, and so can an AI you share it with.";
 }
 
 export const fileSize = (bytes: number) =>

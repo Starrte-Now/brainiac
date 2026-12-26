@@ -3,10 +3,12 @@ import type { Fields } from "@kipi/core";
 import { ArrowLeft } from "@phosphor-icons/react";
 import { Link, useLocation } from "@tanstack/react-router";
 import { useState } from "react";
+import type { ReactNode } from "react";
 import { Skeleton } from "skullet/react";
 
-import { fieldsOf, typeLabel, typeSpec } from "../fields.ts";
-import { groupLabel, nameOf } from "../names.ts";
+import { fieldsOf, typeSpec } from "../fields.ts";
+import { groupLabel, kindName, nameOf } from "../names.ts";
+import { useAi } from "../offer.ts";
 import { arriving, fileOf, OFFLINE_SENSITIVE, useRecord } from "../record.ts";
 import { AgentAccess } from "./AgentAccess.tsx";
 import { BodyEditor } from "./BodyEditor.tsx";
@@ -15,7 +17,8 @@ import { DeletedLink } from "./DeleteNote.tsx";
 import { CheckProfiles, NoteDrift } from "./Drift.tsx";
 import { DOCUMENT_DETAILS, FieldForm } from "./FieldForm.tsx";
 import { FileFacts, FileView, KindForm, ShareForm, showable } from "./FilePane.tsx";
-import { NoteActions } from "./NoteActions.tsx";
+import { useNoteActions } from "./NoteActions.tsx";
+import { NoteState } from "./NoteState.tsx";
 import { Say } from "./Say.tsx";
 import { Proof, proofOf } from "./Proof.tsx";
 import { Requirements } from "./Requirements.tsx";
@@ -57,6 +60,40 @@ function NoteLoading() {
   );
 }
 
+const sentence = (type: string) => {
+  const name = kindName(type);
+  return name.charAt(0).toUpperCase() + name.slice(1);
+};
+
+/** What the note is and how far to trust it, with what can be done to it as a whole at the end of the same line. */
+function NoteHead({
+  kind,
+  children,
+  ...note
+}: Parameters<typeof useNoteActions>[0] & { readonly kind: string; readonly children: ReactNode }) {
+  const actions = useNoteActions(note);
+  return (
+    <>
+      <div className="note-line">
+        <span className="badge">{kind}</span>
+        {note.remote?.class === "sensitive" && (
+          <button
+            type="button"
+            className="badge sensitive"
+            title="Who can see this note"
+            onClick={() => actions?.choose("privacy")}
+          >
+            Sensitive
+          </button>
+        )}
+        {children}
+        {actions?.menu}
+      </div>
+      {actions?.panel}
+    </>
+  );
+}
+
 export function NotePane({
   noteId,
   onDeleted,
@@ -66,6 +103,7 @@ export function NotePane({
   readonly onDeleted?: () => void;
 }) {
   const { client, manifest, status, files, proposals } = useRecord();
+  const alone = useAi()?.allowed === false;
   const [on, setOn] = useState<{ noteId: string; field: string; value: string }>();
   const [deleted, setDeleted] = useState(false);
   const left = useLocation({ select: (location) => location.pathname === "/" });
@@ -140,10 +178,25 @@ export function NotePane({
             disabled={readOnly}
           />
         )}
-        <span className="badge">
-          {typeof data["type"] === "string" ? typeLabel(data["type"]) : "No type"}
-        </span>
-        {remote.class === "sensitive" && <span className="badge sensitive">sensitive</span>}
+        <NoteHead
+          key={`head:${noteId}`}
+          client={client}
+          noteId={noteId}
+          title={title}
+          remote={remote}
+          file={file}
+          online={status === "live"}
+          kind={typeof data["type"] === "string" ? sentence(data["type"]) : "No type"}
+          onDeleted={
+            onDeleted &&
+            (() => {
+              setDeleted(true);
+              onDeleted();
+            })
+          }
+        >
+          <NoteState noteId={noteId} data={data} raw={raw} />
+        </NoteHead>
         <SyncState client={client} noteId={noteId} />
         {waiting > 0 && (
           <Link className="sync-state waits" to="/today">
@@ -155,7 +208,7 @@ export function NotePane({
         {readOnly && <p className="sync-state warn">{OFFLINE_SENSITIVE}</p>}
         {data["type"] === "Profile" && <CheckProfiles />}
         <NoteDrift client={client} manifest={manifest} noteId={noteId} />
-        {file && <FileFacts file={file} />}
+        {file && <FileFacts file={file} alone={alone} />}
       </header>
       <div className="note-grid">
         <div className="note-main">
@@ -185,25 +238,15 @@ export function NotePane({
             onPoint={(field, value) => setOn({ noteId, field, value })}
           />
           <BodyEditor key={`body:${noteId}`} client={client} noteId={noteId} readOnly={readOnly} />
-          {file && showable(file) && (file.shared || (file.pageImages !== "pending" && !file.unreadable)) && (
-            <ShareForm file={file} />
+          {file && (
+            <AgentAccess key={noteId} noteId={noteId} file={file}>
+              {!file.shared && showable(file) && file.pageImages !== "pending" && !file.unreadable && (
+                <ShareForm file={file} />
+              )}
+            </AgentAccess>
           )}
-          {file && <AgentAccess key={noteId} noteId={noteId} file={file} />}
-          <NoteActions
-            key={`actions:${noteId}`}
-            client={client}
-            noteId={noteId}
-            title={title}
-            remote={remote}
-            file={file}
-            online={status === "live"}
-            {...(onDeleted && {
-              onDeleted: () => {
-                setDeleted(true);
-                onDeleted();
-              },
-            })}
-          />
+          {/* Letting an AI see it holds until it's taken back, connected or not, so the way back is always here. */}
+          {file?.shared && <ShareForm file={file} />}
         </div>
         {file ? (
           <FileView file={file} mark={pressed?.value} />

@@ -281,7 +281,7 @@ export const connectionCases: Record<string, Case> = {
     ok("connection" in restrict(sql, author.id, { selection: { notes: [], folders: [], types: [] } }));
     equal(onboardingActivity(sql).observed, false);
     disconnect(sql, author.id);
-    same(onboardingActivity(sql), { connected: true, observed: false, project: null });
+    same(onboardingActivity(sql), { connected: true, allowed: true, observed: false, project: null });
   },
   "a new connection starts at propose, without the sensitive scope, with a 3-day hold": (sql) => {
     migrate(sql);
