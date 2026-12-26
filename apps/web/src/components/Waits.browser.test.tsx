@@ -6,7 +6,8 @@ import { loadPlans } from "../approve.ts";
 import { ask } from "../ask.ts";
 import { useRecord } from "../record.ts";
 import type { ProposalItem } from "../record.ts";
-import { NeedsPlace, WaitsNav } from "./Waits.tsx";
+import { Today } from "./Today.tsx";
+import { NeedsPlace } from "./Waits.tsx";
 
 vi.mock(import("../ask.ts"), async (original) => ({ ...(await original()), ask: vi.fn() }));
 vi.mock(import("../record.ts"), async (original) => ({ ...(await original()), useRecord: vi.fn() }));
@@ -60,11 +61,11 @@ beforeEach(() => answers([], { companies: [], invites: [] }));
 const both = (
   <>
     <NeedsPlace here={false} />
-    <WaitsNav />
+    <Today />
   </>
 );
 
-it("counts what waits for an answer wherever it is decided, and leads to each kind", async () => {
+it("counts what waits for an answer wherever it is decided, and has all of it on one page", async () => {
   withRecord([PIANO], [change("a"), change("b")]);
   answers([PLAN], COMPANIES);
   await using screen = await render(both);
@@ -72,14 +73,17 @@ it("counts what waits for an answer wherever it is decided, and leads to each ki
   await expect
     .element(screen.getByRole("link", { name: "Needs you: 6 waiting" }))
     .toHaveAttribute("href", "/today");
+  await expect.element(screen.getByRole("heading", { name: "Waiting for your answer 6" })).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "Approve with your passkey" })).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "Accept both" })).toBeVisible();
   for (const [name, href] of [
-    ["1 approval", "/approvals"],
-    ["2 proposals", "/proposals"],
     ["Invite to Initech", "/join?invite=inv-1"],
     ["2 at Acme Robotics", "/c/acme"],
-    ["1 value to check", "/values"],
-  ] as const)
-    await expect.element(screen.getByRole("link", { name })).toHaveAttribute("href", href);
+  ] as const) {
+    const line = screen.getByText(name).element().parentElement;
+    expect(line?.querySelector("a")?.getAttribute("href")).toBe(href);
+  }
+  await expect.element(screen.getByRole("button", { name: /^Check the rest when you like 1/ })).toBeVisible();
   await expect.element(screen.getByRole("link", { name: /Globex/ })).not.toBeInTheDocument();
 });
 
@@ -91,7 +95,7 @@ it("stops counting an approval as soon as the record says it's settled", async (
   answers([], { companies: [], invites: [] });
   await loadPlans();
   await expect.element(screen.getByRole("link", { name: "Needs you", exact: true })).toBeVisible();
-  await expect.element(screen.getByRole("navigation", { name: "What needs you" })).not.toBeInTheDocument();
+  await expect.element(screen.getByRole("heading", { name: "Nothing needs you." })).toBeVisible();
 });
 
 it("leads to an edit the record turned down, which only its own note used to say", async () => {
@@ -100,7 +104,8 @@ it("leads to an edit the record turned down, which only its own note used to say
     { change: { kind: "delete", base: 3 }, reason: "This note is too long" },
   ]);
   await using screen = await render(both);
+  await expect.element(screen.getByText("1 edit not saved")).toBeVisible();
   await expect
-    .element(screen.getByRole("link", { name: "1 edit not saved" }))
+    .element(screen.getByRole("link", { name: "See it" }))
     .toHaveAttribute("href", `/n/${PIANO.id}`);
 });

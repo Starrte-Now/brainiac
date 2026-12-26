@@ -30,12 +30,11 @@ const GROUPS = [
     keys: [
       [["a"], "Add"],
       [["e"], "Edit, answer or write"],
-      [["y"], "Correct, accept or approve"],
+      [["y"], "It's right, accept or approve"],
       [["x"], "Reject"],
-      [["s"], "Skip, or later"],
-      [["n"], "Not sure, in review"],
-      [["f"], "Apply the fix, in review"],
-      [["u"], "Undo, in review"],
+      [["s"], "Later, in a check"],
+      [["f"], "Apply the fix, in a check"],
+      [["u"], "Undo, in a check"],
     ],
   },
 ] as const;

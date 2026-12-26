@@ -26,7 +26,7 @@ import { Mark } from "./Mark.tsx";
 import { Palette } from "./Palette.tsx";
 import { Say } from "./Say.tsx";
 import { IN_SETTINGS, SettingsBack } from "./Settings.tsx";
-import { NeedsPlace, WaitsNav } from "./Waits.tsx";
+import { NeedsBack, NeedsPlace } from "./Waits.tsx";
 
 /** Where Account's own bar sends Find (apps/worker/src/auth/pages.ts): that page has nothing to look through. */
 const FIND = "#find";
@@ -35,7 +35,9 @@ const ADD = "#add";
 /** By now the last part of a page has come in. */
 const WAVE_MS = 700;
 
-/** Where what waits is decided. Each of these pages leads to the others. */
+/** One thing from Needs you on a page of its own. */
+const CARD = /^\/(?:review|approvals)/;
+/** Where what waits is decided. The addresses it used to be split over still lead there. */
 const DECIDING = /^\/(?:today|review|values|questions|proposals|approvals)/;
 
 /** Home is the data. Notes and what's behind them sit under it. */
@@ -256,7 +258,7 @@ export function Shell({ children }: { readonly children: ReactNode }) {
           </div>
         </header>
         <main ref={main} className="main">
-          {DECIDING.test(own) && <WaitsNav />}
+          {CARD.test(own) && <NeedsBack />}
           {IN_SETTINGS.test(own) && <SettingsBack />}
           <OpenFind value={() => setPalette(true)}>{children}</OpenFind>
         </main>

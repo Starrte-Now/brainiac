@@ -123,6 +123,16 @@ export const groupRank = (type: string) => {
 export const groupLabel = (type: string) =>
   GROUPS[type] ?? many(type.replaceAll(/(?<=[a-z])(?=[A-Z])/g, " "));
 
+const NAMES: Readonly<Record<string, string>> = {
+  Role: "job",
+  Education: "degree",
+  IdDocument: "ID",
+  Fact: "note",
+};
+/** One of a kind, in the middle of a sentence: a new job, a new test score. */
+export const kindName = (type: string) =>
+  NAMES[type] ?? (type.replaceAll(/(?<=[a-z])(?=[A-Z])/g, " ").toLowerCase() || "note");
+
 const SPELLED = new Map([
   ["cgpa", "CGPA"],
   ["gpa", "GPA"],

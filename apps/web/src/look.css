@@ -263,35 +263,6 @@ select:focus {
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
-.waits {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.main > .waits {
-  justify-content: center;
-  padding: 10px 24px 0;
-}
-.needs-you .waits {
-  flex: 1 1 100%;
-}
-.waits a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0 14px;
-  border-radius: 99px;
-  color: var(--fg-muted);
-  font-weight: 500;
-  text-decoration: none;
-}
-.needs-you .waits a,
-.waits a:hover,
-.waits a[aria-current="page"] {
-  color: var(--fg);
-  background: var(--bg-raised);
-}
-
 /* Whose record is open, and the others signed in on this browser. */
 .initial {
   display: grid;
@@ -450,49 +421,6 @@ select:focus {
 .review.done h1 {
   margin: 0;
   font-size: clamp(44px, 6.4vw, 100px);
-}
-.today {
-  max-width: 860px;
-  margin: 0 auto 0 var(--column);
-  padding: clamp(28px, 9vh, 110px) var(--gutter) 60px;
-}
-.today .one {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.today .question,
-.today .proposal,
-.today .approval {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-}
-.today .question > label,
-.today .what {
-  display: block;
-  margin: 10px 0 18px;
-  font: 600 clamp(38px, 5.4vw, 80px) / 1 var(--display);
-  letter-spacing: -0.045em;
-  text-wrap: balance;
-}
-.today .what a {
-  color: inherit;
-  text-decoration-thickness: 2px;
-}
-.today .answer,
-.today .decide {
-  margin-top: 30px;
-  gap: 8px;
-}
-.today .question .answer input:not([type="checkbox"]),
-.today .question .answer select {
-  flex: 1 1 100%;
-  min-height: 64px;
-  margin-bottom: 10px;
-  padding: 0 18px;
-  font-size: 24px;
 }
 .after {
   display: flex;
@@ -979,9 +907,8 @@ select:focus {
 }
 
 /* The pages that hold every one of a kind */
-.questions,
-.approvals,
-.proposals,
+.main > .approvals,
+.needs,
 .secrets,
 .emails,
 .settings,
@@ -991,8 +918,7 @@ select:focus {
   margin: 0 auto 0 var(--column);
   padding: 0 0 80px;
 }
-:is(.questions, .approvals, .proposals, .secrets, .emails, .settings, .recently-deleted, .backup)
-  > .pane-head {
+:is(.approvals, .needs, .secrets, .emails, .settings, .recently-deleted, .backup) > .pane-head {
   padding-inline: var(--gutter);
 }
 .review.done .row {
@@ -1028,98 +954,6 @@ select:focus {
 }
 .empty {
   padding: 60px 24px;
-}
-
-/* What came from one place, a line each: a hundred can be read down the page, and any one opened. */
-.proposals > ul > .group-by {
-  padding: 26px 0 8px;
-  border-top: 1px solid var(--border);
-}
-.group-by > header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 12px;
-}
-.group-by > header :is(h2, p) {
-  margin: 0;
-}
-.group-by h2 {
-  font: 600 23px / 1.25 var(--display);
-  letter-spacing: -0.02em;
-  overflow-wrap: anywhere;
-}
-.group-by > header button {
-  flex: none;
-  font-variant-numeric: tabular-nums;
-}
-.lines {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.lines > li {
-  border-top: 1px solid var(--border);
-  /* A long import draws only the lines on screen. */
-  content-visibility: auto;
-  contain-intrinsic-block-size: auto 48px;
-}
-button.line:not(.switch, .primary, .ghost, .image) {
-  display: flex;
-  align-items: baseline;
-  gap: 14px;
-  width: 100%;
-  min-height: 48px;
-  padding: 12px 6px;
-  border-radius: 0;
-  background: none;
-  font-weight: 400;
-  text-align: start;
-}
-button.line:not(.switch, .primary, .ghost, .image):hover {
-  background: var(--bg-raised);
-}
-.line > :is(.type, .value) {
-  color: var(--fg-muted);
-  font-size: var(--small);
-}
-.line > .type {
-  flex: none;
-  width: 92px;
-}
-.line > .title {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.line > .value {
-  max-width: 40%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-.line > svg {
-  flex: none;
-  align-self: center;
-  color: var(--fg-faint);
-  transition: transform var(--fast) var(--ease);
-}
-.line[aria-expanded="true"] > svg {
-  transform: rotate(90deg);
-}
-.lines .proposal {
-  padding: 4px 6px 22px;
-  border-top: 0;
-}
-@media (max-width: 760px) {
-  .line > .value {
-    display: none;
-  }
-  .line > .type {
-    width: 76px;
-  }
 }
 
 /* Everything out, and everything back. */
@@ -1324,16 +1158,9 @@ button.line:not(.switch, .primary, .ghost, .image):hover {
   background: none;
   color: var(--fg-muted);
 }
-/* Beside a button when its card is the only one, so there's no doubt which one the key means. */
 .decide kbd,
-.proposal .approval kbd {
+.approval kbd {
   display: none;
-}
-@media (hover: hover) {
-  .today :is(.decide, .proposal .approval) kbd {
-    display: inline;
-    margin-left: 8px;
-  }
 }
 /* The whole row is what Enter opens, so the outline goes around it. */
 .record-list [data-line]:focus-visible {
@@ -1538,7 +1365,6 @@ button.line:not(.switch, .primary, .ghost, .image):hover {
     line-height: 18px;
   }
   /* One row, so what waits never pushes down the thing being decided. Its faded edge says it goes on. */
-  .main > .waits,
   .overview .kind-tabs,
   .palette-chips {
     flex-wrap: nowrap;
@@ -1548,9 +1374,6 @@ button.line:not(.switch, .primary, .ghost, .image):hover {
     overflow-x: auto;
     scrollbar-width: none;
     white-space: nowrap;
-  }
-  .main > .waits a {
-    flex: none;
   }
   .review[data-proof] .card,
   .note[data-proof] .note-grid {
@@ -1610,16 +1433,6 @@ button.line:not(.switch, .primary, .ghost, .image):hover {
   }
 }
 
-/* On Today the thing being decided leads: a question's own words, or what a change turns into. */
-.today .one > li::before {
-  content: "";
-  display: block;
-  width: 16px;
-  height: 16px;
-  margin-bottom: 22px;
-  border-radius: 50%;
-  background: var(--amber);
-}
 .settling {
   width: 20px;
   height: 20px;
@@ -1666,20 +1479,11 @@ button.line:not(.switch, .primary, .ghost, .image):hover {
   stroke-dashoffset: 0;
   opacity: 1;
 }
-.today .question > p.small,
-.today .question > p {
-  font-size: 19px;
-}
 .proposal .who,
 .approval .plan .path,
 .approval .plan dt {
   font: 400 var(--small) var(--font);
   color: var(--fg-muted);
-}
-.today :is(.proposal, .approval) .what {
-  margin: 6px 0 26px;
-  font: 500 22px / 1.35 var(--font);
-  letter-spacing: -0.01em;
 }
 .approval .plan {
   margin: 0;
@@ -1690,8 +1494,7 @@ button.line:not(.switch, .primary, .ghost, .image):hover {
   display: none;
 }
 .approval .plan > li + li .path,
-.approvals .plan .path,
-.proposals .plan .path {
+.approvals .plan .path {
   display: block;
 }
 .approval .plan dl > div {
@@ -1704,31 +1507,7 @@ button.line:not(.switch, .primary, .ghost, .image):hover {
 .approval ins {
   color: var(--fg);
 }
-/* What happens is in its first line, not in a value. */
-.today .approval:has(dd[data-words]) .what {
-  font: 600 clamp(30px, 4vw, 56px) / 1.08 var(--display);
-  letter-spacing: -0.04em;
-  text-wrap: balance;
-}
-/* One field changed: it can be read from across the room. */
-.today .plan > li:only-child > dl > div:only-child {
-  display: block;
-}
-.today .plan > li:only-child > dl > div:only-child > dd:not(:has(pre), [data-words]) {
-  margin-top: 8px;
-  font: 600 clamp(38px, 5.4vw, 80px) / 1.05 var(--display);
-  letter-spacing: -0.045em;
-  text-wrap: balance;
-}
-.today .plan > li:only-child > dl > div:only-child > dd:not(:has(pre)) del {
-  display: block;
-  font-size: 0.55em;
-  letter-spacing: -0.03em;
-}
 @media (max-width: 760px) {
-  .today {
-    padding-top: 34px;
-  }
   .after {
     flex-wrap: wrap;
     gap: 0 18px;
@@ -4320,12 +4099,12 @@ button.shelved-open:hover:not(.primary) {
   background: var(--bg-raised);
 }
 /* A heading has to outrank the rows under it, or the page reads as one list. */
-:is(.overview, .values) .group {
+.overview .group {
   margin-top: 34px;
   padding-top: 18px;
   border-top: 1px solid var(--border);
 }
-:is(.overview, .values) .group h2 {
+.overview .group h2 {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -4334,7 +4113,7 @@ button.shelved-open:hover:not(.primary) {
   font: 600 27px / 1.15 var(--display);
   letter-spacing: -0.03em;
 }
-:is(.overview, .values) .group h2 .count,
+.overview .group h2 .count,
 .kind-tabs .count {
   margin: 0;
   color: var(--fg-muted);
@@ -4453,94 +4232,6 @@ button.shelved-open:hover:not(.primary) {
     font-weight: 600;
   }
 }
-.values > .group {
-  padding-inline: var(--gutter);
-}
-.values > .pane-head + .group {
-  margin-top: 0;
-  border-top: 0;
-}
-.to-check {
-  display: flex;
-  align-items: flex-start;
-  gap: 18px;
-  padding: 14px 0;
-}
-.to-check + .to-check {
-  border-top: 1px solid var(--border);
-}
-.to-check > div {
-  flex: 1;
-  min-width: 0;
-  transition: opacity 0.2s linear;
-}
-.to-check[data-checked] > div {
-  opacity: 0.55;
-}
-.to-check .headline {
-  font-size: 19px;
-  font-weight: 500;
-  line-height: 1.3;
-}
-.to-check .headline:hover {
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-.to-check p {
-  margin: 2px 0 0;
-}
-.to-check .text {
-  max-width: 65ch;
-  margin-top: 6px;
-  white-space: pre-line;
-}
-.to-check dl {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 22px;
-  margin: 6px 0 0;
-}
-.to-check dl > div {
-  display: flex;
-  gap: 7px;
-  min-width: 0;
-}
-.to-check dt {
-  flex: none;
-  color: var(--fg-muted);
-}
-.to-check dd {
-  min-width: 0;
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-.tick {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 48px;
-  height: 48px;
-  min-height: 0;
-  margin: -6px -10px -6px 0;
-  padding: 0;
-  border-radius: 50%;
-  color: var(--fg-muted);
-  background: none;
-}
-.tick .settling {
-  width: 28px;
-  height: 28px;
-}
-.tick:hover:not(:disabled) {
-  color: var(--ok);
-  background: var(--bg-raised);
-}
-.tick:disabled {
-  opacity: 1;
-}
-.tick[aria-busy] {
-  opacity: 0.5;
-}
 .show-all {
   margin-left: -14px;
 }
@@ -4577,11 +4268,6 @@ button.shelved-open:hover:not(.primary) {
   letter-spacing: -0.03em;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-}
-.needs-you strong[data-value] {
-  font-size: 52px;
-  line-height: 1;
-  letter-spacing: -0.045em;
 }
 .tray {
   padding: 24px 26px 26px;
@@ -5615,14 +5301,13 @@ button.reader-copy {
 .kind-tabs a,
 .show-all,
 .bar nav a,
-.waits a,
 .beside-full {
   transition:
     color var(--fast) ease,
     background-color var(--fast) ease,
     scale var(--base) var(--ease);
 }
-:is(.kind-tabs a, .show-all, .bar nav a, .waits a, .beside-full):active {
+:is(.kind-tabs a, .show-all, .bar nav a, .beside-full):active {
   scale: 0.97;
 }
 /* What a press reveals opens from the line that was pressed, and closes faster than it opened. */
@@ -5804,6 +5489,239 @@ div.page-loading .item {
   margin-inline: 0;
   padding-inline: 0;
 }
-:is(.proposals, .approvals, .secrets, .emails) > .page-loading {
+:is(.approvals, .secrets, .emails) > .page-loading {
   padding-inline: var(--gutter);
+}
+
+/*
+ * Needs you: a list to read down. What a line asks is on the left, and its answer is always at the right, so the eye goes
+ * down one side and the hand stays on the other.
+ */
+.needs {
+  max-width: 948px;
+}
+.needs > :not(.pane-head) {
+  margin: 34px var(--gutter) 0;
+}
+.needs > .pane-head + section {
+  margin-top: 26px;
+}
+.needs h2 {
+  margin: 0 0 6px;
+  font: 600 23px / 1.25 var(--display);
+  letter-spacing: -0.02em;
+}
+.needs h2 .count {
+  margin-left: 4px;
+  color: var(--fg-muted);
+  font: 400 17px var(--font);
+  letter-spacing: 0;
+}
+.needs ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.asked-by > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+}
+.asked-by h3 {
+  margin: 0;
+  color: var(--fg-muted);
+  font: 500 17px / 1.3 var(--font);
+  overflow-wrap: anywhere;
+}
+.asked,
+.needs .question,
+.needs .approvals > .approval,
+.to-check {
+  margin: 0;
+  padding: 12px 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  background: none;
+  /* A long import draws only the lines on screen. */
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 72px;
+}
+.asked-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 18px;
+}
+button.asked-what:not(.switch, .primary, .ghost, .image) {
+  display: grid;
+  flex: 1;
+  justify-content: start;
+  gap: 1px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0;
+  border-radius: 6px;
+  background: none;
+  font-weight: 400;
+  text-align: start;
+}
+.asked strong {
+  font-size: 19px;
+  font-weight: 500;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.asked-what small {
+  color: var(--fg-muted);
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+.asked-what:hover strong {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.asked .decide {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+.asked .approval {
+  padding: 6px 0 10px;
+}
+.needs .question > label,
+.needs .approvals .what {
+  display: block;
+  margin: 0;
+  font: 500 19px / 1.3 var(--font);
+  letter-spacing: 0;
+}
+.needs .question {
+  padding-bottom: 16px;
+}
+.needs .question > p {
+  color: var(--fg-muted);
+  font-size: 16px;
+}
+a.button.quiet {
+  background: var(--bg-input);
+  color: var(--fg);
+}
+a.button.quiet:hover {
+  background: var(--bg-hover);
+}
+.to-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.to-check > div {
+  flex: 1;
+  min-width: 0;
+  transition: opacity 0.2s linear;
+}
+.to-check[data-checked] > div {
+  opacity: 0.55;
+}
+.to-check .headline {
+  font-size: 19px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+.to-check .headline:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.to-check p {
+  margin: 2px 0 0;
+}
+.to-check .text {
+  max-width: 65ch;
+  margin-top: 4px;
+  white-space: pre-line;
+}
+.to-check dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 18px;
+  margin: 3px 0 0;
+  font-size: 16px;
+}
+.to-check dl > div {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+.to-check dt {
+  flex: none;
+  color: var(--fg-muted);
+}
+.to-check dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.to-check > :is(button, a) {
+  flex: none;
+}
+.to-check > [aria-busy] {
+  opacity: 0.5;
+}
+.is-right {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  color: var(--ok);
+  font-weight: 500;
+}
+#to-check {
+  scroll-margin-top: 90px;
+}
+button.later:not(.switch, .primary, .ghost, .image) {
+  gap: 9px;
+  min-height: 56px;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+}
+.later svg {
+  flex: none;
+  color: var(--fg-muted);
+  transition: rotate var(--base) var(--ease);
+}
+.later[aria-expanded="true"] svg {
+  rotate: 90deg;
+}
+#to-check .muted {
+  margin: 0 0 14px;
+}
+/* A mouse has no swipe. */
+@media (hover: hover) {
+  .swipes {
+    display: none;
+  }
+}
+/* A card checked beside its page has the whole width, and so does the way back above it. */
+.main:has(> .review[data-proof]) > .back {
+  margin-left: calc(max(0px, 50% - var(--wide) / 2) + var(--gutter));
+}
+@media (max-width: 760px) {
+  .asked-line,
+  .to-check {
+    flex-wrap: wrap;
+  }
+  button.asked-what:not(.switch, .primary, .ghost, .image),
+  .to-check > div {
+    flex: 1 1 100%;
+  }
+  .asked .decide,
+  .to-check > :is(button, a) {
+    margin-left: auto;
+  }
 }

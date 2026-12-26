@@ -1,30 +1,20 @@
 import { parseNote, patch, reviewFields, reviewQueue, reviewsBody, splitNote, verifyOps } from "@kipi/core";
 import type { Fields, Item } from "@kipi/core";
+import { CaretRight, Check } from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 
 import { typeSpec, wordsOf } from "../fields.ts";
-import { glance } from "../glance.ts";
+import { asWritten, glance } from "../glance.ts";
 import { fieldLabel, nameOf, plainLine } from "../names.ts";
 import { sorted } from "../needs.ts";
 import { fileOfNote, reviewBase, useRecord } from "../record.ts";
 import { overviewOf } from "../review.ts";
 import { saveChecked } from "../reviewing.ts";
-import { Clear } from "./Clear.tsx";
-import { PageLoading } from "./Loading.tsx";
-import { Tick } from "./Rows.tsx";
 import { bare, forgetReview } from "./Review.tsx";
-import { Say } from "./Say.tsx";
+import { Unfold } from "./Unfold.tsx";
 
 const looksOff = ({ mark }: Item) => mark === "wrong" || mark === "conflict";
-
-/** The order review goes in, said out loud. */
-const whyOf = (item: Item) =>
-  looksOff(item)
-    ? "Something's off"
-    : item.usedBy.length > 0
-      ? "Used by an open application"
-      : "Everything else";
 
 interface Saved {
   readonly before: string;
@@ -32,48 +22,63 @@ interface Saved {
 }
 
 /**
- * Every value to check at once, checked where it stands. A line shows all that its circle vouches for, and stays put
- * once checked, so the next one is where it was. What looks off takes more than a line, so it opens its card.
+ * What nobody has checked yet, in two parts: what looks wrong or an open application uses, and all the rest. A line stays
+ * where it was once it's checked, so the next one is where the pointer already is.
  */
-export function Values() {
-  const { client, files, manifest, proposals, status, schemaLoaded } = useRecord();
+export function useToCheck() {
+  const { client, manifest, proposals, status, schemaLoaded } = useRecord();
   const [now] = useState(Date.now);
-  const [listed, setListed] = useState<ReadonlyMap<string, string>>(new Map());
+  const [listed, setListed] = useState<ReadonlyMap<string, "soon" | "later">>(new Map());
+  const ready = client !== undefined && status === "live" && schemaLoaded;
+  const items = ready ? overviewOf(client, manifest, now, proposals).items : [];
+  const arrived = ready ? sorted(client, reviewQueue(items)).filter(({ noteId }) => !listed.has(noteId)) : [];
+  if (arrived.length > 0)
+    setListed(
+      new Map([
+        ...listed,
+        ...arrived.map(
+          (item) => [item.noteId, looksOff(item) || item.usedBy.length > 0 ? "soon" : "later"] as const,
+        ),
+      ]),
+    );
+  const byId = new Map(items.map((item) => [item.noteId, item]));
+  const part = (which: "soon" | "later") =>
+    [...listed].flatMap(([id, when]) => {
+      const item = byId.get(id);
+      return when === which && item && !item.superseded ? [item] : [];
+    });
+  return { soon: part("soon"), later: part("later") };
+}
+
+/** How many are left, of lines that stay where they are once they're checked. */
+export const unchecked = (items: ReadonlyArray<Item>) =>
+  items.filter(({ mark }) => mark !== "checked").length;
+
+/** A line shows all that pressing its button vouches for. What looks off takes more than a line, so it opens its card. */
+export function ToCheck({
+  list: { soon, later },
+  open,
+}: {
+  readonly list: ReturnType<typeof useToCheck>;
+  /** Someone came for the whole list, so it is open. */
+  readonly open: boolean;
+}) {
+  const { client, files, manifest } = useRecord();
   const [done, setDone] = useState<ReadonlyMap<string, Saved>>(new Map());
   const [saving, setSaving] = useState<ReadonlySet<string>>(new Set());
   const [message, setMessage] = useState<string>();
+  const [pressed, setPressed] = useState<boolean>();
   // One save after another, so the first asks for the passkey and the rest go through on it.
   const line = useRef<{ last: Promise<void>; stopped: number }>({ last: Promise.resolve(), stopped: 0 });
-  if (status === "offline")
-    return (
-      <Clear title="You're offline.">
-        <Say>Checking values needs your record. They show up here once you're back.</Say>
-      </Clear>
-    );
-  if (!client || status !== "live" || !schemaLoaded) return <PageLoading label="Opening your record" />;
-  const { items } = overviewOf(client, manifest, now, proposals);
-  const arrived = sorted(client, reviewQueue(items)).filter(({ noteId }) => !listed.has(noteId));
-  if (arrived.length > 0)
-    setListed(new Map([...listed, ...arrived.map((item) => [item.noteId, whyOf(item)] as const)]));
-  const byId = new Map(items.map((item) => [item.noteId, item]));
-  const rows = [...listed].flatMap(([id, why]) => {
-    const item = byId.get(id);
-    return item && !item.superseded ? [{ item, why }] : [];
-  });
-  if (rows.length === 0 && arrived.length === 0)
-    return (
-      <Clear title="Everything is checked." art="checked">
-        <Say>Nothing to review. Everything your Claude filed is checked.</Say>
-      </Clear>
-    );
-  const checked = rows.filter(({ item }) => item.mark === "checked" || done.has(item.noteId)).length;
+  if (!client || soon.length + later.length === 0) return null;
+  const order = [...soon, ...later].map(({ noteId }) => noteId);
+  const shown = pressed ?? open;
 
   const press = (id: string) => {
     const was = done.get(id);
-    const shown = was?.after ?? reviewBase(id);
+    const base = was?.after ?? reviewBase(id);
     if (saving.has(id)) return;
-    if (!shown)
-      return setMessage("An edit to this note is still on its way. Check it again once it's saved.");
+    if (!base) return setMessage("An edit to this note is still on its way. Check it again once it's saved.");
     setMessage(undefined);
     setSaving((all) => new Set(all).add(id));
     const from = line.current.stopped;
@@ -84,11 +89,9 @@ export function Values() {
           ? await saveChecked(
               id,
               (raw) =>
-                was
-                  ? was.before
-                  : patch(raw, verifyOps(parseNote(raw).data, manifest, shown.rev, Date.now())),
-              shown,
-              rows.map(({ item }) => item.noteId),
+                was ? was.before : patch(raw, verifyOps(parseNote(raw).data, manifest, base.rev, Date.now())),
+              base,
+              order,
             )
           : undefined;
       setSaving((all) => new Set([...all].filter((other) => other !== id)));
@@ -100,101 +103,109 @@ export function Values() {
       setDone((all) => {
         const next = new Map(all);
         if (was) next.delete(id);
-        else next.set(id, { before: shown.raw, after: saved });
+        else next.set(id, { before: base.raw, after: saved });
         return next;
       });
     };
     line.current.last = line.current.last.then(save);
   };
 
-  return (
-    <section className="proposals values">
-      <header className="pane-head">
-        <h1>To check</h1>
-        <p className="muted">
-          {checked === rows.length
-            ? "All checked. Press a circle again to take one back."
-            : "Is the line right? Press its circle. Press the name to see what proves it, or to change it."}
-        </p>
-        <p className="muted" role="status">
-          {checked} of {rows.length} checked
-        </p>
-        {message && <p role="alert">{message}</p>}
-      </header>
-      {[...Map.groupBy(rows, ({ why }) => why)].map(([why, group], _, groups) => (
-        <section key={why} className="group">
-          {groups.length > 1 && (
-            <h2>
-              {why} <span className="count">{group.length}</span>
-            </h2>
+  const row = (item: Item) => {
+    const id = item.noteId;
+    const raw = client.working(id) ?? "";
+    let data: Fields = {};
+    try {
+      data = parseNote(raw).data;
+    } catch {}
+    const spec = typeSpec(manifest, data["type"]);
+    const fields = reviewFields(data, manifest);
+    const body = reviewsBody(data, manifest) ? splitNote(raw).body : undefined;
+    const name = plainLine(nameOf(glance(item.headline).name, fileOfNote(client, files, id)));
+    const right = item.mark === "checked" || done.has(id);
+    const off = looksOff(item) || bare(fields, body);
+    return (
+      <li key={id} className="to-check" data-card data-checked={right || undefined}>
+        <div>
+          <Link to="/review" search={{ from: id }} onClick={forgetReview} className="headline" data-line>
+            {name}
+          </Link>
+          {!right && item.aside && !item.aside.startsWith("proof:") && (
+            <p className={looksOff(item) ? "small warn" : "muted small"}>{item.aside}</p>
           )}
-          <ul>
-            {group.map(({ item }) => {
-              const id = item.noteId;
-              const raw = client.working(id) ?? "";
-              let data: Fields = {};
-              try {
-                data = parseNote(raw).data;
-              } catch {}
-              const spec = typeSpec(manifest, data["type"]);
-              const fields = reviewFields(data, manifest);
-              const body = reviewsBody(data, manifest) ? splitNote(raw).body : undefined;
-              const name = plainLine(nameOf(glance(item.headline).name, fileOfNote(client, files, id)));
-              const right = item.mark === "checked" || done.has(id);
-              const off = looksOff(item) || bare(fields, body);
-              return (
-                <li key={id} className="to-check" data-card data-checked={right || undefined}>
-                  <div>
-                    <Link
-                      to="/review"
-                      search={{ from: id }}
-                      onClick={forgetReview}
-                      className="headline"
-                      data-line
-                    >
-                      {name}
-                    </Link>
-                    {!right && item.aside && !item.aside.startsWith("proof:") && (
-                      <p className={looksOff(item) ? "small warn" : "muted small"}>{item.aside}</p>
-                    )}
-                    {fields.length > 0 && (
-                      <dl>
-                        {fields.map((field) => (
-                          <div key={field}>
-                            <dt>{fieldLabel(field)}</dt>
-                            <dd>{wordsOf(field, data[field], spec?.fields[field])}</dd>
-                          </div>
-                        ))}
-                      </dl>
-                    )}
-                    {body?.trim() && <p className="text">{body.trim()}</p>}
-                  </div>
-                  {off && !right ? (
-                    <Link to="/review" search={{ from: id }} onClick={forgetReview} className="button">
-                      Look<span className="sr-only"> at {name}</span>
-                    </Link>
-                  ) : (
-                    <button
-                      type="button"
-                      role="checkbox"
-                      className="tick"
-                      aria-checked={right}
-                      aria-label={`${name} is correct`}
-                      aria-busy={saving.has(id) || undefined}
-                      // Checked elsewhere, there is nothing here to take back.
-                      disabled={right && !done.has(id)}
-                      data-key={right ? undefined : "y"}
-                      onClick={() => press(id)}
-                    >
-                      <Tick done={right} />
-                    </button>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+          {fields.length > 0 && (
+            <dl>
+              {fields.map((field) => (
+                <div key={field}>
+                  <dt>{fieldLabel(field)}</dt>
+                  <dd>{asWritten(item, wordsOf(field, data[field], spec?.fields[field]))}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          {body?.trim() && <p className="text">{body.trim()}</p>}
+        </div>
+        {right && !done.has(id) ? (
+          <span className="is-right">
+            <Check size={16} weight="bold" aria-hidden />
+            Checked
+          </span>
+        ) : off && !right ? (
+          <Link to="/review" search={{ from: id }} onClick={forgetReview} className="button quiet">
+            Look<span className="sr-only"> at {name}</span>
+          </Link>
+        ) : (
+          <>
+            {right && (
+              <span className="is-right">
+                <Check size={16} weight="bold" aria-hidden />
+                Checked
+              </span>
+            )}
+            <button
+              type="button"
+              className={right ? "ghost" : undefined}
+              aria-busy={saving.has(id) || undefined}
+              data-usage="values-right"
+              data-key={right ? undefined : "y"}
+              aria-label={`${right ? "Undo" : "It's right"}: ${name}`}
+              onClick={() => press(id)}
+            >
+              {right ? "Undo" : "It's right"}
+            </button>
+          </>
+        )}
+      </li>
+    );
+  };
+
+  return (
+    <>
+      {message && <p role="alert">{message}</p>}
+      {soon.length > 0 && (
+        <section aria-labelledby="soon">
+          <h2 id="soon">
+            {soon.some(looksOff) ? "Worth a look" : "Used by your applications, not checked"}{" "}
+            <span className="count">{unchecked(soon)}</span>
+          </h2>
+          <ul>{soon.map(row)}</ul>
         </section>
-      ))}
-    </section>
+      )}
+      {later.length > 0 && (
+        <section id="to-check" aria-label="Not checked yet">
+          <h2>
+            <button type="button" className="later" aria-expanded={shown} onClick={() => setPressed(!shown)}>
+              <CaretRight size={16} weight="bold" aria-hidden />
+              <span>
+                Check the rest when you like <span className="count">{unchecked(later)}</span>
+              </span>
+            </button>
+          </h2>
+          <Unfold open={shown}>
+            <p className="muted">Nothing waits on these. Each says “Not checked” until you look.</p>
+            <ul>{later.map(row)}</ul>
+          </Unfold>
+        </section>
+      )}
+    </>
   );
 }

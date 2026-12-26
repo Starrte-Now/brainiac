@@ -1,14 +1,11 @@
-import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { approveWaiting, declineWaiting, usePlans } from "../approve.ts";
 import type { Waiting } from "../approve.ts";
 import { useRecord } from "../record.ts";
 import { ApproveButton, FIRST_APPROVAL, Plan } from "./Approval.tsx";
-import { Clear } from "./Clear.tsx";
 import { ListLoading } from "./Loading.tsx";
-import { Say } from "./Say.tsx";
-import { Headline } from "./Proposals.tsx";
+import { Headline } from "./Suggestions.tsx";
 import { useAutoAnimate } from "@formkit/auto-animate/react";
 import { LIST } from "../motion.ts";
 
@@ -19,8 +16,8 @@ const next = ({ from, by }: Waiting) =>
   by === "site"
     ? "Approved. Your tab sends the edit again on its own."
     : by === "laptop"
-      ? "Approved. If your laptop's sync asked, it sends the edit again on its own; if an agent there did, tell it to try again."
-      : `Approved. Tell your agent (${from}) to send its call again.`;
+      ? "Approved. If your laptop's sync asked, it sends the edit again by itself. If an AI there did, tell it to try again."
+      : `Approved. Tell ${from} to try again.`;
 
 export function ApprovalCard({
   plan,
@@ -80,7 +77,8 @@ export function ApprovalCard({
   );
 }
 
-export function Approvals({ approvalId }: { readonly approvalId?: string }) {
+/** One change on its own page, where the link an AI gives leads. */
+export function Approvals({ approvalId }: { readonly approvalId: string }) {
   const { status } = useRecord();
   const plans = usePlans(status === "live", approvalId);
   const [done, setDone] = useState<ReadonlyMap<string, string>>(new Map());
@@ -89,39 +87,33 @@ export function Approvals({ approvalId }: { readonly approvalId?: string }) {
     return (
       <section className="approvals">
         <header className="pane-head">
-          <h1>Approvals</h1>
+          <h1>Your passkey</h1>
         </header>
         {status === "offline" ? (
-          <p className="empty">Approvals load only while you're online on this device.</p>
+          <p className="empty">This loads only while you're online.</p>
         ) : plans === "error" ? (
           <p className="empty">
-            Approvals couldn't load.{" "}
+            This couldn't load.{" "}
             <button type="button" onClick={() => location.reload()}>
               Try again
             </button>
           </p>
         ) : (
-          <ListLoading label="Loading approvals" />
+          <ListLoading label="Loading what waits for your passkey" />
         )}
       </section>
     );
   const open = plans.filter((p) => !done.has(p.approvalId));
-  if (plans.length === 0 && approvalId === undefined && done.size === 0)
-    return (
-      <Clear title="Nothing waits for your passkey." art="checked">
-        <Say>Risky changes your Claude asks for, like edits to values you checked, show up here.</Say>
-      </Clear>
-    );
   return (
     <section className="approvals">
       <header className="pane-head">
-        <h1>Approvals</h1>
+        <h1>Your passkey</h1>
         <p className="muted">
           {open.length === 0
-            ? approvalId !== undefined && done.size === 0
-              ? "This approval isn't waiting any more: it was approved, rejected, or it ended. Ask for it again if it's still wanted."
-              : "Nothing waits for your passkey."
-            : "Risky changes wait for your passkey: edits to values you checked, making a note normal, deletes, and more. You sign exactly what's shown."}
+            ? done.size === 0
+              ? "This isn't waiting any more: it was approved, rejected, or it ended. Ask for it again if it's still wanted."
+              : "Nothing else waits here."
+            : "Risky changes wait for your passkey: edits to values you checked, deletes, and more. You sign exactly what's shown."}
         </p>
         {open.length > 0 && <p className="muted small">{FIRST_APPROVAL}</p>}
       </header>
@@ -140,11 +132,6 @@ export function Approvals({ approvalId }: { readonly approvalId?: string }) {
           />
         ))}
       </ul>
-      {approvalId !== undefined && (
-        <p className="more">
-          <Link to="/approvals">See everything waiting</Link>
-        </p>
-      )}
     </section>
   );
 }

@@ -1,10 +1,8 @@
 import NumberFlow from "@number-flow/react";
-import { Tray } from "@phosphor-icons/react";
-import { Link, useLocation } from "@tanstack/react-router";
+import { ArrowLeft, Tray } from "@phosphor-icons/react";
+import { Link } from "@tanstack/react-router";
 
-import { useCurrentInView, useGlide } from "../tabrow.ts";
 import { pressingOf, useWaits } from "../waits.ts";
-import type { Wait } from "../waits.ts";
 
 const MOST = 99;
 
@@ -31,36 +29,10 @@ export function NeedsPlace({ here, icon = false }: { readonly here: boolean; rea
   );
 }
 
-/** Decided on a page that isn't one of these, so the arrow keys pass it by. */
-const AWAY = new Set(["files", "refused", "invite", "company"]);
-
-export function WaitLinks({ waits }: { readonly waits: ReadonlyArray<Wait> }) {
-  return waits.map(({ key, label, link }) => (
-    <Link
-      key={key}
-      {...link}
-      activeOptions={{ exact: true }}
-      data-away={AWAY.has(key.split(" ")[0] ?? key) || undefined}
-    >
-      {label}
-    </Link>
-  ));
-}
-
-/** Each kind of thing that waits, a press away from the others. */
-export function WaitsNav() {
-  const waits = useWaits();
-  const pathname = useLocation({ select: (location) => location.pathname });
-  const row = useCurrentInView(pathname, waits.length);
-  useGlide(row, "waits", pathname);
-  if (waits.length === 0) return null;
-  return (
-    <nav ref={row} className="waits" data-tabs aria-label="What needs you">
-      {/* Review is the same cards, begun at one of the values. */}
-      <Link to="/today" aria-current={pathname === "/review" ? "page" : undefined}>
-        One at a time
-      </Link>
-      <WaitLinks waits={waits} />
-    </nav>
-  );
-}
+/** A card opened from Needs you leads back to it. */
+export const NeedsBack = () => (
+  <Link to="/today" className="back" data-back>
+    <ArrowLeft size={16} weight="bold" aria-hidden />
+    Needs you
+  </Link>
+);

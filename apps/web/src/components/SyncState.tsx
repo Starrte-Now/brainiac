@@ -34,7 +34,7 @@ export function SyncState({ client, noteId }: { readonly client: SyncClient; rea
             />
           </>
         ) : (
-          <Link to="/approvals">Review the plan in Approvals</Link>
+          <Link to="/today">See it in Needs you</Link>
         )}{" "}
         <button type="button" onClick={() => client.dismiss(noteId)}>
           Keep the record's version
@@ -46,7 +46,7 @@ export function SyncState({ client, noteId }: { readonly client: SyncClient; rea
       <p className="sync-state warn" role="status">
         {waiting?.proposalId ? (
           <>
-            Another device changed this note. Decide what to keep in <Link to="/proposals">Proposals</Link>.
+            Another device changed this note. Decide what to keep in <Link to="/today">Needs you</Link>.
           </>
         ) : (
           <>Not synced: {waiting?.reason}.</>

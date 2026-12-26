@@ -61,7 +61,7 @@ A page that is empty until its scripts run can't be read, and says so. Nothing i
 
 ## Sites Kipi can't read
 
-ResearchGate, IEEE Xplore and some others refuse to be read by a program. Add those with `site: other` and a title. The note asks you to open the site, compare it, and mark the note **Correct**. It asks again after **90 days**.
+ResearchGate, IEEE Xplore and some others refuse to be read by a program. Add those with `site: other` and a title. The note asks you to open the site, compare it, and press **It's right** on the note. It asks again after **90 days**.
 
 ## Surfaces
 

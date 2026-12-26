@@ -5,19 +5,16 @@ import type { LinkProps } from "@tanstack/react-router";
 
 import { useWaitingPlans } from "../approve.ts";
 import { useCompanies } from "../companies.ts";
-import { glance } from "../glance.ts";
 import { plainLine } from "../names.ts";
 import { useNeeds } from "../needs.ts";
 import { reachable, useRecord } from "../record.ts";
-import { refusedEdits, useWaits } from "../waits.ts";
+import { pressingOf, refusedEdits, useWaits } from "../waits.ts";
 import { noteTitle } from "./Palette.tsx";
-import { WaitLinks } from "./Waits.tsx";
+import { linesOf } from "./Suggestions.tsx";
 
 interface Need {
   readonly about: string;
   readonly said: string;
-  /** A value to check is shown as large as one. */
-  readonly value?: boolean;
   readonly press: string;
   readonly link: Pick<LinkProps, "to" | "params" | "search">;
 }
@@ -30,38 +27,24 @@ function changeOf(client: SyncClient | undefined, items: ReadonlyArray<PlanItem>
   return first.patch.live?.after === false ? `Delete ${title}` : `A change to ${title}`;
 }
 
-/** The first thing someone waits on, then a value to check. What just arrived is asked about before any value. */
-export function useNeed(arrived: boolean): Need | undefined {
+/** The one thing someone waits on, by what it is. */
+function useOnly(): Need | undefined {
   const { client, status } = useRecord();
-  const { proposals, questions, review } = useNeeds();
+  const { proposals, questions } = useNeeds();
   const plans = useWaitingPlans(reachable(status));
   const listed = useCompanies(reachable(status));
   if (Array.isArray(plans) && plans.length > 0)
     return {
       about: "Waits for your passkey",
-      said: plans.length > 1 ? `${plans.length} changes to your record` : changeOf(client, plans[0]?.items),
+      said: changeOf(client, plans[0]?.items),
       press: "See it",
       link: { to: "/today" },
     };
   const [proposal] = proposals;
-  const theirs = proposals.filter(({ by, kind }) => kind === "change" && by === proposal?.by).length;
-  // An import is a list to read down, not a hundred cards to press through.
-  if (proposal?.kind === "change" && theirs > 1)
-    return {
-      about: `${proposal.by} suggests`,
-      said: `${theirs} changes to your record`,
-      press: "See them",
-      link: { to: "/proposals" },
-    };
   if (proposal)
     return {
-      about: proposal.kind === "conflict" ? "Two versions of a note" : `${proposal.by} suggests`,
-      said:
-        proposal.kind === "conflict"
-          ? "Which one is right?"
-          : proposal.items.length === 1
-            ? changeOf(client, proposal.items)
-            : `${proposal.items.length} changes to your record`,
+      about: proposal.kind === "conflict" ? "Which one stays?" : `${proposal.by} suggests`,
+      said: linesOf(proposal, client).title,
       press: "See it",
       link: { to: "/today" },
     };
@@ -92,57 +75,35 @@ export function useNeed(arrived: boolean): Need | undefined {
       press: "See them",
       link: { to: "/c/$companyId", params: { companyId: company.id } },
     };
-  const [item] = arrived ? [] : review;
-  if (!item) return undefined;
-  const { name, value } = glance(item.headline);
-  return {
-    about: value === undefined ? "Is this right?" : plainLine(name),
-    said: value ?? plainLine(name),
-    value: value !== undefined,
-    press: "Check it",
-    link: { to: "/review" },
-  };
-}
-
-/** The first thing that waits, then the way to every other kind. */
-export function NeedsYou({
-  need,
-  here,
-}: {
-  readonly need: Need | undefined;
-  /** The kind the page it stands on already shows. */
-  readonly here: "files";
-}) {
-  const waits = useWaits().filter(({ key }) => key !== here);
-  const rest = need && waits.length === 1 && waits[0]?.count === 1 ? [] : waits;
-  if (!need && rest.length === 0) return null;
-  return (
-    <section className="needs-you" aria-label="Needs you">
-      {need && <First need={need} />}
-      {rest.length > 0 && (
-        <nav className="waits" aria-label="Everything that needs you">
-          <WaitLinks waits={rest} />
-        </nav>
-      )}
-    </section>
-  );
+  return undefined;
 }
 
 /**
- * Home's one line of it: the first thing that waits, or else files that arrived. How many more there are is in the bar,
- * and values to check can always wait.
+ * Home's one line of it. A single thing says what it is. Several are counted, as the bar counts them, and files that
+ * arrived come up once nobody waits.
  */
 export function FirstNeed() {
-  const need = useNeed(true);
-  const files = useWaits().find(({ key }) => key === "files");
+  const only = useOnly();
+  const waits = useWaits();
+  const pressing = waits.filter((wait) => wait.pressing);
+  const count = pressingOf(waits);
+  const files = waits.find(({ key }) => key === "files");
   const first: Need | undefined =
-    need ??
-    (files && {
-      about: "Just arrived",
-      said: files.label,
-      press: files.count === 1 ? "Sort it" : "Sort them",
-      link: files.link,
-    });
+    count > 1
+      ? {
+          about: pressing.map(({ label }) => label).join(", "),
+          said: `${count} things wait for your answer`,
+          press: "Answer them",
+          link: { to: "/today" },
+        }
+      : count === 1
+        ? only
+        : files && {
+            about: "Just arrived",
+            said: files.label,
+            press: files.count === 1 ? "Sort it" : "Sort them",
+            link: files.link,
+          };
   if (!first) return null;
   return (
     <section className="needs-you" aria-label="Needs you">
@@ -157,7 +118,7 @@ function First({ need }: { readonly need: Need }) {
       <i className="dot" aria-hidden />
       <p key={need.said}>
         <small>{need.about}</small>
-        <strong data-value={need.value || undefined}>{need.said}</strong>
+        <strong>{need.said}</strong>
       </p>
       <Link {...need.link} className="button">
         {need.press}

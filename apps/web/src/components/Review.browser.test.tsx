@@ -49,7 +49,7 @@ function reviewing(note: ReturnType<typeof piano>) {
 
 const isoDay = (offsetDays = 0) => new Date(Date.now() + offsetDays * 86_400_000).toISOString().slice(0, 10);
 
-it("a note with no value fields shows its body, and Correct checks that body", async () => {
+it("a note with no value fields shows its body, and saying it's right checks that body", async () => {
   reviewing(piano());
   await using screen = await render(<Review />);
   const body = screen.getByRole("region", { name: "body" });
@@ -58,7 +58,7 @@ it("a note with no value fields shows its body, and Correct checks that body", a
     .toBeVisible();
   await expect.element(body.getByRole("img", { name: "checked" })).not.toBeInTheDocument();
 
-  await userEvent.click(screen.getByRole("button", { name: /Correct/ }));
+  await userEvent.click(screen.getByRole("button", { name: /^It's right/ }));
   const [call] = vi.mocked(saveReviewed).mock.calls;
   expect(call).toBeDefined();
   const [, edit, , from] = call!;
@@ -70,7 +70,7 @@ it("a note with no value fields shows its body, and Correct checks that body", a
   });
 });
 
-it("a checked body that has gained a value field shows both, since Correct renews the body's check", async () => {
+it("a checked body that has gained a value field shows both, since saying it's right renews the body's check", async () => {
   reviewing(
     piano(`date: 2024-06-20\nverified: {by: human, at: ${isoDay(-400)}, rev: 3, fields: [], body: true}\n`),
   );
@@ -79,22 +79,20 @@ it("a checked body that has gained a value field shows both, since Correct renew
   await expect
     .element(screen.getByRole("region", { name: "body" }).getByRole("img", { name: "checked" }))
     .toBeInTheDocument();
-  await expect.element(screen.getByText(/Correct checks every value and the body shown/)).toBeVisible();
+  await expect.element(screen.getByText(/is for every value and the body shown/)).toBeVisible();
 });
 
 it("an all-checked record shows the empty review state", async () => {
   reviewing(piano(`verified: {by: human, at: ${isoDay()}, rev: 3, fields: [], body: true}\n`));
   await using screen = await render(<Review />);
-  await expect
-    .element(screen.getByText("Nothing to review. Everything your Claude filed is checked."))
-    .toBeVisible();
+  await expect.element(screen.getByText("Nothing is left to check.")).toBeVisible();
 });
 
-it("a note with neither value fields nor a body isn't offered Correct", async () => {
+it("a note with neither value fields nor a body can't be called right", async () => {
   reviewing(piano("", ""));
   await using screen = await render(<Review />);
   await expect.element(screen.getByText(/Nothing here to check but its title/)).toBeVisible();
-  await expect.element(screen.getByRole("button", { name: /Correct/ })).toBeDisabled();
+  await expect.element(screen.getByRole("button", { name: /^It's right/ })).toBeDisabled();
   await userEvent.keyboard("y");
   await expect
     .element(screen.getByRole("alert"))

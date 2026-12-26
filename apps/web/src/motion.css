@@ -258,7 +258,6 @@
 
 /* The pill under the tab someone is on. It's drawn apart from the tab, so it can come from the one they were on. */
 .bar nav,
-.main > .waits,
 .kind-tabs,
 .company-head nav,
 .gather,
@@ -266,7 +265,6 @@
   isolation: isolate;
 }
 .bar nav a,
-.main > .waits a,
 .kind-tabs a,
 .company-head nav a,
 .gather button,
@@ -274,14 +272,13 @@
   position: relative;
 }
 .bar nav a[aria-current="page"],
-.main > .waits a[aria-current="page"],
 .kind-tabs a[aria-current],
 .company-head nav a[aria-current="page"],
 .gather button[aria-pressed="true"]:not(.switch, .image),
 .reader-as button[aria-pressed="true"]:not(.switch, .image) {
   background: none;
 }
-:is(.bar nav a, .main > .waits a, .kind-tabs a, .company-head nav a)[aria-current]::before,
+:is(.bar nav a, .kind-tabs a, .company-head nav a)[aria-current]::before,
 :is(.gather, .reader-as) button[aria-pressed="true"]::before {
   content: "";
   position: absolute;

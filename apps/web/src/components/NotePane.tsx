@@ -146,10 +146,10 @@ export function NotePane({
         {remote.class === "sensitive" && <span className="badge sensitive">sensitive</span>}
         <SyncState client={client} noteId={noteId} />
         {waiting > 0 && (
-          <Link className="sync-state waits" to="/proposals">
+          <Link className="sync-state waits" to="/today">
             {waiting === 1
-              ? "A change to it waits in Proposals"
-              : `${waiting} changes to it wait in Proposals`}
+              ? "A change to it waits for your answer"
+              : `${waiting} changes to it wait for your answer`}
           </Link>
         )}
         {readOnly && <p className="sync-state warn">{OFFLINE_SENSITIVE}</p>}

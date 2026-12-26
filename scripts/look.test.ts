@@ -111,7 +111,6 @@ describe("the shared look", () => {
         '.palette [data-slot="command-input"]',
         ".requirements li[data-next] > svg",
         ".requirements li[data-next] > svg path",
-        ".today .one > li::before",
         "input.figure-input",
       ].toSorted(),
     );

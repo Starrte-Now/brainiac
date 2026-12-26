@@ -13,7 +13,7 @@ A question closes by itself when its gap disappears another way, for example whe
 
 ## Answer a question
 
-Open **Questions** on the site or your phone. On a laptop, `kipi questions` lists them with a link to the questions page (`--all` lists up to 100), and you answer on the site.
+Questions are in **Needs you**, on the site or your phone. On a laptop, `kipi questions` lists them with a link to them (`--all` lists up to 100), and you answer on the site.
 
 - Each question shows the smallest input that fits: a date, a number, a choice or text.
 - Each says why it matters, such as "For TUM MSc Informatics, Winter 2027, due 2027-05-31".
@@ -33,8 +33,7 @@ Background filing reads inbox items nobody has checked yet, and an item can carr
 
 ## Where you see questions
 
-- **Needs you**: Questions come up one at a time, and **Home** links an item to its question.
-- **Questions page**: Site and phone.
+- **Needs you**: Site and phone, with everything else that waits for your answer. **Home** links an item to its question.
 - **Laptop**: `kipi questions`, while online.
 - **Your Claude**: Ask it what questions are waiting, and answer in chat. It saves your reply.
 - **Weekly email**: Links to the questions, answered on the site, never by replying to the email.
@@ -43,7 +42,7 @@ The browser extension doesn't show questions.
 
 ## How many at once
 
-- The **Questions** page asks at most **5** at a time, soonest deadline first, plus anything due within **7 days**. Click **Show all** for the rest.
+- **Needs you** asks at most **5** at a time, soonest deadline first, plus anything due within **7 days**. Click **Show all** for the rest.
 - The weekly email goes out on Mondays, only while questions wait or five or more notes need a [tidy](./review.md#tidy-your-record), and holds the same questions as the page. Sensitive and background-filing questions are only counted in it, and its subject says only how many. Turn it off in **Settings → Emails**, separately from expiry reminders.
 
 ## Privacy

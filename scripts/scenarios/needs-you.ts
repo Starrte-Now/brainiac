@@ -18,39 +18,47 @@ export default {
         if (!updated.ok) throw new Error(`the agent couldn't suggest it: ${updated.error}`);
         await bar.getByRole("link", { name: /^Needs you: \d+ waiting$/ }).click();
         await page.waitForURL(/\/today$/);
-        await page.getByRole("button", { name: "Accept" }).waitFor();
+        await page.getByRole("button", { name: /^Accept/ }).waitFor();
       },
     },
     {
-      name: "each kind of thing that waits is one press from the others",
+      name: "one page has all of it: a line she checks where it stands, and its card a press away",
       run: async (page) => {
-        const kinds = page.getByRole("navigation", { name: "What needs you" });
-        await kinds.getByRole("link", { name: "1 proposal" }).click();
-        await page.getByRole("heading", { level: 1, name: "Proposals" }).waitFor();
-        await kinds.getByRole("link", { name: /to check$/ }).click();
-        await page.getByRole("heading", { level: 1, name: "To check" }).waitFor();
-        const first = page.getByRole("checkbox", { name: / is correct$/ }).first();
-        await first.click();
-        await page.getByText(/^1 of \d+ checked$/).waitFor();
-        await first.click();
-        await page.getByText(/^0 of \d+ checked$/).waitFor();
+        await page.getByRole("heading", { name: /^Waiting for your answer/ }).waitFor();
+        await page.getByRole("button", { name: /^Check the rest when you like/ }).click();
+        const right = page.getByRole("button", { name: /^It's right: / });
+        const before = await right.count();
+        await right.first().click();
+        await page.getByRole("button", { name: /^Undo: / }).click();
+        await page.getByRole("button", { name: /^Undo: / }).waitFor({ state: "detached" });
+        if ((await right.count()) !== before) throw new Error("a line didn't come back");
         const last = page.locator(".to-check .headline").last();
         const name = await last.innerText();
         await last.click();
         await page.waitForURL(/\/review\?from=/);
         await page.getByRole("heading", { level: 1, name }).waitFor();
-        await kinds.getByRole("link", { name: "One at a time" }).click();
+        await page.getByRole("link", { name: "Needs you", exact: true }).click();
+        await page.waitForURL(/\/today$/);
+      },
+    },
+    {
+      name: "an older address leads to its part of the page",
+      run: async (page) => {
+        await page.goto(new URL("/values", page.url()).href);
+        await page.waitForURL(/\/today#to-check$/);
+        await page.getByRole("button", { name: /^Check the rest when you like/, expanded: true }).waitFor();
+        await page.goto(new URL("/proposals", page.url()).href);
         await page.waitForURL(/\/today$/);
       },
     },
     {
       name: "once she decides, it is counted no more",
       run: async (page) => {
-        await page.getByRole("button", { name: "Accept" }).click();
+        await page.getByRole("button", { name: /^Accept/ }).click();
         await page
-          .getByRole("navigation", { name: "What needs you" })
-          .getByRole("link", { name: "1 proposal" })
-          .waitFor({ state: "detached" });
+          .getByRole("navigation", { name: "Main", exact: true })
+          .getByRole("link", { name: "Needs you", exact: true })
+          .waitFor();
       },
     },
   ],

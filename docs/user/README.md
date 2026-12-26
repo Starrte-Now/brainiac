@@ -18,7 +18,7 @@ Kipi runs no generative model. Filing, answering, drafting, and organizing run i
 - **Record**: Your notes and files, in one place that belongs to you alone. Every edit reaches your other tabs, your phone, and any laptop copy live.
 - **Note**: One markdown file with typed fields (a Role has an org, a title, and a start date) and a body. A **type** is the set of fields a kind of note has.
 - **Connection**: One agent's or one laptop's access to your record. Each connection has a level (read, propose, or write) and sees only the notes you choose for it.
-- **Proposal**: A change waiting for you. You accept or reject it in **Proposals**. Imports and new agents always propose.
+- **Proposal**: A change waiting for you. You accept or reject it in **Needs you**. Imports and new agents always propose.
 - **Approval**: A passkey check from you, tied to one exact change. Risky changes, such as altering a value you checked or deleting many notes, wait for it. No agent can approve.
 - **Verified**: A value you checked yourself. Values nobody checked show as unverified everywhere, including in your agent's answers.
 - **Local copy**: An optional folder on your laptop that a background daemon keeps in sync. It works offline and opens in any editor, including Obsidian.
@@ -37,7 +37,7 @@ Kipi runs no generative model. Filing, answering, drafting, and organizing run i
 1. **Sign up** on the site.
 2. **Connect your agent** in **Account → Connect an agent** ([Connect an agent](./connect-an-agent.md)).
 3. **Bring in what you have**: upload a CV on the site for an agent with sensitive access to file, or run `kipi scan` and `kipi import` on a laptop for a LinkedIn export, an OKF vault, or a CV ([Import your record](./import.md)).
-4. **Review** the proposals your agent made, then check the values that matter in **Review** ([Needs you, Home and review](./review.md)).
+4. **Review** the proposals your agent made, then check the values that matter in **Needs you** ([Needs you, Home and review](./review.md)).
 5. **Optional: keep a local copy** with `kipi daemon install` ([Local copy and offline use](./local-copy.md)).
 
 ---
@@ -54,7 +54,7 @@ Kipi runs no generative model. Filing, answering, drafting, and organizing run i
 ### Everyday workflow
 
 - [Viewing and editing notes](./viewer.md): The note pane, fields, body editing, and file previews.
-- [Needs you, Home and review](./review.md): What needs you, your record's marks, review, Correct, and competing decisions.
+- [Needs you, Home and review](./review.md): What needs you, your record's marks, checking items, and competing decisions.
 - [Questions](./questions.md): Where questions come from, answering them, and how many you get.
 - [Companies](./companies.md): A shared record for a company, inviting people, roles, and filling in forms for it.
 - [Customization](./customization.md): Settings notes, the glossary, organizing your record, and undoing a run.

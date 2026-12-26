@@ -36,7 +36,7 @@ Save portal logins and numbers under **Settings → Secrets**, which never shows
 
 ## What needs your passkey
 
-One Kipi passkey signs you in and approves changes. An agent's change that touches one of these arrives as a proposal, and you sign it with your passkey when you accept it in **Proposals**. Nothing changes until you do, and an approval covers only that change.
+One Kipi passkey signs you in and approves changes. An agent's change that touches one of these arrives as a proposal, and you sign it with your passkey when you accept it in **Needs you**. Nothing changes until you do, and an approval covers only that change.
 
 - Changing, clearing, or deleting a value you verified, or marking a value verified, however the change arrives (an edit, a delete, an undo, a move, or a schema change).
 - Deleting more than 5 notes, or an update matching more than 20.
@@ -77,7 +77,7 @@ Your initial in the corner says whose record is open. Press it for **Add another
 **Backup**, in **Settings**, downloads your whole record as one zip. It asks for your passkey each time.
 
 - **Inside**: Every note as markdown, the versions Kipi still has of each (the last **30 days**), what's in Recently deleted, your types and settings, what you checked, and every file as you uploaded it, passports and scans included.
-- **Not inside**: The values of saved passwords and ID numbers (their names are listed), what your agents and laptops may do, and suggestions still waiting in **Proposals**. A file Kipi can't find in its storage is named in `README.txt`.
+- **Not inside**: The values of saved passwords and ID numbers (their names are listed), what your agents and laptops may do, and suggestions still waiting in **Needs you**. A file Kipi can't find in its storage is named in `README.txt`.
 - **It isn't encrypted**: Anyone who has the file can read all of it. Keep it somewhere private.
 - **Keeping every version**: Kipi removes versions older than 30 days. Take a backup at least once a month and keep each file, and you have them all.
 

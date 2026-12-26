@@ -45,23 +45,23 @@ export function useWaits(): ReadonlyArray<Wait> {
   const waits: ReadonlyArray<Wait> = [
     {
       key: "approvals",
-      label: some(approvals, "approval"),
+      label: some(approvals, "change that needs your passkey", "changes that need your passkey"),
       count: approvals,
-      link: go({ to: "/approvals" }),
+      link: go({ to: "/today" }),
       pressing: true,
     },
     {
       key: "proposals",
-      label: some(proposals.length, "proposal"),
+      label: some(proposals.length, "suggestion"),
       count: proposals.length,
-      link: go({ to: "/proposals" }),
+      link: go({ to: "/today" }),
       pressing: true,
     },
     {
       key: "questions",
       label: some(questions.length, "question"),
       count: questions.length,
-      link: go({ to: "/questions" }),
+      link: go({ to: "/today" }),
       pressing: true,
     },
     ...refused.slice(0, 1).map((noteId) => ({
@@ -94,9 +94,9 @@ export function useWaits(): ReadonlyArray<Wait> {
     },
     {
       key: "review",
-      label: `${some(review.length, "value")} to check`,
+      label: `${review.length} not checked`,
       count: review.length,
-      link: go({ to: "/values" }),
+      link: go({ to: "/today" }),
       pressing: false,
     },
   ];

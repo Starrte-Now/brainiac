@@ -51,14 +51,18 @@ interface Step {
 }
 
 const KEYS = [
-  ["y", "Correct", "What Correct checks is right, at this version"],
+  ["y", "It's right", "Everything shown here is right"],
   ["e", "Edit", "Open the note to change it"],
   ["f", "Apply the fix", "Set the value the check suggests"],
-  ["n", "Not sure", "Come back to it later"],
-  ["s", "Skip", "Next item, nothing saved"],
+  ["s", "Later", "On to the next one, nothing saved"],
   ["u", "Undo", "Put the last step back"],
 ] as const satisfies ReadonlyArray<readonly [string, string, string]>;
 type Key = (typeof KEYS)[number][0];
+/** What the usage pages call each, whatever its button says. */
+const NAMED = { y: "correct", e: "edit", f: "apply-the-fix", s: "skip", u: "undo" } as const satisfies Record<
+  Key,
+  string
+>;
 
 function ReviewLoading() {
   return (
@@ -148,10 +152,10 @@ function TopCard({
       }}
     >
       <motion.span className="swipe-stamp yes" style={{ opacity: yes }} aria-hidden>
-        CORRECT
+        RIGHT
       </motion.span>
       <motion.span className="swipe-stamp no" style={{ opacity: no }} aria-hidden>
-        SKIP
+        LATER
       </motion.span>
       {children}
     </motion.article>
@@ -164,7 +168,7 @@ const Checked = () => (
   </svg>
 );
 
-const DONE = { y: "Marked correct", f: "Fix applied" } as const;
+const DONE = { y: "Checked", f: "Fix applied" } as const;
 
 const fixOf = (item: Item | undefined): Check | undefined => item?.checks.find((check) => check.fix);
 
@@ -177,7 +181,6 @@ interface Paused {
   readonly order: ReadonlyArray<string>;
   readonly at: number;
   readonly steps: ReadonlyArray<Step>;
-  readonly unsure: ReadonlyArray<string>;
 }
 let paused: Paused | undefined;
 
@@ -196,12 +199,7 @@ export const forgetReview = () => void (paused = undefined);
 
 export function Review({
   from,
-  said,
-  onDone,
 }: {
-  /** What the last answer before review did. */
-  readonly said?: string | undefined;
-  readonly onDone?: () => void;
   /** The item to start at. The others follow in their order. */
   readonly from?: string | undefined;
 } = {}) {
@@ -214,7 +212,6 @@ export function Review({
   const [order, setOrder] = useState<ReadonlyArray<string> | undefined>(resumed?.order);
   const [at, setAt] = useState(resumed?.at ?? 0);
   const [steps, setSteps] = useState<ReadonlyArray<Step>>(resumed?.steps ?? []);
-  const [unsure, setUnsure] = useState<ReadonlyArray<string>>(resumed?.unsure ?? []);
   const [busy, setBusy] = useState(false);
   const [settled, setSettled] = useState(false);
   // What was checked before Correct was pressed: the mark at the top is the one tick, not every row at once.
@@ -245,7 +242,6 @@ export function Review({
 
   function undone(last: Step, rest: ReadonlyArray<Step>) {
     setSteps(rest);
-    setUnsure(unsure.filter((id) => id !== order?.[last.at]));
     setFly({ dx: last.dx, back: true });
     setAt(last.at);
   }
@@ -279,11 +275,10 @@ export function Review({
     }
     if (!item || !client) return;
     if (key === "e") {
-      pauseReview({ order, at, steps, unsure });
+      pauseReview({ order, at, steps });
       return void navigate({ to: "/n/$noteId", params: { noteId: item.noteId } });
     }
-    if (key === "s" || key === "n") {
-      if (key === "n") setUnsure([...unsure, item.noteId]);
+    if (key === "s") {
       setSteps([...steps, { at, dx: -1 }]);
       setFly({ dx: -1, back: false });
       return setAt(at + 1);
@@ -382,34 +377,26 @@ export function Review({
   if (!order || order.length === 0)
     return (
       <Clear title="Everything is checked." art="checked">
-        <Say>Nothing to review. Everything your Claude filed is checked.</Say>
+        <Say>Nothing is left to check.</Say>
       </Clear>
     );
   if (!item) {
     const changed = steps.filter((s) => s.edit).length;
-    const skipped = Math.max(steps.filter((s) => !s.edit).length - unsure.length, 0);
-    const settled = changed > 0 && skipped + unsure.length === 0;
+    const later = steps.length - changed;
     return (
       <section className="review done">
         <Mark />
-        <h1>{settled ? `All ${order.length} reviewed.` : "That's the last one."}</h1>
+        <h1>{changed > 0 && later === 0 ? `All ${order.length} checked.` : "That's the last one."}</h1>
         <p className="progress">
-          <NumberFlow value={changed} /> changed, <NumberFlow value={skipped} /> skipped,{" "}
-          <NumberFlow value={unsure.length} /> not sure.
+          <NumberFlow value={changed} /> checked, <NumberFlow value={later} /> for later.
         </p>
         <p className="row">
           <button type="button" onClick={() => void act("u")} disabled={steps.length === 0 || busy}>
             <ArrowUUpLeft size={14} /> Undo the last one
           </button>
-          {onDone ? (
-            <button type="button" className="primary" onClick={onDone}>
-              Done
-            </button>
-          ) : (
-            <Link to="/" className="button">
-              Back to Home
-            </Link>
-          )}
+          <Link to="/today" className="button">
+            Back to Needs you
+          </Link>
         </p>
         {message && <p role="alert">{message}</p>}
       </section>
@@ -485,13 +472,13 @@ export function Review({
                       {check.proposal && (
                         <>
                           {" "}
-                          <Link to="/proposals">Accept or reject the proposal</Link>
+                          <Link to="/today">Accept or reject the suggestion</Link>
                         </>
                       )}
                       {check.question && (
                         <>
                           {" "}
-                          <Link to="/questions" hash={check.question}>
+                          <Link to="/today" hash={check.question}>
                             Answer existing question
                           </Link>
                         </>
@@ -583,7 +570,7 @@ export function Review({
                 // oxlint-disable-next-line jsx-a11y/control-has-associated-label -- Hint renders the key's label inside it.
                 <button
                   type="button"
-                  data-usage={`review-${label.toLowerCase().replaceAll(" ", "-")}`}
+                  data-usage={`review-${NAMED[key]}`}
                   className={
                     key === (fix ? "f" : "y") ? "primary" : key === "y" || key === "e" ? undefined : "ghost"
                   }
@@ -599,13 +586,13 @@ export function Review({
       </div>
       <p className="after">
         <span>{after === 0 ? "Last one" : `${after} more after this`}</span>
-        {said && steps.length === 0 && <span role="status">{said}</span>}
       </p>
       <p className="muted small rule">
-        {!empty && `Correct checks ${checks}, at this version. `}Swipe right to correct, left to skip.
+        {!empty && `“It's right” is for ${checks}.`}
+        <span className="swipes"> Swipe right if it's right, left for later.</span>
         <Hint
-          hint={<>One passkey signature covers the next {SESSION_ITEMS} items for 10 minutes.</>}
-          render={<button type="button" className="ghost info" aria-label="About the passkey session" />}
+          hint={<>Your passkey is asked for once, for the next {SESSION_ITEMS} of these or 10 minutes.</>}
+          render={<button type="button" className="ghost info" aria-label="About your passkey" />}
         >
           <Info size={14} />
         </Hint>

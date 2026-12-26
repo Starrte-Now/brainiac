@@ -81,12 +81,12 @@ export default {
       },
     },
     {
-      name: "she answers and marks them on Questions and they leave the pending list",
+      name: "she answers and marks them in Needs you and they leave the pending list",
       run: async (page, { tag }) => {
         const { openId, movedId } = idsOf(tag);
         await page.getByRole("button", { name: "Find anything" }).click();
-        await page.getByRole("button", { name: /^Pages/ }).click();
-        await page.getByRole("option", { name: "Questions", exact: true }).click();
+        await page.keyboard.type("needs you");
+        await page.getByRole("option", { name: "Needs you", exact: true }).click();
         const openInput = page.getByLabel(OPEN_QUESTION);
         await openInput.waitFor();
         await openInput.fill(ANSWER_TEXT);
@@ -101,14 +101,16 @@ export default {
         await movedCard.waitFor();
         await movedCard.getByRole("button", { name: "Not applicable" }).click();
         await movedCard.waitFor({ state: "detached" });
-        await page.getByText("When your record has a gap, Kipi asks about it here.").waitFor();
+        await page.getByRole("heading", { level: 1, name: "Needs you" }).waitFor();
+        await page.getByRole("heading", { name: /^Waiting for your answer/ }).waitFor({ state: "detached" });
 
         for (const id of [openId, movedId]) {
           await page.goto(new URL(`/n/${id}`, page.url()).toString());
           await page.getByRole("status").filter({ hasText: "Saved" }).waitFor();
         }
         await page.goto(new URL("/questions", page.url()).toString());
-        await page.getByText("When your record has a gap, Kipi asks about it here.").waitFor();
+        await page.getByRole("heading", { level: 1, name: "Needs you" }).waitFor();
+        await page.getByRole("heading", { name: /^Waiting for your answer/ }).waitFor({ state: "detached" });
       },
     },
     {

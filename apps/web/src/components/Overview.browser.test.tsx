@@ -69,7 +69,7 @@ it("says something under the title only when a value looks wrong", async () => {
   await screen.rerender(<Overview />);
   await expect
     .element(screen.getByRole("link", { name: "1 value looks wrong" }))
-    .toHaveAttribute("href", "/values");
+    .toHaveAttribute("href", "/today");
 });
 
 const id = (n: number) => `01M6AFACT0PIAN0GRADE${String(n).padStart(2, "0")}NNNN`;

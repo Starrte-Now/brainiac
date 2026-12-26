@@ -40,7 +40,6 @@ import { PageLoading } from "./Loading.tsx";
 import { FileSheet } from "./FileSheet.tsx";
 import type { Point } from "./FileSheet.tsx";
 import { HandOver } from "./HandOver.tsx";
-import { NeedsYou, useNeed } from "./NeedsYou.tsx";
 import { Piles } from "./Piles.tsx";
 import { Say } from "./Say.tsx";
 import { PickedThumb } from "./Thumb.tsx";
@@ -277,7 +276,6 @@ export function FilesPage() {
     ({ file }) => (file.class === "vault" || file.class === "unclassified") && !justPicked(file.sha256),
   );
   const arrived = left.length + incoming.length + withAgent.waiting.length > 0;
-  const need = useNeed(arrived);
   const choosing = chosen && {
     chosen,
     toggle: (sha256: string) => {
@@ -354,7 +352,6 @@ export function FilesPage() {
   if (files.length === 0 && list.length === 0 && !arriving(status))
     return notesOf(client).length === 0 ? (
       <section className="files-page">
-        <NeedsYou need={need} here="files" />
         <Clear title="Start with your files.">
           <Say>
             Drop a folder here, or add as many as you like at once. Then your Claude can put them away.
@@ -364,7 +361,6 @@ export function FilesPage() {
       </section>
     ) : (
       <section className="files-page">
-        <NeedsYou need={need} here="files" />
         <Clear title="No files yet." art="empty">
           <Say>Add as many as you like at once, or drop a whole folder here.</Say>
           <AddFile />
@@ -393,11 +389,10 @@ export function FilesPage() {
           <p role="status">{said}</p>
         </header>
         <Failed list={failed} />
-        <NeedsYou need={need} here="files" />
         {!chosen && arrived && (
           <section className="tray" aria-labelledby="arrived">
             <header>
-              <h2 id="arrived" data-needed={(!need && left.length > 0) || undefined}>
+              <h2 id="arrived" data-needed={left.length > 0 || undefined}>
                 {left.length > 0 || incoming.length > 0 ? "Just arrived" : "With your agent"}
               </h2>
               {legible.length > 0 && !handing && !busy && online && (
