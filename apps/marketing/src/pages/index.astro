@@ -10,31 +10,37 @@ import "@fontsource/mrs-saint-delafield/latin-400.css";
 import displayFont from "@fontsource-variable/funnel-display/files/funnel-display-latin-wght-normal.woff2?url";
 import "../styles/paper.css";
 import "../styles/site.css";
+import "../styles/memory.css";
 import Mark from "../components/Mark.astro";
-import ApplicationForm from "../components/papers/ApplicationForm.astro";
-import Cv from "../components/papers/Cv.astro";
-import MotivationLetter from "../components/papers/MotivationLetter.astro";
-import OfferLetter from "../components/papers/OfferLetter.astro";
+import Decision from "../components/papers/Decision.astro";
 import Passport from "../components/papers/Passport.astro";
 import Patterns from "../components/papers/Patterns.astro";
-import ResearchPaper from "../components/papers/ResearchPaper.astro";
+import Preference from "../components/papers/Preference.astro";
+import Project from "../components/papers/Project.astro";
+import Receipt from "../components/papers/Receipt.astro";
 import TestReport from "../components/papers/TestReport.astro";
-import Transcript from "../components/papers/Transcript.astro";
+import Windows from "../components/papers/Windows.astro";
 
 // The app's origin, which alchemy.run.ts passes to the build; `vp run dev`'s Worker when building locally.
 const APP: string = import.meta.env.PUBLIC_APP_ORIGIN ?? "http://localhost:1337";
 const SITE = "https://keepkipi.com";
 const GITHUB = "https://github.com/Starrte-Now/kipi";
-const title = "Kipi: check it once";
+const title = "Kipi: one memory, everywhere";
 const description =
-  "Kipi keeps every grade, score and date you'll be asked for beside the page that proves it, so your own Claude can use them without guessing.";
+  "What you save on one machine is there on the next, on your phone and on the web, in whichever AI you open.";
 
-const FLIES = ["cv", "form", "letter"];
-const TRIES = ["grade", "passport", "referee"];
+const FLIES = ["laptop", "browser", "home", "phone"];
+const TRIES = ["fridge", "sqlite", "passport", "emails", "harbour"];
+const ASKS = [
+  { part: "Ask about a project", q: "Where did I leave off?", a: "The map view works. Offline search is next." },
+  { part: "Or a decision", q: "Why did we pick SQLite?", a: "So each person's data stays apart from everyone else's." },
+  { part: "Or something at home", q: "Is the fridge still covered?", a: "Yes, until 14 March 2028." },
+  { part: "Or a trip", q: "Is my passport good for June?", a: "Yes. It runs out on 14 March 2031." },
+];
 const SEEN = [
-  { name: "Paper", you: "First author", claude: "First author" },
-  { name: "Internship", you: "Acme Robotics, 2025", claude: "Acme Robotics, 2025" },
-  { name: "CGPA", you: "3.82 of 4", no: "Hidden until you allow it" },
+  { name: "Harbour, what's next", you: "Offline search", claude: "Offline search" },
+  { name: "Database", you: "Stay on SQLite", claude: "Stay on SQLite" },
+  { name: "How I write", you: "Short, British", claude: "Short, British" },
   { name: "IELTS overall", you: "8.0", no: "Hidden until you allow it" },
   { name: "Passport number", you: "On file, ends 526", no: "Locked in the vault" },
 ];
@@ -48,8 +54,7 @@ const SEEN = [
   <meta name="description" content={description} />
   <meta name="theme-color" content="#000000" />
   <link rel="canonical" href={`${SITE}/`} />
-  <link rel="icon" href="/favicon.png" />
-  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 68 68'%3E%3Ccircle cx='34' cy='34' r='34'/%3E%3Ccircle cx='47' cy='47' r='6.5' fill='%23ffb000'/%3E%3C/svg%3E" />
   <link rel="preload" href={displayFont} as="font" type="font/woff2" crossorigin />
   <meta property="og:title" content={title} />
   <meta property="og:description" content={description} />
@@ -73,58 +78,62 @@ const SEEN = [
     <a class="brand" href="/"><Mark />Kipi</a>
     <button type="button" class="theme" aria-label="Use the cream background"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path fill="currentColor" d="M10 2.8a7.2 7.2 0 0 1 0 14.4z"/></svg></button>
     <a class="btn txt si" href={APP}>Sign in</a>
-    <a class="btn alt" href={APP}>Start your record</a>
+    <a class="btn alt" href={APP}>Start your memory</a>
   </header>
   <i id="dot" aria-hidden="true"></i>
   <main>
     <section class="hero">
-      <h1 class="disp" aria-label="Check it once.">Check<br>it once<i class="stop" data-stop="hero"></i></h1>
+      <h1 class="disp" aria-label="One memory. Everywhere."><span class="l"><span>One </span><span>memory.</span></span><span class="l">Everywhere<i class="stop" data-stop="hero"></i></span></h1>
       <div class="row">
-        <p>Kipi keeps every grade, score and date you'll be asked for beside the page that proves it. Then your own Claude can use them without guessing.</p>
-        <div class="acts"><a class="btn go" href={APP}>Start your record</a><span>Free for 300 notes</span></div>
+        <p>Kipi keeps your projects, decisions and documents together. Save something on your laptop and it's on your phone, your other computers and the web, in whichever AI you open.</p>
+        <div class="acts"><a class="btn go" href={APP}>Start your memory</a><span>Free for 300 notes</span></div>
       </div>
     </section>
 
     <section class="story" aria-label="How it works">
       <div class="stage">
+        <canvas class="memory" aria-hidden="true"></canvas>
         <div class="desk" aria-hidden="true">
-          <ResearchPaper /><OfferLetter /><Passport /><Transcript /><TestReport /><Cv /><ApplicationForm /><MotivationLetter />
-          <div class="big"><span class="num">3<i class="pt"></i>82</span></div>
-          <div class="okd"><svg viewBox="0 0 18 18"><path d="M3.5 9.5l3.6 3.6L14.5 5"/></svg></div>
-          {FLIES.map((name) => <div class="fly" data-fly={name}><span class="num">3<i class="pt"></i>82</span></div>)}
+          <TestReport /><Receipt /><Preference /><Passport /><Decision /><Project />
+          <Windows />
+          {FLIES.map((name) => <div class="fly" data-fly={name}></div>)}
         </div>
-        <ol class="caps disp"><li>Drop in what you have.</li><li>Your Claude files each fact with its page.</li><li>You check it.</li><li>Now it's right everywhere you use it.</li></ol>
+        <div class="asks">{ASKS.map(({ part, q, a }, i) => <div class="ask" data-ask={i}><p class="part">{part}</p><h3 class="disp" aria-label={q}>{q.split(" ").map((word) => <><i aria-hidden="true">{word}</i>{" "}</>)}</h3><p class="answer">{a}</p></div>)}</div>
+        <ol class="caps disp"><li>What you know is all over the place.</li><li>Kipi keeps it together.</li><li>Save it on one machine.</li><li>It's on all of them.</li></ol>
       </div>
     </section>
 
-    <section class="quiet"><div><p class="one disp">Most days, nothing needs you.</p><p class="two disp">When something does, you'll see this<i class="stop" data-stop="quiet"></i></p></div></section>
+    <section class="quiet"><div><p class="one disp roll"><span>On your laptop.</span><span>On your phone.</span><span>In any browser.</span><span>In any AI.</span></p><p class="two disp">The same memory<i class="stop" data-stop="quiet"></i></p></div></section>
 
     <section class="sec find-section">
-      <h2 class="disp">Need a number? Type.</h2>
-      <label class="asked" for="find"><span class="sr">Find in Nadia's example record</span><span class="ghost" aria-hidden="true"><span></span><i data-stop="caret"></i></span><input id="find" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="grade" role="combobox" aria-expanded="true" aria-controls="found" aria-autocomplete="list" /></label>
+      <h2 class="disp">Can't remember? Type.</h2>
+      <label class="asked" for="find"><span class="sr">Find in an example memory</span><span class="ghost" aria-hidden="true"><span></span><i data-stop="caret"></i></span><input id="find" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="fridge" role="combobox" aria-expanded="true" aria-controls="found" aria-autocomplete="list" /></label>
       <div class="tries"><span data-said role="status">Try</span>{TRIES.map((word) => <button type="button" data-try={word}>{word}</button>)}</div>
       <div class="ans"><ul id="found" role="listbox" aria-label="Results"></ul><div class="strip" aria-hidden="true"></div></div>
     </section>
 
     <section class="sec">
-      <h2 class="disp">Your Claude sees what you allow.</h2>
-      <p class="lede">A new agent starts with nothing. Grades and IDs stay hidden until your passkey says otherwise.</p>
+      <h2 class="disp">Each AI sees what you allow.</h2>
+      <p class="lede">A new one starts with nothing. Passports, scores and IDs stay hidden until your passkey says otherwise.</p>
       <div class="lens">
         <div class="side you"><h3>You see</h3><dl>{SEEN.map((row) => <div><dt>{row.name}</dt><dd>{row.you}</dd></div>)}</dl></div>
-        <div class="side claude"><h3>Claude sees</h3><dl>{SEEN.map((row) => <div><dt>{row.name}</dt>{row.no ? <dd class="no">{row.no}</dd> : <dd>{row.claude}</dd>}</div>)}</dl></div>
-        <input type="range" min="0" max="100" value="43" step="1" aria-label="Move between what you see and what Claude sees" />
+        <div class="side claude"><h3>Your AI sees</h3><dl>{SEEN.map((row) => <div><dt>{row.name}</dt>{row.no ? <dd class="no">{row.no}</dd> : <dd>{row.claude}</dd>}</div>)}</dl></div>
+        <input type="range" min="0" max="100" value="43" step="1" aria-label="Move between what you see and what your AI sees" />
         <div class="edge" aria-hidden="true"><i data-stop="lens"></i></div>
       </div>
     </section>
 
     <section class="sec">
-      <ul class="facts"><li>Works with the Claude you already pay for, or any MCP client.</li><li>Runs no generative model of its own.</li><li>Keeps a copy on your laptop that opens offline.</li></ul>
+      <ul class="facts"><li>On your computers it's a folder of files that opens offline.</li><li>On the web and your phone there's nothing to install.</li><li>Works with the Claude you already pay for, Codex, or any MCP client.</li></ul>
       <div class="cost"><h2 class="disp">Start free. Stay free, if 300 notes is plenty<i class="stop" data-stop="cost"></i></h2><p><b>$0</b><span>300 notes, 200 MB of files</span></p><p><b>$6 a month</b><span>Unlimited notes, 10 GB of files</span></p></div>
     </section>
 
-    <section class="close" aria-label="Start your record">
-      <div class="logo" aria-hidden="true"><Mark /><i data-stop="logo"></i></div>
-      <div class="acts"><a class="btn go" href={APP}>Start your record</a><a class="btn alt" href={GITHUB}>Read the code</a></div>
+    <section class="close" aria-label="Start your memory">
+      <div class="pin">
+        <canvas class="mark-dots" aria-hidden="true"></canvas>
+        <div class="logo" aria-hidden="true"><Mark /><i data-stop="logo"></i></div>
+        <div class="said"><p class="disp">Every&nbsp;machine. Every&nbsp;AI. One&nbsp;memory.</p><div class="acts"><a class="btn go" href={APP}>Start your memory</a><a class="btn alt" href={GITHUB}>Read the code</a></div></div>
+      </div>
     </section>
   </main>
   <footer class="lfoot"><span>Kipi</span><a href={`${GITHUB}/blob/main/docs/user/README.md`}>Docs</a><a href={`${GITHUB}/blob/main/docs/user/privacy.md`}>Privacy</a><a href={GITHUB}>GitHub</a></footer>
