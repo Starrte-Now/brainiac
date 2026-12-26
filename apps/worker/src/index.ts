@@ -526,31 +526,19 @@ export default {
         if (!person) return toSignIn(url);
         const record = recordById(env, person.baseId);
         const { approvalPasskeys } = await import("./auth/approval-passkeys.ts");
-        const [
-          email,
-          passkeys,
-          connections,
-          blocked,
-          installations,
-          iD,
-          view,
-          emails,
-          sharing,
-          usage,
-          companies,
-        ] = await Promise.all([
-          person.identity.emailOf(person.who.userId),
-          approvalPasskeys(pool, person.who.userId),
-          record ? record.activity() : [],
-          record ? record.blockedApps() : [],
-          app ? linked(pool, person.baseId) : undefined,
-          orcid && record ? record.orcid() : undefined,
-          record?.plan(),
-          record?.emails(),
-          record?.searchSharing({ actor: "human" }),
-          usageIn(pool).state(person.baseId),
-          companiesOf(pool, person.who.userId),
-        ]);
+        const [email, passkeys, connections, blocked, installations, iD, view, sharing, usage, companies] =
+          await Promise.all([
+            person.identity.emailOf(person.who.userId),
+            approvalPasskeys(pool, person.who.userId),
+            record ? record.activity() : [],
+            record ? record.blockedApps() : [],
+            app ? linked(pool, person.baseId) : undefined,
+            orcid && record ? record.orcid() : undefined,
+            record?.plan(),
+            record?.searchSharing({ actor: "human" }),
+            usageIn(pool).state(person.baseId),
+            companiesOf(pool, person.who.userId),
+          ]);
         return accountPage({
           user: person.who.userId,
           email,
@@ -565,7 +553,6 @@ export default {
             outcome: url.searchParams.get("orcid"),
           },
           plan: view && { view, paid: url.searchParams.get("billing") === "paid" },
-          emails,
           sharing: sharing && "on" in sharing ? sharing : undefined,
           usage,
           inCompany: companies.length > 0,

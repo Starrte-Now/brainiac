@@ -45,6 +45,7 @@ const PAGES = [
   { to: "/questions", label: "Questions" },
   { to: "/proposals", label: "Proposals" },
   { to: "/approvals", label: "Approvals" },
+  { to: "/settings", label: "Settings" },
   { to: "/secrets", label: "Secrets" },
   { to: "/deleted", label: "Recently deleted" },
   { to: "/backup", label: "Backup" },

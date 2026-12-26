@@ -431,7 +431,6 @@
 .moment,
 .tabs a,
 .companies a,
-.deleted-link,
 .tree-row,
 .walk a,
 .company-head nav a,
@@ -445,7 +444,7 @@
 :is(.ask-kind, .back, .tabs a, .companies a, .company-head nav a, .account, .home, .walk a):active {
   scale: 0.96;
 }
-:is(.shelved-open, .moment, .deleted-link, .tree-row):active {
+:is(.shelved-open, .moment, .tree-row):active {
   scale: 0.985;
 }
 .back svg,

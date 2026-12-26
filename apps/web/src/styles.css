@@ -2414,15 +2414,6 @@ h2 {
   gap: 6px;
   margin: 0 12px 10px 38px;
 }
-.checklist-chip {
-  flex: none;
-  margin: 8px;
-  gap: 8px;
-  padding: 7px 8px;
-  border-radius: 8px;
-  background: var(--bg-raised);
-  text-align: left;
-}
 .coach .grow {
   flex: 1;
 }
@@ -2594,28 +2585,6 @@ h2 {
   background: var(--bg-raised);
   border: 1px solid var(--border-strong);
   border-radius: 10px;
-}
-.side-links {
-  display: grid;
-  padding: 6px 16px;
-  border-top: 1px solid var(--border);
-}
-.deleted-link {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 8px;
-  border-radius: var(--radius);
-  color: var(--fg-muted);
-  text-decoration: none;
-  transition:
-    color var(--fast) var(--ease),
-    background-color var(--fast) var(--ease);
-}
-.deleted-link:hover,
-.deleted-link[aria-current="page"] {
-  color: var(--fg);
-  background: var(--bg-hover);
 }
 .recently-deleted {
   max-width: 760px;

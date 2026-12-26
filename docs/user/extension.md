@@ -17,7 +17,7 @@ The Kipi extension for Chrome fills portal forms your agent asked for, from your
 
 ## Save a secret
 
-Open **Secrets** on the site and fill in **Save a secret**: a **Name**, the **Value**, the **Address** it fills on, and **When** it may fill.
+Open **Settings → Secrets** on the site and fill in **Save a secret**: a **Name**, the **Value**, the **Address** it fills on, and **When** it may fill.
 
 | When                                  | What happens                                                                     |
 | ------------------------------------- | -------------------------------------------------------------------------------- |

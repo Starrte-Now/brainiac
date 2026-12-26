@@ -75,22 +75,6 @@ if (linked) setFold(opener(linked), true);
     time.textContent = unit ? ago.format(Math.round(seconds / size), unit) : "Just now";
   }
 }
-const KEY = "kipi:theme";
-let kept = "device";
-try { kept = localStorage.getItem(KEY) ?? "device"; } catch {}
-for (const choice of document.getElementsByName("background")) {
-  choice.checked = choice.value === kept;
-  choice.onchange = () => {
-    try {
-      if (choice.value === "device") localStorage.removeItem(KEY);
-      else localStorage.setItem(KEY, choice.value);
-    } catch {}
-    const light = choice.value === "device" ? matchMedia("(prefers-color-scheme: light)").matches : choice.value === "white";
-    document.documentElement.toggleAttribute("data-theme", light);
-    if (light) document.documentElement.dataset.theme = "white";
-    document.querySelector("meta[name=theme-color]").content = light ? "#f6f1e6" : "#000000";
-  };
-}
 document.getElementById("reload-connections").onclick = (event) => {
   event.preventDefault();
   location.hash = "connection-permissions";
@@ -191,17 +175,6 @@ for (const button of document.querySelectorAll("[data-usage]")) {
     await signed("/api/usage-sharing", { on });
   });
 }
-for (const button of document.querySelectorAll("[data-email]")) {
-  button.onclick = run(async () => {
-    const on = button.getAttribute("aria-checked") !== "true";
-    const show = (now) => button.setAttribute("aria-checked", String(now));
-    show(on);
-    const res = await fetch("/api/emails", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: button.dataset.email, on }) }).catch(() => undefined);
-    if (res?.ok) return;
-    show(!on);
-    throw new Error("That didn't save. Check you're online and try again.");
-  });
-}
 for (const button of document.querySelectorAll("[data-allow]")) {
   button.onclick = run(async () => {
     const res = await fetch("/api/apps/allow", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ clientId: button.dataset.allow }) });
@@ -238,7 +211,7 @@ document.getElementById("sign-out").onclick = run(async () => {
 });`;
 
 export const ACCOUNT_STYLES = `main{max-width:844px}h1{margin-bottom:20px}
-.account p,.account ul,.account form,.account fieldset{margin:0}.account section{margin:72px 0 0;scroll-margin-top:12px}
+.account p,.account ul,.account form{margin:0}.account section{margin:72px 0 0;scroll-margin-top:12px}
 .account h3{font-size:22px;line-height:1.2;letter-spacing:-.015em;margin:0 0 8px}#sign-out{margin-top:48px}
 .agent{display:block;padding:36px 0 32px}.agent header{padding:0;justify-content:space-between;align-items:flex-start;gap:16px}
 .agent h2{min-width:0;margin:0;font:600 34px/1.1 var(--display);letter-spacing:-.035em;overflow-wrap:anywhere}.agent h2 small{display:block;margin-top:6px;font:400 15px/1.4 "Funnel Sans Variable",system-ui,sans-serif;letter-spacing:0;color:var(--muted)}
@@ -262,9 +235,6 @@ export const ACCOUNT_STYLES = `main{max-width:844px}h1{margin-bottom:20px}
 .switch{position:relative;width:50px;min-height:30px;height:30px;padding:0;background:var(--hover)}.account .switch:active{transform:none}.switch::after{content:"";position:absolute;inset:-7px 0}.switch i{position:absolute;top:4px;left:4px;width:22px;height:22px;border-radius:50%;background:var(--muted);transition:transform .16s var(--ease),background .16s var(--ease)}.switch[aria-checked=true]{background:var(--accent)}.switch[aria-checked=true] i{transform:translateX(20px);background:var(--on-accent)}
 .shared{border-bottom:1px solid var(--line)}.shared .row{border:0;padding-bottom:0}.shared details{border:0;padding:0 0 10px 230px;color:var(--muted)}.shared details p{padding-bottom:12px;font-size:15px}
 #error:not(:empty){position:fixed;inset:auto 16px 24px;z-index:3;width:fit-content;max-width:min(560px,calc(100% - 32px));margin:0 auto;padding:14px 20px;color:var(--danger);background:var(--raised);border-radius:14px;box-shadow:0 0 0 1px var(--line-2)}
-.background{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0;padding:0;border:0}.background legend{padding:0;margin-bottom:14px;color:var(--muted)}.background label{display:grid;gap:9px;font-size:16px;cursor:pointer}.background input{position:absolute;width:1px;height:1px;margin:0;opacity:0}.background label:has(:checked){color:var(--fg)}
-.background i{display:grid;align-content:center;gap:6px;height:112px;padding:0 18px;border-radius:18px;background:#000;box-shadow:inset 0 0 0 1px var(--line-2);color:#fff}.background i::before{content:"Aa";font:600 40px/1 var(--display);letter-spacing:-.05em}.background i::after{content:"";width:62%;height:6px;border-radius:9px;background:currentColor;opacity:.3}
-.background [value=white]+i{background:#f6f1e6;color:#211c14}.background [value=device]+i::before,.background [value=device]+i::after{content:none}.background [value=device]+i{background:linear-gradient(115deg,#000 49.8%,#f6f1e6 50%)}.background :checked+i{outline:2px solid var(--fg);outline-offset:3px}.background :focus-visible+i{outline:3px solid var(--fg);outline-offset:4px}
 ${GRANT_STYLES}
-@media (max-width:640px){.account section{margin-top:56px}.agent h2{font-size:29px}.sentence{font-size:22px}.row,.account .opens>button{grid-template-columns:minmax(0,1fr) auto;gap:0 14px}:is(.row,.opens>button)>.label{grid-column:1}:is(.row,.opens>button)>.value{grid-column:1;grid-row:2}:is(.row,.opens>button)>:last-child:not(.value){grid-column:2;grid-row:1/3}.opens .pad,.shared details{padding-left:0}.did li{flex-direction:column;gap:2px}.background i{height:88px}}
+@media (max-width:640px){.account section{margin-top:56px}.agent h2{font-size:29px}.sentence{font-size:22px}.row,.account .opens>button{grid-template-columns:minmax(0,1fr) auto;gap:0 14px}:is(.row,.opens>button)>.label{grid-column:1}:is(.row,.opens>button)>.value{grid-column:1;grid-row:2}:is(.row,.opens>button)>:last-child:not(.value){grid-column:2;grid-row:1/3}.opens .pad,.shared details{padding-left:0}.did li{flex-direction:column;gap:2px}}
 @media (prefers-reduced-motion:reduce){.fold,.fold.open,.chevron,.caret,.pick,.switch i,.button{transition:none}}`;

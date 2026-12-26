@@ -60,20 +60,20 @@ it("signs out of the open account by name, and offers no other where only one ca
   const { leave } = signedIn([NADIA], false);
   await using screen = await render(<Accounts />);
   await screen.getByRole("button", { name: "Nadia Karim, account" }).click();
-  await expect.element(page.getByRole("menuitem", { name: "Account settings" })).toBeVisible();
+  await expect.element(page.getByRole("menuitem", { name: "Settings" })).toBeVisible();
   await expect.element(page.getByRole("menuitem", { name: "Add another account" })).not.toBeInTheDocument();
   await page.getByRole("menuitem", { name: "Sign out" }).click();
   await vi.waitFor(() => expect(leave).toHaveBeenCalled());
 });
 
-it("leads to the account page where nobody can be listed", async () => {
+it("leads to Settings where nobody can be listed", async () => {
   await using screen = await render(<Accounts />);
-  await expect.element(screen.getByRole("link", { name: "Account" })).toHaveAttribute("href", "/account");
+  await expect.element(screen.getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings");
 });
 
-it("still leads to the account page beside a sign-in script that can't list accounts", async () => {
+it("still leads to Settings beside a sign-in script that can't list accounts", async () => {
   signedIn([NADIA]);
   Reflect.deleteProperty(globalThis.kipiAuth ?? {}, "accounts");
   await using screen = await render(<Accounts />);
-  await expect.element(screen.getByRole("link", { name: "Account" })).toBeVisible();
+  await expect.element(screen.getByRole("link", { name: "Settings" })).toBeVisible();
 });

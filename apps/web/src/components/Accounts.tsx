@@ -1,5 +1,6 @@
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@ui-sdk/react/menu";
 import { CaretDown, Check, GearSix, Plus, SignOut, UserCircle } from "@phosphor-icons/react";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "../toast.tsx";
 import { useEffect, useState } from "react";
 
@@ -43,6 +44,7 @@ async function leave({ user }: SignedIn) {
 
 /** Whose record this is: an initial alone, and the name too once there is more than one to mix up. */
 export function Accounts() {
+  const navigate = useNavigate();
   const [known, setKnown] = useState<Known>();
   useEffect(() => {
     let left = false;
@@ -51,7 +53,7 @@ export function Accounts() {
       .then(() => globalThis.kipiAuth?.accounts())
       .then(
         (accounts) => left || setKnown(accounts),
-        // Without them the corner still leads to the account page.
+        // Without them the corner still leads to Settings.
         () => undefined,
       );
     return () => {
@@ -61,9 +63,9 @@ export function Accounts() {
   const here = known?.list.find((account) => account.current);
   if (!known || !here)
     return (
-      <a href="/account" className="account" aria-label="Account">
+      <Link to="/settings" className="account" aria-label="Settings">
         <UserCircle size={24} />
-      </a>
+      </Link>
     );
   const several = known.list.length > 1;
   return (
@@ -104,9 +106,9 @@ export function Accounts() {
           </MenuItem>
         )}
         <MenuSeparator className="accounts-line" />
-        <MenuItem onSelect={() => location.assign("/account")}>
+        <MenuItem onSelect={() => void navigate({ to: "/settings" })}>
           <GearSix size={20} aria-hidden />
-          Account settings
+          Settings
         </MenuItem>
         <MenuItem onSelect={() => void leave(here)}>
           <SignOut size={20} aria-hidden />

@@ -4,7 +4,7 @@ Connect Claude, Codex, or any MCP client to your record so it can answer from yo
 
 ## Quick setup
 
-Open **Account** and find **Connect an agent** (also in **Folders**), pick your agent, and authorize Kipi in the browser.
+Press your initial in the corner, open **Settings → AI access** and find **Connect an agent**. Pick your agent, and authorize Kipi in the browser.
 
 - **Claude (web, desktop, or phone)**: **Open Claude** opens Claude's connector form, prefilled. Confirm it, choose OAuth sign-in with **Claude's OAuth client (CIMD)**, and authorize Kipi. Turn the connector on in your chat. Your organization may need to allow custom connectors first.
 - **Codex**: **Open Codex** opens a setup prompt in the desktop app for you to review and send.

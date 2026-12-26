@@ -3,7 +3,8 @@ import { page } from "vite-plus/test/browser";
 
 import { render } from "../../test/render.tsx";
 import { reopenChecklist, save, savedFor, setLive, startTour, tourOpen } from "../onboarding.ts";
-import { Checklist, ChecklistChip, Tour } from "./Onboarding.tsx";
+import { Checklist, Tour } from "./Onboarding.tsx";
+import { Settings } from "./Settings.tsx";
 
 const agent = vi.hoisted(() => ({ connected: false }));
 
@@ -33,35 +34,16 @@ beforeEach(() => {
 
 const checklist = <Checklist items={[]} files={0} />;
 
-it("hides to a chip in the sidebar, and the chip brings it back", async () => {
-  await using screen = await render(
-    <>
-      {checklist}
-      <ChecklistChip onOpen={() => {}} />
-    </>,
-  );
+it("hides, and Settings brings it back", async () => {
+  await using screen = await render(checklist);
+  const guide = screen.getByRole("region", { name: "Getting started" });
   await screen.getByRole("button", { name: "Hide getting started" }).click();
-  const chip = screen.getByRole("button", { name: "Getting started" });
-  await expect.element(chip).toBeVisible();
-  await expect.element(chip).toHaveFocus();
-  await chip.click();
-  await expect.element(chip).not.toBeInTheDocument();
-  const hide = screen.getByRole("button", { name: "Hide getting started" });
-  await expect.element(hide).toBeVisible();
-  await expect.element(hide).toHaveFocus();
-});
-
-it("can be removed for good before every step is done", async () => {
-  await using screen = await render(
-    <>
-      {checklist}
-      <ChecklistChip onOpen={() => {}} />
-    </>,
-  );
-  await screen.getByRole("button", { name: "Remove getting started" }).click();
-  await expect.element(screen.getByRole("region", { name: "Getting started" })).not.toBeInTheDocument();
-  await expect.element(screen.getByRole("button", { name: "Getting started" })).not.toBeInTheDocument();
-  expect(savedFor().dismissed).toBe(true);
+  await expect.element(guide).not.toBeInTheDocument();
+  await screen.rerender(<Settings />);
+  await screen.getByRole("button", { name: /^Getting started/ }).click();
+  await vi.waitFor(() => expect(screen.router.state.location.pathname).toBe("/"));
+  await screen.rerender(checklist);
+  await expect.element(guide).toBeVisible();
 });
 
 it("offers setup without manual completion and explains unobservable reads", async () => {
