@@ -4,37 +4,13 @@ import type { SubmitEvent } from "react";
 
 import { declineInvite, joinCompany, lookAtInvite, ROLE_NAMES, startCompany } from "../companies.ts";
 import type { Claim, Invited } from "../companies.ts";
+import { forgetLink, linkHere } from "../invite.ts";
 import { useLoad } from "../load.ts";
 import { useRecord } from "../record.ts";
 import { YouFields, youOf } from "./Company.tsx";
 import { Say } from "./Say.tsx";
 
-const KEPT = "kipi:invite";
-
-/**
- * The invite a link carries. It sits after the #, so no server log holds it, and it leaves the address at once. Signing
- * in reloads the page, so this tab keeps it until it is answered.
- */
-function linkHere(): Claim | undefined {
-  const linked = location.hash.slice(1);
-  try {
-    if (linked) sessionStorage.setItem(KEPT, linked);
-    const token = linked || sessionStorage.getItem(KEPT);
-    if (linked) history.replaceState(history.state, "", location.pathname);
-    return token ? { token } : undefined;
-  } catch {
-    return linked ? { token: linked } : undefined;
-  }
-}
-
-const forget = () => {
-  try {
-    sessionStorage.removeItem(KEPT);
-  } catch {}
-};
-
-/** The invite being answered: `undefined` until the page has looked. Read outside the shell, which asks someone signed
- * out to sign in before it shows a page, and by then the link's # would be gone. */
+/** The invite being answered: `undefined` until the page has looked. */
 export function useInviteHere(invite: string | undefined): Claim | "none" | undefined {
   const [linked, setLinked] = useState<Claim | "none">();
   useEffect(() => {
@@ -87,7 +63,7 @@ function Invitation({ claim, invited }: { readonly claim: Claim; readonly invite
     const done = await joinCompany(claim, you);
     setBusy(false);
     if ("error" in done) return setError(done.error);
-    forget();
+    forgetLink();
     await navigate({ to: "/c/$companyId", params: { companyId: done.value.id } });
   };
   const decline = async () => {
@@ -95,7 +71,7 @@ function Invitation({ claim, invited }: { readonly claim: Claim; readonly invite
     const done = await declineInvite(claim);
     setBusy(false);
     if ("error" in done) return setError(done.error);
-    forget();
+    forgetLink();
     await navigate({ to: "/" });
   };
   const { label, can } = ROLE_NAMES[invited.role];
