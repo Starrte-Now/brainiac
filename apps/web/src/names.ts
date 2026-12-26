@@ -141,6 +141,7 @@ const SPELLED = new Map([
   ["org", "Organization"],
   ["trf_number", "Report number"],
   ["supersedes", "Replaces"],
+  ["title_short", "Short title"],
 ]);
 export const fieldLabel = (name: string) => SPELLED.get(name) ?? sentence(name);
 

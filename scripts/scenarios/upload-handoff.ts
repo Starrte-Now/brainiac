@@ -153,7 +153,7 @@ export default {
         await expectOriginal(page, dialog.getByText(/overall band 7.5/));
         await dialog.getByRole("button", { name: "Back" }).click();
         await page
-          .getByRole("button", { name: "Software Engineering Intern, Acme Robotics: Title short" })
+          .getByRole("button", { name: "Software Engineering Intern, Acme Robotics: Short title" })
           .click();
         await dialog.getByText("SWE intern", { exact: true }).waitFor();
         await dialog.getByText("Software intern", { exact: true }).waitFor();

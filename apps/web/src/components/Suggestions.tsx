@@ -54,6 +54,8 @@ const when = (ms: number) =>
 /** The one value that tells a new thing from the next in a long list. */
 const TELLING = ["overall", "cgpa", "date", "issued", "start", "published", "status", "kind", "site"];
 
+const aOrAn = (name: string) => `${/^[aeio]/i.test(name) ? "an" : "a"} ${name}`;
+
 /** Where a note goes, as the person knows its folders. */
 const placeOf = (path: string) => {
   const [area = "", ...rest] = path.split("/").slice(0, -1);
@@ -101,7 +103,7 @@ export function linesOf({ kind, items }: ProposalItem, client: SyncClient | unde
   const telling = TELLING.find((field) => fields[field]?.after !== undefined);
   return {
     title: (after("title") || (lead.path.split("/").at(-1) ?? lead.path)) + more,
-    said: `New ${kindName(after("type"))}${telling === undefined ? "" : `, ${after(telling)}`}`,
+    said: `Adds ${aOrAn(kindName(after("type")))}${telling === undefined ? "" : `, ${after(telling)}`}`,
   };
 }
 

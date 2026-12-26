@@ -27,7 +27,7 @@ function useSave(onSaved: () => void) {
     if ("error" in signed) return signed;
     const saved = await saveSecret({ ...asked.input, challenge: signed.challenge });
     if ("error" in saved) return saved;
-    if ("challenge" in saved) return { error: "This secret changed since you signed. Sign again." };
+    if ("challenge" in saved) return { error: "It changed since you signed. Sign again." };
     setAsked(undefined);
     onSaved();
     return undefined;
@@ -142,7 +142,7 @@ function SecretRow({ secret, onChange }: { readonly secret: Secret; readonly onC
           )}
           {forgetting ? (
             <>
-              <span className="muted small">Remove {secret.name} from your vault?</span>
+              <span className="muted small">Remove {secret.name}?</span>
               <button type="button" className="danger" onClick={() => void forget()}>
                 Remove
               </button>
@@ -189,7 +189,7 @@ function NewSecret({ onSaved }: { readonly onSaved: () => void }) {
         void save({ name: name.trim(), value, domain: domain.trim() === "" ? null : domain, policy });
       }}
     >
-      <h2>Save a secret</h2>
+      <h2>Save one</h2>
       <label htmlFor={`${id}-name`}>Name</label>
       <input
         id={`${id}-name`}
@@ -219,7 +219,7 @@ function NewSecret({ onSaved }: { readonly onSaved: () => void }) {
       <PolicySelect id={`${id}-policy`} value={policy} onChange={setPolicy} />
       <div className="actions">
         <button type="submit" className="primary" disabled={!name.trim() || !value}>
-          Save secret
+          Save it
         </button>
       </div>
       {error && (
@@ -248,17 +248,17 @@ export function Secrets() {
     <section className="secrets">
       <header className="pane-head">
         {secrets?.length === 0 && <Art of="sealed" />}
-        <h1>Secrets</h1>
+        <h1>Passwords and IDs</h1>
         <p className="muted">
-          Portal logins and ID numbers, in their own vault. The Kipi extension fills each one only on the site
-          it's saved for, or where your passkey says so. No agent reads a value unless you allow{" "}
+          Logins and ID numbers, kept apart from your notes. The Kipi extension fills each one only on the
+          site it's saved for, or where your passkey says so. No AI reads one unless you allow{" "}
           <a href="/account#connection-permissions">direct reads</a>.
         </p>
       </header>
       {secrets === undefined ? (
-        <ListLoading label="Loading your secrets" />
+        <ListLoading label="Loading your passwords and IDs" />
       ) : secrets === null ? (
-        <p className="empty">Your secrets load when you're online.</p>
+        <p className="empty">These load when you're online.</p>
       ) : (
         <>
           {secrets.length > 0 && (
@@ -277,7 +277,7 @@ export function Secrets() {
           ) : (
             <p className="more-secrets">
               <button type="button" onClick={() => setAdding(true)}>
-                Save another secret
+                Save another
               </button>
             </p>
           )}

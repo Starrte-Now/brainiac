@@ -52,7 +52,7 @@ export function Settings() {
         </li>
         <li>
           <Link to="/secrets" data-line>
-            <Words title="Secrets" what="Passwords and ID numbers, kept apart from your notes" />
+            <Words title="Passwords and IDs" what="Logins and ID numbers, kept apart from your notes" />
             <Opens />
           </Link>
         </li>

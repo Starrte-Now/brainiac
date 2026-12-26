@@ -252,8 +252,8 @@ const AS_STYLES = `#as:not([hidden]){display:grid;gap:4px;justify-items:start;ma
 
 export function consentPage(): Response {
   return page({
-    title: "Connect an agent",
-    heading: "Connect an agent <span>to your record.</span>",
+    title: "Connect an AI",
+    heading: "Connect an AI <span>to your record.</span>",
     head: `<meta name="referrer" content="strict-origin-when-cross-origin">`,
     styles: AS_STYLES,
     body: `<div id="as" hidden></div><h2>A new agent</h2><ul class="can">${CAN.map(([icon, text]) => `<li><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">${icon}</svg><span>${text}</span></li>`).join("")}</ul>

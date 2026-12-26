@@ -16,11 +16,11 @@ The rules are the same on the site, on a laptop, and for every agent.
 
 ### Make a note sensitive or normal
 
-Open the note, press **More** (the three dots under its name), then **Privacy**, and choose **Make sensitive** or **Make normal**. Pressing **Sensitive** on the note opens the same thing. Making a note normal loosens privacy, so it needs your passkey. You can make a note normal on its own. Sensitive notes that quote it stay sensitive until you loosen them too. Changing privacy needs the site online.
+Open the note, press **More** (the three dots under its name), then **Privacy**, and choose **Make sensitive** or **Make normal**. The line under the name says who can see it, **Only you can see it** or **Sensitive**, and pressing that opens the same thing. Making a note normal loosens privacy, so it needs your passkey. You can make a note normal on its own. Sensitive notes that quote it stay sensitive until you loosen them too. Changing privacy needs the site online.
 
 ### Secrets
 
-Save portal logins and numbers under **Settings → Secrets**, which never shows a value. Notes refer to a secret by name. A value leaves the vault only into a form on its saved domain when you press **Fill** in the [browser extension](./extension.md), or, for an ID number saved without a domain, into a site your passkey approves, or into an agent's answer when you allowed direct reads for that agent ([Connect an agent](./connect-an-agent.md#sensitive-notes-and-direct-reads)). An identity number that an ID document note names shows only its last 3 characters, and each read is logged by name.
+Save portal logins and numbers under **Settings → Passwords and IDs**, which never shows a value. Notes refer to a secret by name. A value leaves the vault only into a form on its saved domain when you press **Fill** in the [browser extension](./extension.md), or, for an ID number saved without a domain, into a site your passkey approves, or into an agent's answer when you allowed direct reads for that agent ([Connect an agent](./connect-an-agent.md#sensitive-notes-and-direct-reads)). An identity number that an ID document note names shows only its last 3 characters, and each read is logged by name.
 
 ### Files and scans
 

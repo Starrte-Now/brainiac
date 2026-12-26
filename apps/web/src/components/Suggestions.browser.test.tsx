@@ -123,7 +123,7 @@ it("opens what stayed and says why, and each line says what it would do before i
   const why = "This changes a value you verified, so accept it on its own with your passkey.";
   answering(ACCEPT, { accepted: 0, left: [{ id: "b", why }], runs: [] });
   await using screen = await render(page);
-  const thesis = screen.getByRole("button", { name: /^Best Thesis New award, 12 June 2025$/ });
+  const thesis = screen.getByRole("button", { name: /^Best Thesis Adds an award, 12 June 2025$/ });
   await expect.element(thesis).toHaveAttribute("aria-expanded", "false");
   await expect.element(screen.getByRole("button", { name: "Accept Best Thesis" })).toBeVisible();
   await screen.getByRole("button", { name: "Accept both" }).click();

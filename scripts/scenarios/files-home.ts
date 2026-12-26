@@ -115,11 +115,11 @@ export default {
       run: async (page) => {
         await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
         await page.getByRole("button", { name: "Give them to Claude" }).click();
-        await page.getByText("Your agent reads 2 of these").waitFor();
+        await page.getByText("Your AI reads 2 of these").waitFor();
         await page.getByText("The other one stays with you.").waitFor();
         await page.getByRole("button", { name: "Just copy" }).click();
         await page.getByText("Copied. Paste it to your agent.").first().waitFor();
-        await page.getByText("Your agent has 2 of these").waitFor();
+        await page.getByText("Your AI has 2 of these").waitFor();
       },
     },
     {

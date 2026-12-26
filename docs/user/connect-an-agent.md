@@ -10,7 +10,7 @@ Press your initial in the corner, open **Settings → AI access** and find **Con
 - **Codex**: **Open Codex** opens a setup prompt in the desktop app for you to review and send.
 - **Antigravity**: **Copy command** copies a terminal command. Run it, then open `/mcp` in the Antigravity CLI, choose **kipi**, choose **Authenticate**, and paste the code Kipi shows back into Antigravity. Remote Agents can't sign in to Kipi, so use Antigravity on your own computer.
 - **Grok**: **Copy and open Grok** copies the URL and opens Grok's connectors. Add a custom connector named Kipi and paste the URL.
-- **Any other client**: Under **Another agent**, copy the **Remote MCP URL** (`https://<domain>/mcp`) and add it with Streamable HTTP and OAuth. Kipi needs a client that identifies itself with a client metadata URL (CIMD). Copying the URL does not authorize anything.
+- **Any other client**: Under **Another AI**, copy the **Remote MCP URL** (`https://<domain>/mcp`) and add it with Streamable HTTP and OAuth. Kipi needs a client that identifies itself with a client metadata URL (CIMD). Copying the URL does not authorize anything.
 
 ### Command line clients
 
