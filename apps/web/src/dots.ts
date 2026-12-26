@@ -13,7 +13,7 @@ export interface Dots {
 export const HALF = 164;
 const ROOM = 150;
 const DOT = 0.345;
-const NEWEST = 0.5;
+const LARGE = 0.5;
 
 /** The mark's own dots (Mark.tsx), in these units. The seventh is its large one. */
 const UNIT = HALF / 34;
@@ -26,11 +26,12 @@ const MARK: ReadonlyArray<Dot> = [
   [-13, 13],
   [13, 13],
 ].map(([x = 0, y = 0]) => ({ x: x * UNIT, y: y * UNIT }));
+export const MARK_COUNT = MARK.length;
 const WIDEST = 13 * UNIT;
 
 /** The places of a grid that fall inside the disc, whole dots only. */
 function inside(pitch: number, dx: number, dy: number): Array<Dot> {
-  const reach = ROOM - pitch * NEWEST;
+  const reach = ROOM - pitch * LARGE;
   const most = Math.ceil(reach / pitch) + 1;
   const found: Array<Dot> = [];
   for (let row = -most; row <= most; row++)
@@ -67,27 +68,14 @@ export function dotsFor(count: number): Dots {
 }
 
 /** Many dots as one path, so a record of thousands is still one drawing. */
-export function pathOf({ pitch, at }: Dots, which: Iterable<number>, newest: number | undefined): string {
+export function pathOf({ pitch, at }: Dots, which: Iterable<number>, large: number | undefined): string {
   let path = "";
   for (const i of which) {
     const dot = at[i];
     if (!dot) continue;
-    const r = pitch * (i === newest ? NEWEST : DOT);
+    const r = pitch * (i === large ? LARGE : DOT);
     const d = (2 * r).toFixed(2);
     path += `M${(dot.x - r).toFixed(2)} ${dot.y.toFixed(2)}a${r.toFixed(2)} ${r.toFixed(2)} 0 1 0 ${d} 0a${r.toFixed(2)} ${r.toFixed(2)} 0 1 0 -${d} 0z`;
   }
   return path;
-}
-
-/** The dot under a finger, or the nearest within reach of one. */
-export function dotNear({ pitch, at }: Dots, x: number, y: number): number | undefined {
-  let best: number | undefined;
-  let least = Math.max(pitch, 14);
-  for (const [i, dot] of at.entries()) {
-    const far = Math.hypot(dot.x - x, dot.y - y);
-    if (far >= least) continue;
-    least = far;
-    best = i;
-  }
-  return best;
 }

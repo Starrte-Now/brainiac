@@ -103,7 +103,6 @@ describe("the shared look", () => {
     );
     expect(uses.toSorted()).toEqual(
       [
-        ".brief-lines a[data-chosen]",
         ".brief-lines a[data-used]",
         ".brief-map [data-used]",
         ".brief-said b",
