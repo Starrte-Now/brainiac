@@ -79,4 +79,11 @@ Fill in this form from my Kipi record.
 
 For a form about your company, see [Companies](./companies.md#fill-in-a-form-for-a-company).
 
-It answers every field your record holds, in the format the form asks for, and lists what only you can say. With the [browser extension](./extension.md) it can type the answers into the page: you press **Fill**, and submit it yourself.
+It answers every field your record holds, in the format the form asks for, and lists what only you can say. To have it typed into the page, your Claude uses a browser agent you already have, such as Claude in Chrome, [OpenCode Browse](https://github.com/anomalyco/browse) or an agentic browser. With none, it asks once which you'd like, offers to set up OpenCode Browse, and remembers your choice.
+
+- **Short forms**: It fills them through, then says what it typed.
+- **Scholarships, visas and admissions**: It goes a section at a time. You see each answer and where it's from, and it types the section once you say it's right. Ask for this on any form.
+- **What stays yours**: Signing in, captchas, passwords, ID numbers and **Submit**.
+- **Forms that take weeks**: Your Claude keeps what's done, what's left and who you're waiting on in the application's note, so any agent can go on from there.
+
+A browser agent can type something you didn't see, so read the page before you submit. The [Kipi extension](./extension.md) types only the values it shows you.

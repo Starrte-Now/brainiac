@@ -128,6 +128,7 @@ export {
 export {
   isDay,
   BUILT_IN_TYPES,
+  FILL_WITH,
   NO_MANIFEST,
   STARTER_TYPES,
   FieldSpec,
