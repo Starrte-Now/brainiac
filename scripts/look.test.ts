@@ -92,8 +92,9 @@ describe("the shared look", () => {
   });
 
   // Amber means "this needs you": the count beside Needs you, the point of a value being checked, what's waiting, a
-  // text cursor and the highlighter. As a warning, a badge, a hover or decoration it stops meaning that.
-  it("keeps amber for what needs the person", () => {
+  // text cursor and the highlighter. On a phone's Home it also marks the notes an AI used this week. As a warning, a
+  // badge, a hover or decoration it stops meaning either.
+  it("keeps amber for what needs the person, and what their AI used", () => {
     const uses = [...`${LOOK}\n${APP}`.matchAll(/([^{}]+)\{([^{}]*var\(--amber\)[^{}]*)\}/g)].map((match) =>
       (match[1] ?? "")
         .replaceAll(/\/\*[\s\S]*?\*\//g, "")
@@ -102,6 +103,10 @@ describe("the shared look", () => {
     );
     expect(uses.toSorted()).toEqual(
       [
+        ".brief-lines a[data-chosen]",
+        ".brief-lines a[data-used]",
+        ".brief-map [data-used]",
+        ".brief-said b",
         ".card:not(:has(.focus)) .settling:not([data-done]) .fill",
         ".diary-entry mark",
         ".dot, .tray h2[data-needed]::before",
