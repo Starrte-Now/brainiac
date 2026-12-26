@@ -1,6 +1,8 @@
 import { beforeEach, expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 
+import "../styles.css";
+import "../look.css";
 import { render } from "../../test/render.tsx";
 import { reopenChecklist, save, savedFor, setLive, startTour, tourOpen } from "../onboarding.ts";
 import { Checklist, ChecklistChip, Tour } from "./Onboarding.tsx";
@@ -28,7 +30,7 @@ vi.mock(import("../record.ts"), async (importOriginal) => {
 beforeEach(() => {
   localStorage.clear();
   agent.connected = false;
-  setLive({ tour: undefined, row: undefined, offered: false });
+  setLive({ tour: undefined, row: undefined });
 });
 
 const checklist = <Checklist items={[]} files={0} />;
@@ -146,6 +148,27 @@ it("an established record starts with the checklist put away, and reopening it s
   reopenChecklist();
   await expect.element(screen.getByRole("region", { name: "Getting started" })).toBeVisible();
   expect(savedFor().dismissed).toBe(false);
+});
+
+it("stays after the first file, on this visit and the next", async () => {
+  await using screen = await render(checklist);
+  const guide = screen.getByRole("region", { name: "Getting started" });
+  await expect.element(guide).toBeVisible();
+  // A reload keeps only what was saved.
+  setLive({ tour: undefined, row: undefined });
+  await screen.rerender(<div />);
+  await screen.rerender(<Checklist items={[]} files={1} />);
+  await expect.element(guide).toBeVisible();
+  expect(savedFor().dismissed).not.toBe(true);
+});
+
+it("keeps each step's circle clear of its name", async () => {
+  await using screen = await render(checklist);
+  await expect.element(screen.getByRole("region", { name: "Getting started" })).toBeVisible();
+  for (const row of screen.container.querySelectorAll(".task > button")) {
+    const [circle, name] = [row.firstElementChild, row.querySelector(".task-title")];
+    expect(circle?.getBoundingClientRect().right).toBeLessThan(name?.getBoundingClientRect().left ?? 0);
+  }
 });
 
 it("⌘K's Getting started from another page still shows the checklist on an established record", async () => {

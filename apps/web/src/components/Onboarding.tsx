@@ -213,7 +213,7 @@ function Task({
   return (
     <div className="task" data-open={open || undefined} data-done={step.done || undefined} data-row={step.id}>
       <button type="button" aria-expanded={open} onClick={() => setLive({ row: open ? null : step.id })}>
-        <span className="tick" aria-hidden>
+        <span className="task-tick" aria-hidden>
           <svg viewBox="0 0 10 10" fill="none">
             <path d="M2 5.2l2 2L8 3" />
           </svg>
@@ -252,7 +252,7 @@ export function Checklist({
   readonly quiet?: boolean;
 }) {
   const { status, schemaLoaded, proposals, client } = useRecord();
-  const { saved, row, offered } = useOnboarding();
+  const { saved, row } = useOnboarding();
   const shut = saved.hidden === true || saved.dismissed === true;
   const [request, reload] = useState(0);
   const cursor = client?.state.cursor;
@@ -274,13 +274,12 @@ export function Checklist({
     return () => removeEventListener("focus", refresh);
   }, [online]);
   const established = items.length > 0 || files > 0;
-  const fresh = !saved.tour && !saved.hidden && !saved.dismissed;
+  const fresh = !saved.begun && !saved.tour && !saved.hidden && !saved.dismissed;
   useLayoutEffect(() => {
-    if (status !== "live" || !schemaLoaded || !fresh || offered) return;
-    if (established) save((s) => ({ ...s, dismissed: true, tour: s.tour ?? "skipped" }));
-    // The checklist offers the tour. Opening it over someone's first screen would ask two things at once.
-    else setLive({ offered: true });
-  }, [status, schemaLoaded, fresh, offered, established]);
+    if (status !== "live" || !schemaLoaded || !fresh) return;
+    // Someone with a record already isn't new. Someone who starts with none still is after their first file.
+    save((s) => (established ? { ...s, dismissed: true, tour: s.tour ?? "skipped" } : { ...s, begun: true }));
+  }, [status, schemaLoaded, fresh, established]);
   const checked = items.some(
     (item) =>
       item.noteId === activity?.project?.id &&

@@ -38,7 +38,7 @@ function withNotes(...notes: ReadonlyArray<ReturnType<typeof piano>>) {
 
 beforeEach(() => {
   localStorage.clear();
-  setLive({ tour: undefined, row: undefined, offered: false });
+  setLive({ tour: undefined, row: undefined });
 });
 
 it("says something under the title only when a value looks wrong", async () => {

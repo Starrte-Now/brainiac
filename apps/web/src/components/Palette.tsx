@@ -559,7 +559,7 @@ function Results({ close: shut, onKeys }: { readonly close: () => void; readonly
               selected={value === "Take the tour"}
               onSelect={() => {
                 close();
-                void navigate({ to: "/" }).then(() => setLive({ tour: "intro", offered: true }));
+                void navigate({ to: "/" }).then(() => setLive({ tour: "intro" }));
               }}
             >
               <span>Take the tour</span>

@@ -14,6 +14,8 @@ const STEPS = [
 export type StepId = (typeof STEPS)[number]["id"];
 
 export interface Saved {
+  /** The guide was shown while the record was empty, so what is added after that doesn't put it away. */
+  readonly begun?: boolean;
   readonly tour?: "done" | "skipped";
   readonly hidden?: boolean;
   readonly dismissed?: boolean;
@@ -66,8 +68,9 @@ const parse = (raw: string | undefined): Saved => {
   try {
     const data = jsonObject(JSON.parse(raw));
     if (!data) return EMPTY;
-    const { tour, hidden, dismissed, confirmed } = data;
+    const { begun, tour, hidden, dismissed, confirmed } = data;
     return {
+      begun: begun === true,
       ...((tour === "done" || tour === "skipped") && { tour }),
       hidden: hidden === true,
       dismissed: dismissed === true,
@@ -105,14 +108,13 @@ export const reopenChecklist = () =>
 interface Live {
   readonly tour: "intro" | "run" | undefined;
   readonly row: StepId | null | undefined;
-  readonly offered: boolean;
 }
-let live: Live = { tour: undefined, row: undefined, offered: false };
+let live: Live = { tour: undefined, row: undefined };
 export const setLive = (change: Partial<Live>) => {
   live = { ...live, ...change };
   changed();
 };
-export const startTour = () => setLive({ tour: "run", offered: true });
+export const startTour = () => setLive({ tour: "run" });
 export const tourOpen = () => live.tour !== undefined;
 
 const subscribe = (listener: () => void) => {
