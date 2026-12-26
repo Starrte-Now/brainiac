@@ -108,28 +108,34 @@
     linear-gradient(90deg, rgb(60 110 120 / 0.1) 0.08em, transparent 0.08em);
   background-size: 1.75em 1.75em;
 }
-.project .map {
+.project .month {
   display: block;
   width: 100%;
+  margin-bottom: 0.8em;
   border-radius: 0.3em;
+  background: #fff;
 }
-.project .sea {
-  fill: #cfe0e0;
+.project .month text {
+  font: 500 13px var(--text);
+  text-anchor: middle;
+  fill: #55605f;
 }
-.project .land {
-  fill: #f1ead6;
-  stroke: #a99f84;
-  stroke-width: 1.2;
-}
-.project .way {
-  fill: none;
-  stroke: #1d1b18;
-  stroke-width: 2.4;
-  stroke-dasharray: 1 7;
-  stroke-linecap: round;
-}
-.project circle {
+.project .month .m {
+  font: 600 17px var(--display);
+  text-anchor: start;
   fill: #1d1b18;
+}
+.project .month .on {
+  font-weight: 700;
+  fill: #fff;
+}
+.project .month circle {
+  fill: #1d1b18;
+}
+.project .month path {
+  stroke: #a5402d;
+  stroke-width: 2.4;
+  stroke-linecap: round;
 }
 .pp.project .ln > span,
 .pp.project .ln > b {
@@ -246,22 +252,76 @@
   letter-spacing: -0.02em;
 }
 
+.shortlist {
+  height: 45em;
+  padding: 3.2em 3.4em;
+  background-color: #f6f3fb;
+}
+.shortlist header {
+  margin-bottom: 0;
+}
+.shortlist h4 {
+  font-size: 2.6em;
+}
+.shortlist .uni {
+  display: grid;
+  grid-template-columns: 1.02fr 1fr auto;
+  align-items: center;
+  gap: 1em;
+  height: 8.6em;
+  border-bottom: 0.1em solid #d8d2e4;
+}
+.shortlist .uni b {
+  font: 600 2.1em/1.1 var(--display);
+  letter-spacing: -0.03em;
+}
+.shortlist .uni p {
+  margin: 0;
+  line-height: 1.35;
+}
+.shortlist .uni i {
+  padding: 0.25em 0.7em;
+  border-radius: 1em;
+  background: #e6dff2;
+  font: 600 1.2em/1.3 var(--text);
+}
+.shortlist .ln {
+  margin-top: 1.5em;
+}
+.pp.shortlist .ln > * {
+  font-size: 1.6em;
+}
+.pp.shortlist .ln > u {
+  font-size: 1em;
+}
+.cv .ln + p {
+  margin: 0 0 0.9em;
+  color: #57524a;
+}
+.pp.cv .ln > span {
+  font-weight: 600;
+}
+.pp.cv .ln > b {
+  font-weight: 400;
+}
+
 /* The machines. Every box is as tall as the next, so they stand on one line with their names below it. */
-.stage {
+.stage,
+.day {
   --shell: #26231d;
   --rim: rgb(255 255 255 / 0.16);
   --metal: linear-gradient(#e4dfd4, #b5ae9f);
   --metal-dark: #8f897b;
   --ground: rgb(66 50 20 / 0.3);
 }
-html:not([data-theme="white"]) .stage {
+html:not([data-theme="white"]) :is(.stage, .day) {
   --shell: #34322e;
   --rim: rgb(255 255 255 / 0.3);
   --metal: linear-gradient(#8d8980, #55524c);
   --metal-dark: #37352f;
   --ground: transparent;
 }
-.stage .pp.dev {
+:is(.stage, .day) .pp.dev {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
@@ -274,7 +334,7 @@ html:not([data-theme="white"]) .stage {
   font-family: var(--text);
   color: #211c14;
 }
-.stage .pp.dev::after {
+:is(.stage, .day) .pp.dev::after {
   content: none;
 }
 .dev .screen {
@@ -462,6 +522,14 @@ html:not([data-theme="white"]) .stage {
 .pp.phone p {
   font-size: 1.72em;
 }
+.pp.laptop .me {
+  width: max-content;
+  max-width: 88%;
+  margin-left: auto;
+  padding: 0.45em 0.75em;
+  border-radius: 0.9em;
+  background: #ece5d6;
+}
 .pp.phone .me {
   padding: 0.5em 0.7em;
   border-radius: 0.9em;
@@ -502,6 +570,677 @@ html:not([data-theme="white"]) .stage {
 }
 .quiet .two {
   margin-top: 0.16em;
+}
+
+/* Your apps, your AIs and Kipi */
+.web {
+  position: relative;
+  height: calc(var(--vh) * 6.8);
+}
+.web h2 {
+  display: grid;
+  place-content: center;
+  height: calc(var(--vh) * 0.72);
+  margin: 0 auto;
+  padding: 0 var(--gutter);
+  max-width: 13em;
+  text-align: center;
+  font-size: clamp(38px, 5.6vw, 96px);
+}
+.web .pin {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  height: var(--vh);
+  padding: 104px var(--gutter) 28px;
+  overflow: hidden;
+}
+.web .says {
+  display: grid;
+  flex: none;
+}
+.web .says p {
+  grid-area: 1 / 1;
+  max-width: none;
+  font-size: clamp(30px, 3.7vw, 62px);
+}
+.web .says p + p {
+  opacity: 0;
+}
+.web .note {
+  flex: none;
+  max-width: none;
+  color: var(--muted);
+  font-size: clamp(15px, 1.25vw, 18px);
+}
+.web .map {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 0;
+}
+.web .ways {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.web .ways path {
+  fill: none;
+  stroke: var(--underline);
+  stroke-width: 2;
+  stroke-dasharray: 1;
+  stroke-linecap: round;
+}
+.web .left {
+  position: relative;
+  width: 31em;
+}
+.web ul,
+.web dl {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.web .apps {
+  display: grid;
+  gap: 0.9em;
+}
+.web .apps li {
+  display: flex;
+  align-items: center;
+  gap: 1.2em;
+  height: 5.8em;
+  padding: 0 1.3em;
+  border-radius: 1em;
+  background: var(--paper);
+  box-shadow: 0 1.2em 2.4em -1.4em rgb(0 0 0 / 0.4);
+  color: var(--type);
+}
+.web img {
+  display: block;
+  object-fit: contain;
+}
+.web .apps img {
+  flex: none;
+  width: 2.7em;
+  height: 2.7em;
+}
+.web .apps p {
+  min-width: 0;
+  max-width: none;
+  line-height: 1.25;
+}
+.web .apps span {
+  display: block;
+  color: #625e56;
+  font-size: 1.15em;
+}
+.web .apps b {
+  display: block;
+  font-size: 1.42em;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.web .ais {
+  position: relative;
+  display: grid;
+  gap: 2.2em;
+}
+.web .ais li {
+  display: grid;
+  justify-items: center;
+}
+.web .ais div {
+  grid-area: 1 / 1;
+  display: grid;
+  justify-items: center;
+  gap: 0.5em;
+}
+.js:not(.calm) .web .ais div + div > * {
+  visibility: hidden;
+}
+.js:not(.calm) .web .ais div + div > b {
+  visibility: visible;
+  opacity: 0;
+}
+.web .ais span {
+  display: grid;
+  place-items: center;
+  width: 6em;
+  height: 6em;
+  border-radius: 1.6em;
+  background: var(--paper);
+  box-shadow:
+    0 0 0 0.5em var(--bg),
+    0 1.2em 2.4em -1em rgb(0 0 0 / 0.4);
+}
+.web .ais img {
+  width: 3.3em;
+  height: 3.3em;
+}
+.web .ais b {
+  padding: 0 0.4em;
+  background: var(--bg);
+  font-size: 1.25em;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.web .kept {
+  position: relative;
+  width: 33em;
+  padding: 2em;
+  border-radius: 1.2em;
+  background: var(--paper);
+  color: var(--type);
+}
+.web .kept header {
+  display: flex;
+  align-items: center;
+  gap: 1.3em;
+  margin-bottom: 1.4em;
+}
+.web .logo {
+  flex: none;
+  width: 6.4em;
+  height: 6.4em;
+}
+.web .logo svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.web .kept h3 {
+  font: 600 2.5em/1 var(--display);
+  letter-spacing: -0.04em;
+}
+.web .kept dl > div {
+  display: grid;
+  grid-template-columns: 5.6em 1fr auto;
+  align-items: center;
+  height: 4.4em;
+  border-top: 1px solid rgb(0 0 0 / 0.13);
+}
+.web .kept dt {
+  color: #625e56;
+  font-size: 1.2em;
+}
+.web .kept dd {
+  font: 600 1.75em/1 var(--display);
+  letter-spacing: -0.03em;
+  clip-path: inset(-10% calc((1 - var(--has, 1)) * 100%) -10% 0);
+}
+.web .from {
+  display: flex;
+  gap: 0.6em;
+}
+.web .from img,
+.web .fact {
+  width: 2em;
+  height: 2em;
+}
+.web :is(.fact, .ask, .hub) {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+.web .fact {
+  visibility: hidden;
+}
+.web .ais {
+  z-index: 1;
+}
+.web :is(.fact, .ask) {
+  z-index: 2;
+}
+.web .ask {
+  visibility: hidden;
+  width: 1.2em;
+  height: 1.2em;
+  border-radius: 50%;
+  background: var(--ink);
+}
+.web .chat {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  display: grid;
+  align-content: center;
+  gap: 1.6em;
+}
+.web .chat p {
+  max-width: none;
+  font-size: 1.6em;
+  line-height: 1.32;
+}
+.web .chat small {
+  display: block;
+  margin-bottom: 0.2em;
+  font-size: 0.72em;
+  opacity: 0.66;
+}
+.web .mail,
+.web .reply {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.9em;
+  padding: 1.05em 1.1em;
+  border-radius: 0.9em;
+  background: var(--paper);
+  color: var(--type);
+}
+.web .chat span,
+.web .note {
+  text-wrap: balance;
+}
+.web .chat img {
+  flex: none;
+  width: 1.7em;
+  height: 1.7em;
+}
+
+/* Kipi as a notes app: the note, the file beside it, and the answer that uses both */
+.notes {
+  position: relative;
+  height: calc(var(--vh) * 6.1);
+}
+.notes h2 {
+  display: grid;
+  place-content: center;
+  height: calc(var(--vh) * 0.72);
+  margin: 0 auto;
+  padding: 0 var(--gutter);
+  max-width: none;
+  text-align: center;
+  font-size: clamp(38px, 5.6vw, 96px);
+}
+.notes .pin {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  height: var(--vh);
+  padding: 104px var(--gutter) 28px;
+  overflow: hidden;
+}
+.notes .says {
+  display: grid;
+  flex: none;
+}
+.notes .says p {
+  grid-area: 1 / 1;
+  max-width: none;
+  font-size: clamp(30px, 3.7vw, 62px);
+}
+.notes .says p + p {
+  opacity: 0;
+}
+.notes .under {
+  flex: none;
+  max-width: none;
+  color: var(--muted);
+  font-size: clamp(15px, 1.25vw, 18px);
+}
+.notes .map {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 0;
+}
+.notes .desk2 {
+  position: relative;
+  flex: none;
+  width: 53em;
+  height: 37em;
+}
+.notes article {
+  position: absolute;
+  color: var(--type);
+}
+.notes .note {
+  left: 0;
+  top: 0;
+  width: 37em;
+  height: 24em;
+  padding: 2em 2.4em;
+  border-radius: 1.2em;
+  background: var(--paper);
+  box-shadow: 0 1.6em 3em -1.8em rgb(0 0 0 / 0.45);
+}
+.notes .note header {
+  display: flex;
+  align-items: center;
+  gap: 0.8em;
+  margin-bottom: 2em;
+  color: #625e56;
+}
+.notes .note header > span {
+  font-size: 1.2em;
+}
+.notes .note .logo {
+  width: 2em;
+  height: 2em;
+}
+.notes .logo svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.notes .saved {
+  margin-left: auto;
+}
+.notes .type {
+  position: relative;
+  width: max-content;
+  max-width: none;
+  white-space: nowrap;
+}
+.notes .type span {
+  position: relative;
+  display: inline-block;
+}
+.notes h3.type {
+  margin-bottom: 0.62em;
+  font: 600 2.7em/1.2 var(--display);
+  letter-spacing: -0.035em;
+}
+.notes p.type {
+  margin: 0 0 0.5em;
+  font-size: 1.8em;
+  line-height: 1.4;
+}
+.notes u {
+  position: absolute;
+  inset: 0 -0.4em;
+  border-radius: 0.9em;
+  background: #ffc53d;
+}
+.notes .file {
+  right: 0;
+  bottom: 0;
+  width: 24em;
+  height: 31em;
+  padding: 2em 2.2em;
+  border-radius: 0.3em;
+  background: #fff;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.08),
+    0 1.6em 3em -1.2em rgb(0 0 0 / 0.5);
+  font-family: var(--serif);
+}
+.notes .file header {
+  display: flex;
+  align-items: center;
+  gap: 0.8em;
+  margin-bottom: 1.9em;
+  font-family: var(--text);
+}
+.notes .file header b {
+  padding: 0.25em 0.5em;
+  border-radius: 0.35em;
+  background: #c8412f;
+  color: #fff;
+  font-size: 0.95em;
+  line-height: 1.2;
+}
+.notes .file header span {
+  font-size: 1.25em;
+  font-weight: 600;
+}
+.notes .file h4 {
+  margin-bottom: 0.8em;
+  font: 600 1.7em/1.2 var(--serif);
+}
+.notes .file > i {
+  display: block;
+  height: 0.6em;
+  margin-bottom: 0.8em;
+  border-radius: 0.3em;
+  background: #e4e1da;
+}
+.notes .file > .short {
+  width: 62%;
+}
+.notes .limit {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  max-width: none;
+  margin: 1.1em 0;
+  font-size: 1.45em;
+  line-height: 1.6;
+}
+.notes .limit > :not(u) {
+  position: relative;
+}
+.notes .file small {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 1.4em;
+  text-align: center;
+  color: #625e56;
+  font-size: 1.1em;
+}
+.notes .diary {
+  left: 2.4em;
+  top: 22em;
+  width: 24em;
+  height: 14.6em;
+  padding: 1.5em 2em;
+  border-radius: 0.5em;
+  background: #e9f0df;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.06),
+    0 1.6em 3em -1.4em rgb(0 0 0 / 0.5);
+}
+.notes .diary header {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 0.9em;
+  color: #55604a;
+}
+.notes .diary header span {
+  font-size: 1.2em;
+}
+.notes .diary em {
+  position: absolute;
+  left: 1.25em;
+  top: 2.75em;
+  color: #77826a;
+  font-size: 1.6em;
+  font-style: normal;
+  opacity: 0;
+}
+.notes .took {
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+  max-width: none;
+  margin: 0.55em 0 0;
+  color: #3f5a2a;
+  font-size: 1.25em;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.notes .took svg {
+  width: 1.1em;
+  height: 1.1em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.notes .diary .type {
+  font-size: 1.6em;
+  margin-bottom: 0.25em;
+}
+.notes .file {
+  z-index: 1;
+}
+.notes .chat {
+  display: grid;
+  gap: 1.6em;
+  width: 32em;
+}
+.notes .chat p {
+  max-width: none;
+  margin: 0;
+  font-size: 1.6em;
+  line-height: 1.36;
+}
+.notes .chat .me {
+  justify-self: end;
+  padding: 0.7em 1.05em;
+  border-radius: 1.2em;
+  background: var(--raised);
+}
+.notes .reply {
+  display: flex;
+  align-items: flex-start;
+  gap: 1.3em;
+  padding: 1.7em 1.8em;
+  border-radius: 1.4em;
+  background: var(--paper);
+  color: var(--type);
+}
+.notes .reply img {
+  flex: none;
+  width: 2.7em;
+  height: 2.7em;
+}
+.notes .reply s {
+  padding: 0.05em 0.2em;
+  margin: 0 -0.1em;
+  border-radius: 0.3em;
+  background: linear-gradient(#ffc53d, #ffc53d) no-repeat 0 0 / 100% 100%;
+  text-decoration: none;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.notes .reply p {
+  text-wrap: balance;
+}
+.notes .reply small {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  margin-top: 0.9em;
+  color: #625e56;
+  font-size: 1.2em;
+}
+.notes .reply small i {
+  flex: none;
+  width: 0.8em;
+  height: 0.8em;
+}
+
+/* One day: the dot is the sun */
+.day {
+  position: relative;
+  height: calc(var(--vh) * 7.4);
+}
+.day h2 {
+  display: grid;
+  place-content: center;
+  height: calc(var(--vh) * 0.72);
+  margin: 0 auto;
+  padding: 0 var(--gutter);
+  max-width: none;
+  text-align: center;
+  font-size: clamp(38px, 5.6vw, 96px);
+}
+.day .pin {
+  position: sticky;
+  top: 0;
+  height: var(--vh);
+  overflow: hidden;
+}
+.day .sky {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.day .sky path {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 2.5;
+  stroke-dasharray: 0.1 10;
+  stroke-linecap: round;
+  opacity: 0.75;
+}
+.day .sun {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: clamp(26px, 3.1vw, 54px);
+  aspect-ratio: 1;
+}
+.day ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.day .clock {
+  position: absolute;
+  left: var(--gutter);
+  top: 41%;
+  display: flex;
+  margin: 0 0 0 -0.05em;
+  max-width: none;
+  font-size: clamp(84px, 12.4vw, 220px);
+  line-height: 0.9;
+}
+.day .clock b {
+  width: 0.62em;
+  text-align: center;
+  font-weight: inherit;
+}
+.day .clock i {
+  width: 0.28em;
+  text-align: center;
+  font-style: normal;
+}
+.day .told {
+  position: absolute;
+  left: var(--gutter);
+  top: calc(41% + clamp(84px, 12.4vw, 220px) * 0.9 + 26px);
+  width: 40%;
+}
+.day .told p {
+  max-width: none;
+  margin: 0;
+}
+.js:not(.calm) .day time {
+  display: none;
+}
+.day .where {
+  font-size: clamp(17px, 1.45vw, 24px);
+  color: var(--muted);
+}
+.day .told .line {
+  margin-top: 0.35em;
+  max-width: 14.5em;
+  font-size: clamp(27px, 2.75vw, 48px);
+  line-height: 1.08;
+}
+.day .shown {
+  position: absolute;
+  right: var(--gutter);
+  bottom: 7%;
+  width: 46%;
+  display: grid;
+  justify-items: center;
+  transform-origin: 50% 100%;
+  will-change: transform;
 }
 
 /* The end */
@@ -549,6 +1288,150 @@ main .close {
 }
 
 @media (max-width: 820px) {
+  .web .pin {
+    padding: 84px var(--gutter) 18px;
+  }
+  .web .map {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: space-between;
+    padding: 1.8em 0 1.4em;
+  }
+  .web .left,
+  .web .kept {
+    width: 100%;
+  }
+  .web .apps {
+    gap: 0.6em;
+  }
+  .web .apps li {
+    height: 4.3em;
+  }
+  .web .apps img {
+    width: 2.3em;
+    height: 2.3em;
+  }
+  .web .ais {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .web .ais span {
+    width: 4.8em;
+    height: 4.8em;
+    border-radius: 1.3em;
+  }
+  .web .ais img {
+    width: 2.7em;
+    height: 2.7em;
+  }
+  .web .kept {
+    padding: 1.2em 1.5em 0.4em;
+  }
+  .web .kept header {
+    margin-bottom: 0.8em;
+  }
+  .web .logo {
+    width: 4.4em;
+    height: 4.4em;
+  }
+  .web .kept h3 {
+    font-size: 2.1em;
+  }
+  .web .kept dl > div {
+    height: 3em;
+  }
+  .web .kept dd {
+    font-size: 1.6em;
+  }
+  .notes .pin {
+    padding: 84px var(--gutter) 18px;
+  }
+  .notes .map {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 1.8em 0 1.4em;
+  }
+  .notes .desk2 {
+    width: 100%;
+    height: 40.2em;
+  }
+  .notes .note {
+    width: 31em;
+    height: 18.6em;
+    padding: 1.4em 1.8em;
+  }
+  .notes .note header {
+    margin-bottom: 1.1em;
+  }
+  .notes h3.type {
+    margin-bottom: 0.4em;
+    font-size: 2.3em;
+  }
+  .notes p.type {
+    margin-bottom: 0.3em;
+    font-size: 1.7em;
+  }
+  .notes .file {
+    top: 17.6em;
+    bottom: auto;
+    width: 21em;
+    height: 10.6em;
+    padding: 1.2em 1.5em;
+    overflow: hidden;
+  }
+  .notes .file header {
+    margin-bottom: 1em;
+  }
+  .notes .file > :is(h4, i) {
+    display: none;
+  }
+  .notes .limit {
+    margin: 0.4em 0;
+  }
+  .notes .file small {
+    bottom: 1em;
+  }
+  .notes .diary {
+    left: 0;
+    top: 28.2em;
+    width: 23em;
+    height: 12em;
+    padding: 1.1em 1.4em;
+  }
+  .notes .diary header {
+    margin-bottom: 0.5em;
+  }
+  .notes .diary .type {
+    font-size: 1.5em;
+  }
+  .notes .diary em {
+    left: 0.95em;
+    top: 2em;
+    font-size: 1.5em;
+  }
+  .notes .chat {
+    width: 100%;
+    gap: 1em;
+  }
+  .notes .reply {
+    padding: 1.3em 1.4em;
+  }
+  .day .clock {
+    top: 25%;
+    font-size: 76px;
+  }
+  .day .told {
+    top: calc(25% + 84px);
+    width: auto;
+    right: var(--gutter);
+  }
+  .day .told .line {
+    font-size: min(27px, 6.9vw);
+  }
+  .day .shown {
+    right: 0;
+    bottom: 4%;
+    width: 100%;
+  }
   .hero h1 {
     font-size: min(16.4vw, calc(var(--vh) * 0.155));
     line-height: 0.92;
@@ -620,4 +1503,111 @@ html:not(.js) .close canvas {
   .hero .acts span {
     display: none;
   }
+}
+
+.calm .web,
+html:not(.js) .web {
+  height: auto;
+}
+.calm .web .pin,
+html:not(.js) .web .pin {
+  position: static;
+  height: auto;
+  gap: 40px;
+  padding-top: 0;
+}
+.calm .web :is(.says, .ways, .fact, .ask, .hub),
+html:not(.js) .web :is(.says, .ways, .fact, .ask, .hub) {
+  display: none;
+}
+.calm .web .map,
+html:not(.js) .web .map {
+  gap: 3em;
+  font-size: clamp(10px, 1vw, 13px) !important;
+}
+.calm .web .ais div + div,
+html:not(.js) .web .ais div + div {
+  grid-area: 2 / 1;
+  margin-top: 1.4em;
+}
+.calm .web .chat,
+html:not(.js) .web .chat {
+  position: static;
+  visibility: visible;
+  margin-top: 2.4em;
+}
+
+.calm .notes,
+html:not(.js) .notes {
+  height: auto;
+}
+.calm .notes .pin,
+html:not(.js) .notes .pin {
+  position: static;
+  height: auto;
+  gap: 40px;
+  padding-top: 0;
+}
+.calm .notes .file,
+html:not(.js) .notes .file {
+  transform: rotate(2.5deg);
+}
+.calm .notes .diary,
+html:not(.js) .notes .diary {
+  transform: rotate(-2deg);
+}
+.calm .notes .says,
+html:not(.js) .notes .says {
+  display: none;
+}
+.calm .notes .map,
+html:not(.js) .notes .map {
+  gap: 3em;
+  font-size: clamp(10px, 1vw, 13px) !important;
+}
+.calm .notes .reply small i,
+html:not(.js) .notes .reply small i {
+  border-radius: 50%;
+  background: var(--amber);
+}
+.calm .day,
+html:not(.js) .day {
+  height: auto;
+}
+.calm .day .pin,
+html:not(.js) .day .pin {
+  position: static;
+  height: auto;
+  padding: 0 var(--gutter) 8vh;
+}
+.calm .day :is(.sky, .clock, .sun),
+html:not(.js) .day :is(.sky, .clock, .sun) {
+  display: none;
+}
+.calm .day ol,
+html:not(.js) .day ol {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  gap: 72px 36px;
+}
+.calm .day li,
+html:not(.js) .day li {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 28px;
+}
+.calm .day :is(.told, .shown),
+html:not(.js) .day :is(.told, .shown) {
+  position: static;
+  width: auto;
+}
+.calm .day time,
+html:not(.js) .day time {
+  margin-right: 0.6em;
+  color: var(--ink);
+}
+.calm .day .dev,
+html:not(.js) .day .dev {
+  font-size: min(7.6px, 1.75vw) !important;
 }

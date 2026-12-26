@@ -575,60 +575,66 @@ main {
   cursor: ew-resize;
 }
 .lens .side {
-  padding: clamp(22px, 3.4vw, 52px);
+  padding: clamp(14px, 2.2vw, 34px);
   border-radius: 6px;
-  background: var(--paper);
-  color: var(--type);
-}
-.lens .you {
-  box-shadow: inset 0 0 0 1px var(--edge);
+  background: var(--raised);
+  color: var(--ink);
 }
 .lens .claude {
-  --muted: #a3a3a3;
   position: absolute;
   inset: 0;
-  background: #141414;
+  background: #0b0b0b;
   color: #fff;
-  clip-path: inset(0 0 0 var(--x, 43%));
+  box-shadow: inset 0 0 0 1px #2a2a2a;
+  clip-path: inset(0 0 0 var(--x, 50%));
 }
 .lens h3 {
-  height: 1.5em;
-  margin-bottom: 16px;
-  font: 600 clamp(16px, 1.5vw, 21px) var(--text);
+  margin-bottom: clamp(14px, 1.8vw, 28px);
+  font: 600 clamp(20px, 2.7vw, 42px) / 1.1 var(--display);
+  letter-spacing: -0.035em;
+  white-space: nowrap;
 }
 .lens .claude h3 {
   text-align: right;
 }
-.lens dl > div {
+.lens dl {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
-  align-items: center;
-  gap: 12px;
-  height: clamp(58px, 6.4vw, 84px);
-  border-top: 1px solid rgb(0 0 0 / 0.14);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(8px, 0.9vw, 14px);
 }
-.lens .claude dl > div {
-  border-color: #2f2f2f;
-}
-.lens dt,
-.lens dd {
-  text-wrap: balance;
+.lens dl > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: clamp(92px, 9.4vw, 142px);
+  padding: clamp(12px, 1.25vw, 20px);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--type);
 }
 .lens dt {
   color: #625e56;
-  font-size: clamp(15px, 1.4vw, 19px);
+  font-size: clamp(14px, 1.2vw, 18px);
   line-height: 1.2;
 }
-.lens .claude dt {
-  color: var(--muted);
-}
 .lens dd {
-  font: 600 clamp(18px, 2.7vw, 38px) / 1.05 var(--display);
+  font: 600 clamp(18px, 1.95vw, 30px) / 1.05 var(--display);
   letter-spacing: -0.035em;
+  text-wrap: balance;
 }
-.lens dd.no {
-  color: var(--muted);
-  font: 400 clamp(15px, 1.4vw, 19px) / 1.25 var(--text);
+/* A private note breaks into dots as the divider crosses it: big ones first, then they settle. */
+.lens .no {
+  --r: calc(1.3px + (1 - var(--in, 1)) * 4.4px);
+  justify-content: flex-end;
+  background: radial-gradient(circle, #8a8a8a var(--r), transparent calc(var(--r) + 0.7px)) center / 12px 12px;
+  color: #d8d8d8;
+}
+.lens .no dd {
+  align-self: flex-start;
+  margin: -4px -7px;
+  padding: 4px 7px;
+  background: #0b0b0b;
+  font: 500 clamp(14px, 1.2vw, 18px) / 1.2 var(--text);
   letter-spacing: 0;
 }
 .lens input {
@@ -642,7 +648,7 @@ main {
 }
 .lens .edge {
   position: absolute;
-  inset: 0 auto 0 var(--x, 43%);
+  inset: 0 auto 0 var(--x, 50%);
   width: 0;
   pointer-events: none;
 }
@@ -659,9 +665,25 @@ main {
 .lens [data-stop] {
   position: absolute;
   left: -27px;
-  top: calc(50% - 27px);
+  top: calc(100% - 22px);
   width: 54px;
   height: 54px;
+}
+/* The dot is only drawn there. This is what you take hold of, and it's a little bigger. */
+.lens .grab {
+  position: absolute;
+  left: -38px;
+  top: calc(100% - 33px);
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+}
+.lens.held,
+.lens.held .grab {
+  cursor: grabbing;
 }
 
 .facts {
@@ -677,28 +699,156 @@ main {
   letter-spacing: -0.015em;
   text-wrap: balance;
 }
-.cost {
-  display: grid;
-  grid-template-columns: 1.1fr 1fr 1fr;
-  align-items: end;
-  gap: clamp(28px, 4vw, 70px);
+.facts + h2 {
   margin-top: calc(var(--vh) * 0.17);
 }
-.cost h2,
-.cost b {
-  font-size: clamp(38px, 4.6vw, 70px);
+
+/* Free and Pro. A dot is a note, and both cards use one grid, 50 across and 6 up (30 by 10 on a phone), so Free's block is exactly 300. */
+.plans {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: clamp(12px, 1.2vw, 18px);
+  margin-top: clamp(40px, 7vh, 72px);
 }
-.cost b {
-  display: block;
-  font-family: var(--display);
+.plan {
+  --pad: clamp(24px, 2.6vw, 40px);
+  --across: 50;
+  --up: 6;
+  --on: var(--ink);
+  --under: var(--chosen);
+  --quiet: var(--muted);
+  container-type: inline-size;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  overflow: hidden;
+  padding: var(--pad);
+  border-radius: 10px;
+  background: var(--under);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--on);
+}
+.plan.pro {
+  --on: var(--bg);
+  --under: var(--ink);
+  --quiet: color-mix(in srgb, var(--bg) 68%, var(--ink));
+  box-shadow: none;
+}
+.plan h3 {
+  font: 600 clamp(22px, 2vw, 28px) / 1.1 var(--display);
+  letter-spacing: -0.035em;
+}
+.plan .price {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-top: 18px;
+  color: var(--quiet);
+  font-size: clamp(17px, 1.4vw, 20px);
+}
+.plan .price b {
+  color: var(--on);
+  font: 600 clamp(64px, 6.2vw, 100px) / 0.9 var(--display);
+  letter-spacing: -0.055em;
+}
+.plan .for {
+  margin-top: 18px;
+  color: var(--quiet);
+  font-size: clamp(17px, 1.4vw, 20px);
+}
+.plan .btn {
+  width: 100%;
+  margin-top: 26px;
+  box-shadow: inset 0 0 0 1.5px var(--underline);
+}
+.plan.pro .btn {
+  background: var(--on);
+  box-shadow: none;
+  color: var(--under);
+}
+.plan .plus {
+  margin-top: 28px;
   font-weight: 600;
-  line-height: 1;
-  letter-spacing: -0.045em;
 }
-.cost span {
-  display: block;
-  margin-top: 12px;
-  color: var(--muted);
+.plan ul {
+  display: grid;
+  gap: 11px;
+  margin: 28px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: clamp(16px, 1.3vw, 18px);
+  line-height: 1.35;
+}
+.plan .plus + ul {
+  margin-top: 11px;
+}
+.plan li {
+  position: relative;
+  padding-left: 22px;
+}
+.plan li::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 0.45em;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentcolor;
+}
+.plan .field {
+  --p: calc(100cqw / var(--across));
+  position: relative;
+  flex: 1 0 auto;
+  width: 100%;
+  min-height: calc(var(--p) * (var(--up) + 2) + 12px);
+  margin-top: 26px;
+}
+.plan .dots {
+  position: absolute;
+  inset: auto 0 0;
+  height: calc(var(--p) * var(--up));
+  background: radial-gradient(circle, var(--on) 32%, transparent 36%) 0 100% / var(--p) var(--p);
+  clip-path: inset(calc((1 - var(--full, 1)) * 100%) 0 0);
+}
+.plan.pro .field {
+  min-height: calc(var(--p) * (var(--up) + 7));
+}
+/* Pro's keep going, past the card on every side. */
+.plan.pro .dots {
+  inset: auto calc(var(--pad) * -1) calc(var(--pad) * -1);
+  height: calc(var(--p) * (var(--up) + 7) + var(--pad));
+  background-position: var(--pad) calc(100% - var(--pad));
+  mask: linear-gradient(transparent, #000 calc(var(--p) * 5));
+}
+.plan .field b {
+  position: absolute;
+  left: 0;
+  bottom: calc(var(--p) * var(--up) + 8px);
+  font-size: 15px;
+  font-weight: 600;
+}
+.plan .next {
+  position: absolute;
+  left: 0;
+  bottom: calc(var(--p) * var(--up));
+  width: calc(var(--p) * 2);
+  height: calc(var(--p) * 2);
+}
+.plan .next::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--under);
+}
+.plan.pro .field b {
+  left: calc(var(--p) * 2 + 8px);
+  bottom: calc(var(--p) * var(--up));
+  padding: 0 8px;
+  background: var(--under);
+  line-height: calc(var(--p) * 2);
 }
 .close {
   min-height: calc(var(--vh) - 84px);
@@ -788,17 +938,18 @@ main {
     font-size: 24px;
   }
   .facts,
-  .cost {
+  .plans {
     grid-template-columns: minmax(0, 1fr);
   }
   .facts {
     padding-top: 28px;
   }
-  .cost {
-    gap: 34px;
+  .plan {
+    --across: 30;
+    --up: 10;
   }
-  .lens [data-stop] {
-    top: calc(100% - 27px);
+  .lens dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

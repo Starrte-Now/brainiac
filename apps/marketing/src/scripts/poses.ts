@@ -28,6 +28,10 @@ export type Paper = (typeof PAPERS)[number]["name"];
 export const OUTS = ["laptop", "browser", "home", "phone"] as const;
 export type Out = (typeof OUTS)[number];
 
+/** The questions: where they start, each one's share of the story, and how many there are. */
+export const ASK_FROM = 0.462;
+export const ASK = 0.0845;
+export const ASKED = 4;
 /** The story runs on past 1, for the machines. */
 export const END = 1.27;
 

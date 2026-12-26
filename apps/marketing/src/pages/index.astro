@@ -11,13 +11,18 @@ import displayFont from "@fontsource-variable/funnel-display/files/funnel-displa
 import "../styles/paper.css";
 import "../styles/site.css";
 import "../styles/memory.css";
+import Day from "../components/Day.astro";
+import Notes from "../components/Notes.astro";
+import Web from "../components/Web.astro";
 import Mark from "../components/Mark.astro";
+import Cv from "../components/papers/Cv.astro";
 import Decision from "../components/papers/Decision.astro";
 import Passport from "../components/papers/Passport.astro";
 import Patterns from "../components/papers/Patterns.astro";
 import Preference from "../components/papers/Preference.astro";
 import Project from "../components/papers/Project.astro";
 import Receipt from "../components/papers/Receipt.astro";
+import Shortlist from "../components/papers/Shortlist.astro";
 import TestReport from "../components/papers/TestReport.astro";
 import Windows from "../components/papers/Windows.astro";
 
@@ -27,23 +32,33 @@ const SITE = "https://keepkipi.com";
 const GITHUB = "https://github.com/Starrte-Now/kipi";
 const title = "Kipi: one memory, everywhere";
 const description =
-  "What you save on one machine is there on the next, on your phone and on the web, in whichever AI you open.";
+  "Stop explaining yourself to every new chat. Tell Kipi once, and it's on your laptop, your phone, the web and every AI you connect.";
 
 const FLIES = ["laptop", "browser", "home", "phone"];
-const TRIES = ["fridge", "sqlite", "passport", "emails", "harbour"];
+const TRIES = ["warranty", "launch", "agency", "ielts", "passport"];
+/** Things people really ask, each answered from their own notes. */
 const ASKS = [
-  { part: "Ask about a project", q: "Where did I leave off?", a: "The map view works. Offline search is next." },
-  { part: "Or a decision", q: "Why did we pick SQLite?", a: "So each person's data stays apart from everyone else's." },
-  { part: "Or something at home", q: "Is the fridge still covered?", a: "Yes, until 14 March 2028." },
-  { part: "Or a trip", q: "Is my passport good for June?", a: "Yes. It runs out on 14 March 2031." },
+  { part: "You find the right opening", q: "Update my CV for this job.", a: "Done. They want telemetry, so your robot fleet work goes first. Every date and score is checked against your record." },
+  { part: "Applying for a master's", q: "Which unis did I shortlist?", a: "Eastmere, Halvorsen and Kestrel Bay, with a professor at each. Your IELTS is enough for all three." },
+  { part: "Monday, a different laptop", q: "Pick up where we left off.", a: "The launch is 12 May and the price is agreed. The press invite is next. You didn't explain any of it." },
+  { part: "While there's still time", q: "What am I about to miss?", a: "Your passport runs out on 14 August. Kipi emails you 60, 30 and 7 days before." },
 ];
-const SEEN = [
-  { name: "Harbour, what's next", you: "Offline search", claude: "Offline search" },
-  { name: "Database", you: "Stay on SQLite", claude: "Stay on SQLite" },
-  { name: "How I write", you: "Short, British", claude: "Short, British" },
-  { name: "IELTS overall", you: "8.0", no: "Hidden until you allow it" },
-  { name: "Passport number", you: "On file, ends 526", no: "Locked in the vault" },
+// Notes, whole ones: that's how Kipi hides things. The hidden ones sit in every column, so the divider always has one to cross.
+const SEEN: ReadonlyArray<{ name: string; value: string; no?: string }> = [
+  { name: "Launch", value: "12 May" },
+  { name: "Salary", value: "58,000", no: "Hidden" },
+  { name: "How I work", value: "Short answers" },
+  { name: "Blood test", value: "Iron is low", no: "Hidden" },
+  { name: "Savings", value: "14,200", no: "Hidden" },
+  { name: "Agency", value: "Ruled out" },
+  { name: "Therapy", value: "Tuesdays, 4 pm", no: "Hidden" },
+  { name: "Test task", value: "Due Monday" },
+  { name: "Passport", value: "Ends 526", no: "Locked" },
+  { name: "Diary", value: "I want to quit", no: "Hidden" },
+  { name: "CV", value: "Updated in June" },
+  { name: "IELTS", value: "8.0 overall", no: "Hidden" },
 ];
+const SHARED = SEEN.filter(({ no }) => !no).length;
 ---
 <!doctype html>
 <html lang="en">
@@ -85,7 +100,7 @@ const SEEN = [
     <section class="hero">
       <h1 class="disp" aria-label="One memory. Everywhere."><span class="l"><span>One </span><span>memory.</span></span><span class="l">Everywhere<i class="stop" data-stop="hero"></i></span></h1>
       <div class="row">
-        <p>Kipi keeps your projects, decisions and documents together. Save something on your laptop and it's on your phone, your other computers and the web, in whichever AI you open.</p>
+        <p>Stop explaining yourself to every new chat. Tell Kipi once, and it's on your laptop, your phone, the web and every AI you connect.</p>
         <div class="acts"><a class="btn go" href={APP}>Start your memory</a><span>Free for 300 notes</span></div>
       </div>
     </section>
@@ -95,6 +110,7 @@ const SEEN = [
         <canvas class="memory" aria-hidden="true"></canvas>
         <div class="desk" aria-hidden="true">
           <TestReport /><Receipt /><Preference /><Passport /><Decision /><Project />
+          <Cv /><Shortlist />
           <Windows />
           {FLIES.map((name) => <div class="fly" data-fly={name}></div>)}
         </div>
@@ -105,27 +121,53 @@ const SEEN = [
 
     <section class="quiet"><div><p class="one disp roll"><span>On your laptop.</span><span>On your phone.</span><span>In any browser.</span><span>In any AI.</span></p><p class="two disp">The same memory<i class="stop" data-stop="quiet"></i></p></div></section>
 
+    <Web />
+
+    <Notes />
+
+    <Day />
+
     <section class="sec find-section">
       <h2 class="disp">Can't remember? Type.</h2>
-      <label class="asked" for="find"><span class="sr">Find in an example memory</span><span class="ghost" aria-hidden="true"><span></span><i data-stop="caret"></i></span><input id="find" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="fridge" role="combobox" aria-expanded="true" aria-controls="found" aria-autocomplete="list" /></label>
+      <label class="asked" for="find"><span class="sr">Find in an example memory</span><span class="ghost" aria-hidden="true"><span></span><i data-stop="caret"></i></span><input id="find" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="warranty" role="combobox" aria-expanded="true" aria-controls="found" aria-autocomplete="list" /></label>
       <div class="tries"><span data-said role="status">Try</span>{TRIES.map((word) => <button type="button" data-try={word}>{word}</button>)}</div>
       <div class="ans"><ul id="found" role="listbox" aria-label="Results"></ul><div class="strip" aria-hidden="true"></div></div>
     </section>
 
     <section class="sec">
       <h2 class="disp">Each AI sees what you allow.</h2>
-      <p class="lede">A new one starts with nothing. Passports, scores and IDs stay hidden until your passkey says otherwise.</p>
+      <p class="lede">A new one starts with nothing. Health, money and IDs stay hidden until your passkey says otherwise.</p>
       <div class="lens">
-        <div class="side you"><h3>You see</h3><dl>{SEEN.map((row) => <div><dt>{row.name}</dt><dd>{row.you}</dd></div>)}</dl></div>
-        <div class="side claude"><h3>Your AI sees</h3><dl>{SEEN.map((row) => <div><dt>{row.name}</dt>{row.no ? <dd class="no">{row.no}</dd> : <dd>{row.claude}</dd>}</div>)}</dl></div>
-        <input type="range" min="0" max="100" value="43" step="1" aria-label="Move between what you see and what your AI sees" />
-        <div class="edge" aria-hidden="true"><i data-stop="lens"></i></div>
+        <div class="side you"><h3>You see all {SEEN.length}</h3><dl>{SEEN.map(({ name, value }) => <div><dt>{name}</dt><dd>{value}</dd></div>)}</dl></div>
+        <div class="side claude"><h3>Your AI sees {SHARED}</h3><dl>{SEEN.map(({ name, value, no }) => no ? <div class="no"><dt class="sr">A private note</dt><dd>{no}</dd></div> : <div><dt>{name}</dt><dd>{value}</dd></div>)}</dl></div>
+        <input type="range" min="0" max="100" value="50" step="1" aria-label="Move between what you see and what your AI sees" />
+        <div class="edge" aria-hidden="true"><i data-stop="lens"></i><b class="grab"></b></div>
       </div>
     </section>
 
     <section class="sec">
       <ul class="facts"><li>On your computers it's a folder of files that opens offline.</li><li>On the web and your phone there's nothing to install.</li><li>Works with the Claude you already pay for, Codex, or any MCP client.</li></ul>
-      <div class="cost"><h2 class="disp">Start free. Stay free, if 300 notes is plenty<i class="stop" data-stop="cost"></i></h2><p><b>$0</b><span>300 notes, 200 MB of files</span></p><p><b>$6 a month</b><span>Unlimited notes, 10 GB of files</span></p></div>
+      <h2 class="disp">Start free. Go Pro when you run out of room.</h2>
+      <p class="lede">You pay for storage and sync. The thinking runs in the AI you already have.</p>
+      <div class="plans">
+        <article class="plan">
+          <h3>Free</h3>
+          <p class="price"><b>$0</b></p>
+          <p class="for">Room to start, for as long as you like.</p>
+          <a class="btn" href={APP}>Start your memory</a>
+          <ul><li>300 notes</li><li>200 MB of files</li><li>Your laptop, your phone, the web and your AIs, in sync</li><li>An offline copy on your computers</li></ul>
+          <div class="field" aria-hidden="true"><i class="dots"></i><b>300 notes</b></div>
+        </article>
+        <article class="plan pro">
+          <h3>Pro</h3>
+          <p class="price"><b>$6</b><span>a month</span></p>
+          <p class="for">For keeping everything, for good.</p>
+          <a class="btn" href={`${APP}/account`}>Go Pro</a>
+          <p class="plus">Everything in Free, and</p>
+          <ul><li>Unlimited notes</li><li>10 GB of files, 50 times the room</li><li>Cancel any time</li></ul>
+          <div class="field" aria-hidden="true"><i class="dots"></i><i class="next" data-stop="cost"></i><b>Note 301</b></div>
+        </article>
+      </div>
     </section>
 
     <section class="close" aria-label="Start your memory">

@@ -115,7 +115,7 @@ export function startSearch(still: boolean, changed: () => void) {
   void document.fonts.ready.then(() => choose(chosen));
 
   // It types once when you reach it, unless you got there first.
-  const word = "fridge";
+  const word = "warranty";
   if (still) {
     input.value = word;
     draw();

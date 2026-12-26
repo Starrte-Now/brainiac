@@ -2,8 +2,11 @@
 // paper that answers each question, and one answer lands in three AIs. The amber dot runs through all of it.
 import { Cloud, layout, loupe, MARK } from "./cloud.ts";
 import type { Disc, Dot } from "./cloud.ts";
+import { startDay } from "./day.ts";
+import { startNotes } from "./notes.ts";
+import { startWeb } from "./web.ts";
 import { easeInOut, easeOut, lerp, one, progress } from "./math.ts";
-import { END, FLAT, OUTS, PAPERS, poseAt, tracks } from "./poses.ts";
+import { ASK, ASK_FROM, ASKED, END, FLAT, OUTS, PAPERS, poseAt, tracks } from "./poses.ts";
 import type { Paper, Pose } from "./poses.ts";
 
 interface Box {
@@ -28,21 +31,27 @@ const CAPTIONS = [
   [0.905, 1.055],
   [1.105, 3],
 ] as const;
-/** Each question's share of the story, and the paper and line that answer it. */
-const ASKS: ReadonlyArray<{ paper: Paper; line: string; scale: number }> = [
-  { paper: "project", line: "next", scale: 0.94 },
-  { paper: "decision", line: "why", scale: 0.94 },
-  { paper: "receipt", line: "warranty", scale: 1 },
-  { paper: "passport", line: "expires", scale: 1.02 },
+/** The sheet and the line that answer each question, and the part of the memory it comes from. */
+const ASKS: ReadonlyArray<{ sheet: string; line: string; scale: number; group: Paper }> = [
+  { sheet: "cv", line: "first", scale: 0.94, group: "card" },
+  { sheet: "shortlist", line: "mine", scale: 1, group: "ielts" },
+  { sheet: "project", line: "next", scale: 0.94, group: "project" },
+  { sheet: "passport", line: "expires", scale: 1.02, group: "passport" },
 ];
-const ASK_FROM = 0.462;
-const ASK = 0.0845;
+if (ASKS.length !== ASKED) throw new Error("The story leaves room for a different number of questions");
 const asked = (i: number, u: number) => ASK_FROM + ASK * (i + u);
 const APART = { from: 0.19, step: 0.009, length: 0.045 } as const;
 const BLOOM = [0.375, 0.43] as const;
 const SPREAD = [0.802, 0.856] as const;
 /** What one machine saves: the dot goes to it, writes, and comes home. Then it goes out to all the others. */
-const SAVE = { go: 0.9, there: 0.938, write: 0.945, wrote: 1.0, leave: 1.012, home: 1.055 } as const;
+const SAVE = {
+  go: 0.9,
+  there: 0.938,
+  write: 0.945,
+  wrote: 1,
+  leave: 1.012,
+  home: 1.055,
+} as const;
 const SEND = { from: 1.075, step: 0.012, length: 0.085 } as const;
 const TAU = 75;
 
@@ -98,20 +107,24 @@ export function startStory(still: boolean, onFrame: () => void): Story {
   });
   const asks = ASKS.map((ask, i) => {
     const el = one(`[data-ask="${i}"]`, stage);
-    const paper = papers.find(({ name }) => name === ask.paper);
-    if (!paper) throw new Error(`No paper called ${ask.paper}`);
+    const sheet = one(`[data-paper=${ask.sheet}]`, stage);
     return {
-      ...ask,
+      scale: ask.scale,
       el,
-      sheet: paper.el,
-      group: PAPERS.findIndex(({ name }) => name === ask.paper),
-      ink: one(`[data-line=${ask.line}] u`, paper.el),
+      sheet,
+      group: PAPERS.findIndex(({ name }) => name === ask.group),
+      ink: one(`[data-line=${ask.line}] u`, sheet),
       words: [...el.querySelectorAll<HTMLElement>("h3 i")],
       answer: one(".answer", el),
     };
   });
+  /** Sheets that only answer a question, and are never in the opening pile. */
+  const extras = asks.map(({ sheet }) => sheet).filter((sheet) => !papers.some(({ el }) => el === sheet));
   const savedNote = one('[data-out="laptop"] .dimmed', stage);
   const saves = one('[data-out="laptop"] .slot', stage);
+  const day = startDay();
+  const web = startWeb();
+  const notes = startNotes();
   const captions = [...stage.querySelectorAll<HTMLElement>(".caps li")];
   const rolls = [...quiet.querySelectorAll<HTMLElement>(".roll span")];
   const stays = one(".two", quiet);
@@ -378,6 +391,7 @@ export function startStory(still: boolean, onFrame: () => void): Story {
     const intro = still ? 1 : easeOut(progress(performance.now() - born, 150, 1300));
     if (at < ASK_FROM) pile(at, lerp(-height * 0.51, 0, risen) + (1 - intro) * height * 0.45);
     if (at >= ASK_FROM) for (const { el } of papers) el.style.visibility = "hidden";
+    for (const el of extras) el.style.visibility = "hidden";
     question(at);
     memory(at);
     answers(at);
@@ -464,6 +478,9 @@ export function startStory(still: boolean, onFrame: () => void): Story {
     const length = story.offsetHeight - height;
     const at = (p: number) => top + (p / END) * length;
     const quietLength = quiet.offsetHeight - height;
+    const sky = day.span();
+    const net = web.span();
+    const page = notes.span();
     const [caret, lens, cost] = [stopAt("caret"), stopAt("lens"), stopAt("cost")];
     stops = [
       { box: boxOf(stopAt("hero")), from: -Infinity, to: height * 0.1 },
@@ -487,13 +504,28 @@ export function startStory(still: boolean, onFrame: () => void): Story {
         pop: true,
       },
       {
+        box: boxOf(web.hub),
+        from: net.from - height * 0.2,
+        to: net.from + net.length + height * 0.04,
+      },
+      {
+        box: notes.pen,
+        from: page.from - height * 0.42,
+        to: page.from + page.length + height * 0.04,
+      },
+      {
+        box: boxOf(day.sun),
+        from: sky.from - height * 0.12,
+        to: sky.from + sky.length + height * 0.04,
+      },
+      {
         box: boxOf(caret),
         from: downPage(caret) - height * 0.62,
         to: downPage(caret) - height * 0.3,
         hidden: () => document.activeElement?.id === "find",
       },
-      { box: boxOf(lens), from: downPage(lens) - height * 0.62, to: downPage(lens) - height * 0.36 },
-      { box: boxOf(cost), from: downPage(cost) - height * 0.7, to: downPage(cost) - height * 0.45 },
+      { box: boxOf(lens), from: downPage(lens) - height * 0.98, to: downPage(lens) - height * 0.36 },
+      { box: boxOf(cost), from: downPage(cost) - height * 0.74, to: downPage(cost) - height * 0.34 },
       { box: () => last, from: close.offsetTop - height * 0.02, to: Infinity },
     ];
   }
@@ -556,6 +588,9 @@ export function startStory(still: boolean, onFrame: () => void): Story {
     const at = storyAt();
     if (at < END + 0.25) scene(Math.min(END, Math.max(0, at)), progress(eased, 0, story.offsetTop));
     calm();
+    web.draw(eased);
+    notes.draw(eased);
+    day.draw(eased);
     finale();
     onFrame();
     follow(eased);
@@ -582,12 +617,15 @@ export function startStory(still: boolean, onFrame: () => void): Story {
     root.style.setProperty("--vh", `${height}px`);
     root.style.setProperty("--pw", `${paper}px`);
     machine = wide ? paper : Math.min(paper, height * 0.342);
-    for (const { el } of papers) el.style.fontSize = `${paper / 42}px`;
+    for (const el of [...papers.map(({ el }) => el), ...extras]) el.style.fontSize = `${paper / 42}px`;
     for (const { el } of outs) el.style.fontSize = `${machine / 42}px`;
     const across = root.clientWidth;
     width = across;
     cloud.size(across, height);
     end.size(across, height);
+    web.size(across, height, wide);
+    notes.size(across, height, wide);
+    day.size(across, height, wide);
     colour();
     sources = print();
     if (still) {

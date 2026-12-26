@@ -1,12 +1,13 @@
 ---
 import Line from "./Line.astro";
+// May 2027 starts on a Saturday.
+const DAYS = Array.from({ length: 31 }, (_, i) => ({ day: i + 1, x: ((i + 5) % 7) * 50 + 26, y: Math.floor((i + 5) / 7) * 29 + 47 }));
 ---
 <div class="pp project" data-paper="project">
-  <header><div><h4>Harbour</h4><p>Ferry times that work at sea</p></div><p class="pg">Project notes<br>12 May</p></header>
-  <svg class="map" viewBox="0 0 352 190" aria-hidden="true"><path class="sea" d="M0 0h352v190H0z"/><path class="land" d="M0 0h118c-6 22 14 34 8 56s-34 20-40 44 12 44-8 62S34 176 0 178zM352 34c-28 4-34 26-58 30s-30 24-22 44 30 14 38 34 22 22 42 18z"/><path class="way" d="M104 74c44 34 66-22 104 6s34 46 66 30"/><circle cx="104" cy="74" r="6"/><circle cx="274" cy="110" r="6"/></svg>
-  <h5>Progress</h5>
-  <Line name="done" label="Map view" value="Done, tested on two phones" />
-  <Line name="next" label="Next" value="Offline search" />
-  <Line name="open" label="Still open" value="How large the index may grow" />
-  <footer><div><span class="sig">N. Karim</span><p>Lead, team of three</p></div></footer>
+  <header><div><h4>Launch plan</h4><p>Everything for the first release</p></div><p class="pg">Project notes<br>Today</p></header>
+  <svg class="month" viewBox="0 0 352 216" aria-hidden="true"><text class="m" x="14" y="21">May</text>{DAYS.map(({ day, x, y }) => <g>{day === 12 && <circle cx={x} cy={y - 5} r="13.5" />}{day === 5 && <path d={`M${x - 11} ${y + 3}L${x + 11} ${y - 13}`} />}<text x={x} y={y} class={day === 12 ? "on" : undefined}>{day}</text></g>)}</svg>
+  <Line name="date" label="Launch" value="12 May" />
+  <Line name="price" label="Price" value="Agreed, 29 a year" />
+  <Line name="next" label="Next" value="Write the press invite" />
+  <footer><div><span class="sig">N. Karim</span><p>Project lead</p></div></footer>
 </div>

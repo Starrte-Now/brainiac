@@ -1,0 +1,14 @@
+---
+// Where someone means to apply. The universities and professors are made up, like everything on these papers.
+import Line from "./Line.astro";
+const UNIS = [
+  { uni: "Eastmere", prof: "Prof. R. Okafor", field: "Language models", needs: "7.5" },
+  { uni: "Halvorsen", prof: "Prof. I. Dahl", field: "Speech", needs: "7.0" },
+  { uni: "Kestrel Bay", prof: "Prof. M. Sato", field: "Translation", needs: "6.5" },
+];
+---
+<div class="pp shortlist" data-paper="shortlist">
+  <header><h4>My shortlist</h4><p class="pg">Master's<br>Autumn 2027</p></header>
+  {UNIS.map(({ uni, prof, field, needs }) => <div class="uni"><b>{uni}</b><p>{prof}<br>{field}</p><i>IELTS {needs}</i></div>)}
+  <Line name="mine" label="My IELTS" value="8.0, enough for all three" />
+</div>

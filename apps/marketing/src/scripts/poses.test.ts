@@ -29,7 +29,7 @@ describe.each([true, false])("the story's papers and machines (wide: %s)", (wide
   });
 
   it("never jumps between two moments of scrolling", () => {
-    const steps = Array.from({ length: 254 }, (_, i) => i / 200);
+    const steps = Array.from({ length: Math.floor(END * 200) }, (_, i) => i / 200);
     const jumps = Object.values(all).flatMap((track) =>
       steps.map((at) => {
         const [a, b] = [poseAt(track, at, linear), poseAt(track, at + 0.005, linear)];

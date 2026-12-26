@@ -1,7 +1,17 @@
-<div class="pp cv" data-out="cv">
-  <h4>Nadia Karim</h4><p class="pg2">nadia.karim@example.edu</p>
-  <h5>Education</h5><p><b>BSc Computer Science</b><br>Northvale University, 2021 to 2025</p><p>CGPA <s class="slot">3.82</s> of 4</p>
+---
+// A CV rewritten for one job: the work that job asks for has moved to the top.
+import Line from "./Line.astro";
+---
+<div class="pp cv" data-paper="cv">
+  <header><div><h4>Nadia Karim</h4><p>nadia.karim@example.edu</p></div><p class="pg">For Fernway<br>Platform Engineer</p></header>
+  <h5>Experience</h5>
+  <Line name="first" label="Fleet telemetry" value="Acme Robotics" />
+  <p>Built the live dashboard for 400 robots and cut alert noise by a third.</p>
+  <Line name="second" label="Checkout rebuild" value="Freelance" />
+  <p>Moved a shop's payments to a new system with no downtime.</p>
+  <h5>Education</h5>
+  <Line name="degree" label="BSc Computer Science" value="CGPA 3.82" />
+  <p>Northvale University, 2021 to 2025</p>
   <h5>Research</h5><p>Named Entity Recognition for Low-Resource Swahili News. First author.</p>
-  <h5>Experience</h5><p><b>Software Engineering Intern</b><br>Acme Robotics, July to September 2025</p><p>Built the fleet telemetry dashboard and cut alert noise by a third.</p>
-  <h5>Languages</h5><p>IELTS Academic 8.0</p>
+  <h5>Languages</h5><p>English, IELTS Academic 8.0. Swahili, native.</p>
 </div>

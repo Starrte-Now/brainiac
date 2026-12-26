@@ -1,0 +1,34 @@
+---
+// One working day on five screens. What's said on the phone at 11:02 is used by every screen after it. The job is the one the CV was for, and is made up.
+const MOMENTS = [
+  { time: "07:40", where: "On the train", line: "Your phone knows what you planned on your laptop." },
+  { time: "09:15", where: "At your desk", line: "A new chat already knows your work and the job." },
+  { time: "11:02", where: "Right after the interview", line: "Tell it once, while it's fresh." },
+  { time: "14:30", where: "At a friend's, on their tablet", line: "It's already there, in any browser." },
+  { time: "17:50", where: "Heading home, no signal", line: "It still opens. It's a folder on your laptop." },
+  { time: "21:10", where: "At home", line: "The first draft is done. You explained it once, at 11:02." },
+];
+---
+<section class="day" aria-label="One day with Kipi">
+  <h2 class="disp">One day. Nothing explained twice.</h2>
+  <div class="pin">
+    <svg class="sky" aria-hidden="true"><path /></svg>
+    <p class="clock disp" aria-hidden="true"><b>0</b><b>7</b><i>:</i><b>4</b><b>0</b></p>
+    <ol>
+      {MOMENTS.map(({ time, where, line }, i) => (
+        <li>
+          <div class="told"><p class="where"><time>{time}</time><span>{where}</span></p><p class="line disp">{line}</p></div>
+          <div class="shown">
+            {i === 0 && <div class="pp dev phone"><div class="screen"><p class="me">What's on today?</p><p>Your Fernway interview, <span class="hole"><s class="slot">at 10:00</s></span></p><p class="dimmed after">Want to practise on the way?</p><i class="write">Reply</i></div><b class="name">Phone, Claude</b></div>}
+            {i === 1 && <div class="pp dev laptop"><div class="screen"><p class="me">What will they ask me?</p><p>They build delivery robots, so expect questions on <span class="hole"><s class="slot">your robot dashboard</s></span></p><p class="dimmed after">From your CV and the job post.</p></div><i class="deck"></i><b class="name">Laptop, Claude</b></div>}
+            {i === 2 && <div class="pp dev phone"><div class="screen"><p class="me">It went well! They want a test task by Monday.</p><p>Saved. Test task, <span class="hole"><s class="slot">due Monday</s></span></p><p class="dimmed after">Good luck!</p><i class="write">Reply</i></div><b class="name">Phone, Claude</b></div>}
+            {i === 3 && <div class="pp dev tablet"><div class="screen"><div class="bar"><span>app.keepkipi.com</span></div><h4>Fernway job</h4><div class="line"><span>Interview</span><b>Went well</b></div><div class="line"><span>Test task</span><b class="hole"><s class="slot">due Monday</s></b></div><div class="line after"><span>Last change</span><b>11:02, phone</b></div></div><b class="name">Tablet, any browser</b></div>}
+            {i === 4 && <div class="pp dev laptop"><div class="screen dark"><p class="dimmed">applications/fernway.md</p><p>interview: went well<br />test task: <span class="hole"><s class="slot">due Monday</s></span><br />role: Platform Engineer</p><p class="dimmed after">Offline. Edits sync later.</p></div><i class="deck"></i><b class="name">Laptop, offline</b></div>}
+            {i === 5 && <div class="pp dev monitor"><div class="screen dark blue"><p>&gt; help me start the test task</p><p>Your notes say it's <span class="hole"><s class="slot">due Monday</s></span></p><p class="after">First draft written<br />Ready for you to check</p></div><i class="neck"></i><i class="foot"></i><b class="name">Home computer, Codex</b></div>}
+          </div>
+        </li>
+      ))}
+    </ol>
+    <i class="sun" data-stop="sun" aria-hidden="true"></i>
+  </div>
+</section>
