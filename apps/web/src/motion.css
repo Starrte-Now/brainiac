@@ -430,7 +430,6 @@
 .back,
 .moment,
 .tabs a,
-.companies a,
 .tree-row,
 .walk a,
 .company-head nav a,
@@ -441,7 +440,7 @@
     background-color var(--fast) ease,
     scale var(--base) var(--ease);
 }
-:is(.ask-kind, .back, .tabs a, .companies a, .company-head nav a, .account, .home, .walk a):active {
+:is(.ask-kind, .back, .tabs a, .company-head nav a, .account, .home, .walk a):active {
   scale: 0.96;
 }
 :is(.shelved-open, .moment, .tree-row):active {

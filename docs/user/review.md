@@ -1,6 +1,6 @@
-# Needs you, Data and review
+# Needs you, Home and review
 
-**Needs you** counts everything waiting for your answer, on every page, and takes you through it one at a time. **Data** lists everything you've kept, marked with how far you can trust it. Review walks you through the items that need you, worst first.
+**Needs you** counts everything waiting for your answer, on every page, and takes you through it one at a time. **Home** lists everything you've kept, marked with how far you can trust it. Review walks you through the items that need you, worst first.
 
 ## Needs you
 
@@ -8,8 +8,8 @@ Approvals, proposals and questions come first, because someone is waiting on the
 
 - **Later** puts one off. It comes back with **Show what you put off**, and the next time you open Kipi.
 - The number beside **Needs you** counts what can't go on without you: approvals, proposals, questions, edits your record turned down, company invites, and decisions waiting for you as a company's owner. It changes as things arrive.
-- A dot with no number means only files to sort or values to check are left. With nothing waiting there is neither, and the page says **Nothing needs you.**
-- The links along the top open one kind at a time, such as all your **Proposals**. **Values to check** lists them all, worst first, each with everything its circle vouches for. Press the circle when the line is right, and again to take it back. Press the name for its card, with the proof beside it. What looks wrong has **Look** instead of a circle, because it needs its card. **Data** and **Files** show the first thing waiting and the same links.
+- Files to sort and values to check aren't counted, because they can always wait. With nothing waiting, the page says **Nothing needs you.**
+- The links along the top open one kind at a time, such as all your **Proposals**. **Values to check** lists them all, worst first, each with everything its circle vouches for. Press the circle when the line is right, and again to take it back. Press the name for its card, with the proof beside it. What looks wrong has **Look** instead of a circle, because it needs its card. **Home** and **Files** show the first thing waiting and the same links.
 
 ## Read your record
 
@@ -19,7 +19,7 @@ Press an item, in the years or in the list, and it opens beside the list, where 
 
 On a wide screen, the page that proves an item shows beside the list as you point at it. An item with no page shows what its note says.
 
-**Data** opens with a few items of each kind, anything that looks wrong first. Press a kind at the top, or **Show all**, to see every item of it.
+**Home** opens with a few items of each kind, anything that looks wrong first. Press a kind at the top, or **Show all**, to see every item of it.
 
 Each line is the item's name, its details and its value. A long name is cut to one line: point at it to read the whole of it. Only what needs you has a mark. When a kind has nothing left to check, its heading says **all checked**.
 

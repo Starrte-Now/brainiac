@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   ArrowsClockwise,
   ArrowsLeftRight,
+  CalendarBlank,
   Check,
   Circle,
   WarningCircle,
@@ -24,7 +25,6 @@ import type { FileItem } from "../record.ts";
 import { overviewOf, parsedNotes } from "../review.ts";
 import { useCurrentInView, useGlide } from "../tabrow.ts";
 import { yearsOf } from "../years.ts";
-import { AddFile } from "./AddFile.tsx";
 import { Beside, NoteLink } from "./Beside.tsx";
 import { CheckProfiles } from "./Drift.tsx";
 import { Hint } from "./Hint.tsx";
@@ -426,7 +426,7 @@ function usePointed() {
   return [pointed, point] as const;
 }
 
-/** What disagrees, if anything does. That much is left to check is no news: the bar's dot says it on every page. */
+/** What disagrees, if anything does. That much is left to check is no news. */
 function trouble({ wrong, conflict }: ReturnType<typeof overviewOf>["counts"]) {
   if (wrong > 0) return plural(wrong, "value looks wrong", "values look wrong");
   if (conflict > 0) return `${plural(conflict, "note disagrees", "notes disagree")} with another`;
@@ -488,12 +488,6 @@ export function Overview() {
       )}
       <header className="record-head">
         <h1>{alone ?? "Your data"}</h1>
-        <div className="adds">
-          <Link to="/new" className="add-file">
-            Type it in
-          </Link>
-          <AddFile />
-        </div>
         {alone && <p>{countOf(inView)}</p>}
         {items.length === 0 && <p>Nothing in your record yet.</p>}
         {status === "live" && schemaLoaded && off && (
@@ -544,6 +538,12 @@ export function Overview() {
             now={now}
           />
         </aside>
+      )}
+      {!beside && kind === undefined && (
+        <Link to="/diary" className="home-more">
+          <CalendarBlank size={20} aria-hidden />
+          Diary
+        </Link>
       )}
       <Beside noteId={openNote} label={items.find(({ noteId }) => noteId === openNote)?.headline} />
     </section>

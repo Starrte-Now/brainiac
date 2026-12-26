@@ -37,7 +37,7 @@ Kipi runs no generative model. Filing, answering, drafting, and organizing run i
 1. **Sign up** on the site.
 2. **Connect your agent** in **Account → Connect an agent** ([Connect an agent](./connect-an-agent.md)).
 3. **Bring in what you have**: upload a CV on the site for an agent with sensitive access to file, or run `kipi scan` and `kipi import` on a laptop for a LinkedIn export, an OKF vault, or a CV ([Import your record](./import.md)).
-4. **Review** the proposals your agent made, then check the values that matter in **Review** ([Needs you, Data and review](./review.md)).
+4. **Review** the proposals your agent made, then check the values that matter in **Review** ([Needs you, Home and review](./review.md)).
 5. **Optional: keep a local copy** with `kipi daemon install` ([Local copy and offline use](./local-copy.md)).
 
 ---
@@ -54,7 +54,7 @@ Kipi runs no generative model. Filing, answering, drafting, and organizing run i
 ### Everyday workflow
 
 - [Viewing and editing notes](./viewer.md): The note pane, fields, body editing, and file previews.
-- [Needs you, Data and review](./review.md): What needs you, your record's marks, review, Correct, and competing decisions.
+- [Needs you, Home and review](./review.md): What needs you, your record's marks, review, Correct, and competing decisions.
 - [Questions](./questions.md): Where questions come from, answering them, and how many you get.
 - [Companies](./companies.md): A shared record for a company, inviting people, roles, and filling in forms for it.
 - [Customization](./customization.md): Settings notes, the glossary, organizing your record, and undoing a run.

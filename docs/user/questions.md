@@ -33,7 +33,7 @@ Background filing reads inbox items nobody has checked yet, and an item can carr
 
 ## Where you see questions
 
-- **Needs you**: Questions come up one at a time, and **Data** links an item to its question.
+- **Needs you**: Questions come up one at a time, and **Home** links an item to its question.
 - **Questions page**: Site and phone.
 - **Laptop**: `kipi questions`, while online.
 - **Your Claude**: Ask it what questions are waiting, and answer in chat. It saves your reply.

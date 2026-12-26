@@ -210,7 +210,7 @@ select:focus {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.bar :is(.account, .feedback-button) {
+.bar .account {
   display: grid;
   place-items: center;
   width: 44px;
@@ -223,14 +223,24 @@ select:focus {
 .bar .account {
   margin-right: -11px;
 }
-.bar :is(.account, .feedback-button) svg {
+.bar .account svg {
   width: 23px;
   height: 23px;
 }
-.bar .account[aria-current="page"],
-.bar :is(.account, .feedback-button):hover {
+.bar .account:hover {
   color: var(--fg);
   background: none;
+}
+.bar .add-menu {
+  flex: none;
+  gap: 7px;
+  margin-inline: 6px 8px;
+  padding: 0 18px 0 14px;
+  background: var(--fg);
+  color: var(--bg);
+}
+.bar .add-menu:is(:hover, [data-open]) {
+  background: color-mix(in srgb, var(--fg) 86%, var(--bg));
 }
 .needs-place {
   display: inline-flex;
@@ -247,10 +257,6 @@ select:focus {
   font: 600 13px / 22px var(--font);
   font-variant-numeric: tabular-nums;
   text-align: center;
-}
-.needs-place .dot {
-  width: 8px;
-  height: 8px;
 }
 .waits {
   display: flex;
@@ -309,7 +315,7 @@ select:focus {
 .bar button.account:is(:hover, [data-open]) {
   background: var(--bg-hover);
 }
-.bar button.account svg {
+.bar button.account[data-several] svg {
   width: 12px;
   height: 12px;
 }
@@ -1419,7 +1425,8 @@ button.line:not(.switch, .primary, .ghost, .image):hover {
     padding-block: 10px;
   }
   .bar nav,
-  .bar .find {
+  .bar .find,
+  .bar .add-menu {
     display: none;
   }
   :root {
@@ -1454,7 +1461,7 @@ button.line:not(.switch, .primary, .ghost, .image):hover {
     padding: 4px;
     border-radius: 99px;
   }
-  .tabs a {
+  .tabs :is(a, .add-menu) {
     position: relative;
     display: flex;
     flex: 1;
@@ -1470,6 +1477,13 @@ button.line:not(.switch, .primary, .ghost, .image):hover {
     line-height: 1;
     text-decoration: none;
   }
+  /* Something to do among places to be: it stands out, and is never where someone is. */
+  .tabs .add-menu {
+    min-height: 0;
+    padding: 0;
+    background: var(--fg);
+    color: var(--bg);
+  }
   .tabs a[aria-current="page"] {
     color: var(--fg);
     background: var(--border-strong);
@@ -1478,7 +1492,7 @@ button.line:not(.switch, .primary, .ghost, .image):hover {
     background: var(--bg-raised);
   }
   @media (max-width: 359px) {
-    .tabs a {
+    .tabs :is(a, .add-menu) {
       font-size: 11px;
     }
   }
@@ -1490,7 +1504,7 @@ button.line:not(.switch, .primary, .ghost, .image):hover {
     background: var(--bg-input);
   }
   /* What waits sits on the corner of the picture, so its word keeps its place among the others. */
-  .tabs .needs-place :is(b, .dot) {
+  .tabs .needs-place b {
     position: absolute;
     top: 6px;
     left: calc(50% + 6px);
@@ -2223,55 +2237,11 @@ button.danger:hover {
 .drawer .files {
   border-color: var(--border);
 }
-
-.companies {
-  border-top: 1px solid var(--border);
-  padding: 10px var(--gap);
-}
-.companies h2,
 .company-sees h2 {
   margin: 0 0 6px;
   font-size: 15px;
   font-weight: 500;
   color: var(--fg-muted);
-}
-.companies ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.companies a {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 3px 8px;
-  margin: 0 -8px;
-  border-radius: 5px;
-  color: var(--fg-muted);
-  text-decoration: none;
-}
-.companies a span {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.companies a small {
-  color: var(--fg-faint);
-  font-size: var(--small);
-}
-.companies a.invited,
-.companies a.invited small {
-  color: var(--fg);
-}
-.companies a:hover {
-  background: var(--bg-raised);
-  color: var(--fg);
-}
-.companies a[aria-current="page"] {
-  background: var(--bg-hover);
-  color: var(--fg);
 }
 .company-head p {
   margin: 6px 0 0;
@@ -2461,19 +2431,8 @@ button.danger:hover {
     grid-template-columns: 1fr;
   }
 }
-.bar nav .company-place {
-  display: block;
-  max-width: 17ch;
-  overflow: hidden;
-  line-height: 44px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 /* The Folders drawer lists them too. */
 @media (max-width: 1000px) {
-  .bar nav .company-place {
-    display: none;
-  }
 }
 .company .item {
   grid-template-columns: minmax(0, 1fr) auto;
@@ -2554,9 +2513,17 @@ button.danger:hover {
 .type-in .answer > [aria-invalid] {
   box-shadow: inset 0 0 0 2px var(--danger);
 }
-.adds {
+/* A phone's way to the diary, whose place in the bar is Add's. */
+.home-more {
   display: flex;
-  gap: 8px;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  margin-top: 28px;
+  border-top: 1px solid var(--border);
+  color: var(--fg);
+  font-weight: 500;
+  text-decoration: none;
 }
 .type-in small {
   color: var(--fg-muted);
@@ -5047,30 +5014,6 @@ button.shelved-open:hover:not(.primary) {
   padding: 0;
 }
 /* The drawer belongs to the folders. What's under them stays small, and never moves them. */
-.drawer .companies {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 0 14px;
-  padding: 6px 14px;
-}
-.drawer .companies h2 {
-  margin: 0;
-}
-.drawer .companies ul {
-  display: flex;
-  flex: 1;
-  gap: 0 6px;
-  min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-  white-space: nowrap;
-}
-.drawer .companies a {
-  min-height: 40px;
-  margin: 0;
-  padding: 0 8px;
-}
 
 /* An offer of help never sits on the way out: it stays above whatever is at the foot of a page. */
 .feedback-ask {

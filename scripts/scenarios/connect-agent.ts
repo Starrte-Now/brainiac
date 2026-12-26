@@ -9,7 +9,8 @@ export default {
       name: "agent setup stays reachable after onboarding is dismissed",
       run: async (page) => {
         await page.getByRole("button", { name: "Hide getting started" }).click();
-        await page.getByRole("link", { name: "Settings", exact: true }).click();
+        await page.getByRole("button", { name: "Account" }).click();
+        await page.getByRole("menuitem", { name: "Settings" }).click();
         await page.getByRole("button", { name: /^Getting started/ }).waitFor();
         await page.getByRole("link", { name: /^AI access/ }).click();
         await page.getByRole("heading", { name: "Connect an agent", exact: true }).waitFor();

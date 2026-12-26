@@ -7,6 +7,10 @@ import { letGo } from "../record.ts";
 import { Accounts } from "./Accounts.tsx";
 
 vi.mock(import("../record.ts"), async (original) => ({ ...(await original()), letGo: vi.fn() }));
+vi.mock(import("../companies.ts"), async (original) => ({
+  ...(await original()),
+  useCompanies: () => ({ companies: [], invites: [] }),
+}));
 
 const NADIA: SignedIn = {
   session: "s1",
@@ -37,18 +41,18 @@ afterEach(() => {
 
 it("shows one account's initial alone, and its name once there are two", async () => {
   signedIn([NADIA]);
-  await using screen = await render(<Accounts />);
+  await using screen = await render(<Accounts onFeedback={vi.fn()} />);
   const corner = screen.getByRole("button", { name: "Nadia Karim, account" });
   await expect.element(corner).toHaveTextContent("N");
   await expect.element(screen.getByText("Nadia Karim")).not.toBeInTheDocument();
   signedIn([NADIA, FAMILY]);
-  await using again = await render(<Accounts />);
+  await using again = await render(<Accounts onFeedback={vi.fn()} />);
   await expect.element(again.getByText("Nadia Karim")).toBeVisible();
 });
 
 it("lets go of the open record before it opens another", async () => {
   const { use } = signedIn([NADIA, FAMILY]);
-  await using screen = await render(<Accounts />);
+  await using screen = await render(<Accounts onFeedback={vi.fn()} />);
   await screen.getByRole("button", { name: "Nadia Karim, account" }).click();
   await expect.element(page.getByRole("menuitem", { name: "Add another account" })).toBeVisible();
   await page.getByRole("menuitem", { name: "karim@example.org" }).click();
@@ -58,7 +62,7 @@ it("lets go of the open record before it opens another", async () => {
 
 it("signs out of the open account by name, and offers no other where only one can be kept", async () => {
   const { leave } = signedIn([NADIA], false);
-  await using screen = await render(<Accounts />);
+  await using screen = await render(<Accounts onFeedback={vi.fn()} />);
   await screen.getByRole("button", { name: "Nadia Karim, account" }).click();
   await expect.element(page.getByRole("menuitem", { name: "Settings" })).toBeVisible();
   await expect.element(page.getByRole("menuitem", { name: "Add another account" })).not.toBeInTheDocument();
@@ -66,14 +70,17 @@ it("signs out of the open account by name, and offers no other where only one ca
   await vi.waitFor(() => expect(leave).toHaveBeenCalled());
 });
 
-it("leads to Settings where nobody can be listed", async () => {
-  await using screen = await render(<Accounts />);
-  await expect.element(screen.getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings");
-});
-
-it("still leads to Settings beside a sign-in script that can't list accounts", async () => {
+it("still leads to Settings and to the team where nobody can be listed", async () => {
+  // A sign-in script from before accounts could be listed.
   signedIn([NADIA]);
   Reflect.deleteProperty(globalThis.kipiAuth ?? {}, "accounts");
-  await using screen = await render(<Accounts />);
-  await expect.element(screen.getByRole("link", { name: "Settings" })).toBeVisible();
+  const onFeedback = vi.fn();
+  await using screen = await render(<Accounts onFeedback={onFeedback} />);
+  await screen.getByRole("button", { name: "Account" }).click();
+  await expect.element(page.getByRole("menuitem", { name: "Sign out" })).not.toBeInTheDocument();
+  await page.getByRole("menuitem", { name: /Something off/ }).click();
+  expect(onFeedback).toHaveBeenCalled();
+  await screen.getByRole("button", { name: "Account" }).click();
+  await page.getByRole("menuitem", { name: "Settings" }).click();
+  await vi.waitFor(() => expect(screen.router.state.location.pathname).toBe("/settings"));
 });

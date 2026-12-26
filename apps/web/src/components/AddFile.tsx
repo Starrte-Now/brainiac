@@ -31,7 +31,7 @@ function useProgress(): Progress | undefined {
 }
 
 /** One file opens where it lands. Several go to Files at once, where each shows how it's getting on. */
-function useUpload() {
+export function useUpload() {
   const navigate = useNavigate();
   const router = useRouter();
   return async (files: ReadonlyArray<File>) => {

@@ -43,16 +43,18 @@ export default {
   next: "/",
   steps: [
     {
-      name: "she starts a company from the sidebar, and it opens beside her own record",
+      name: "she starts a company from her corner, and it opens as a record of its own",
       run: async (page) => {
-        await page.getByRole("button", { name: "Folders", exact: true }).click();
-        await page.getByRole("link", { name: "Start a company" }).click();
+        await page.getByRole("button", { name: "Account" }).click();
+        await page.getByRole("menuitem", { name: "Start a company" }).click();
         await page.getByLabel("company name *").fill(COMPANY);
         await page.getByLabel("your name *").fill("Priya Nair");
         await page.getByLabel("work email, for forms about you").fill("priya@acme.example");
         await page.getByRole("button", { name: "Start it" }).click();
         await page.getByRole("heading", { level: 1, name: COMPANY }).waitFor();
-        await page.getByRole("navigation", { name: "Main", exact: true }).getByText(COMPANY).waitFor();
+        await page.getByRole("button", { name: "Account" }).click();
+        await page.getByRole("menuitem", { name: COMPANY }).waitFor();
+        await page.keyboard.press("Escape");
       },
     },
     {
@@ -210,7 +212,7 @@ export default {
       },
     },
     {
-      name: "the owner removes her, and the company is gone from her sidebar",
+      name: "the owner removes her, and the company is gone from her corner",
       run: async (page) => {
         await page.getByRole("link", { name: /^People/ }).click();
         const row = page.locator(".member").filter({ hasText: "Nadia Karim" });
@@ -220,8 +222,10 @@ export default {
         const { page: hers } = second();
         await hers.reload();
         await hers.getByText("No such company, or you aren't in it any more.").waitFor();
-        if (await hers.getByRole("navigation", { name: "Main", exact: true }).getByText(COMPANY).count())
-          throw new Error("The company is still in her sidebar.");
+        await hers.getByRole("button", { name: "Account" }).click();
+        await hers.getByRole("menuitem", { name: "Start a company" }).waitFor();
+        if (await hers.getByRole("menuitem", { name: COMPANY }).count())
+          throw new Error("The company is still in her corner.");
       },
     },
     {

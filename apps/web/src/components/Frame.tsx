@@ -1,22 +1,27 @@
-import { MagnifyingGlass, SidebarSimple, Tray } from "@phosphor-icons/react";
+import { MagnifyingGlass, Plus, SidebarSimple } from "@phosphor-icons/react";
 
-import { PLACES } from "../places.ts";
+import { PHONE_PLACES, PLACES } from "../places.ts";
 import { PageLoading } from "./Loading.tsx";
 import { Mark } from "./Mark.tsx";
 
-const Places = ({ icons = false }: { readonly icons?: boolean }) => (
-  <>
-    <a href="/today" className="needs-place">
-      {icons && <Tray size={23} aria-hidden />}
-      Needs you
-    </a>
-    {PLACES.map(({ to, label, icon: Glyph }) => (
-      <a key={to} href={to}>
-        {icons && <Glyph size={23} aria-hidden />}
-        {label}
-      </a>
-    ))}
-  </>
+const Place = ({
+  place: { to, label, icon: Glyph },
+  icon = false,
+}: {
+  readonly place: (typeof PLACES)[number];
+  readonly icon?: boolean;
+}) => (
+  <a href={to} className={to === "/today" ? "needs-place" : undefined}>
+    {icon && <Glyph size={23} aria-hidden />}
+    {label}
+  </a>
+);
+
+const Add = ({ phone = false }: { readonly phone?: boolean }) => (
+  <button type="button" inert className="add-menu">
+    <Plus size={phone ? 23 : 17} weight="bold" aria-hidden />
+    Add
+  </button>
 );
 
 /**
@@ -32,12 +37,14 @@ export function Frame() {
           <button type="button" inert className="side-toggle" aria-label="Folders">
             <SidebarSimple size={23} />
           </button>
-          <a href="/" className="home" aria-label="Your data">
+          <a href="/" className="home" aria-label="Home">
             <Mark />
           </a>
         </div>
         <nav aria-label="Main">
-          <Places />
+          {PLACES.map((place) => (
+            <Place key={place.to} place={place} />
+          ))}
         </nav>
         <div className="bar-end">
           <button type="button" inert className="find" aria-label="Find anything">
@@ -45,7 +52,7 @@ export function Frame() {
             <span className="find-label">Find anything</span>
             <kbd>⌘K</kbd>
           </button>
-          <span className="feedback-button" />
+          <Add />
           <span className="account" />
         </div>
       </header>
@@ -54,7 +61,9 @@ export function Frame() {
       </main>
       <nav className="tabs" aria-label="Main, at the bottom">
         <div>
-          <Places icons />
+          {PHONE_PLACES.map((place) =>
+            place === "add" ? <Add key="add" phone /> : <Place key={place.to} place={place} icon />,
+          )}
         </div>
         <button type="button" inert aria-label="Find">
           <MagnifyingGlass size={25} weight="bold" aria-hidden />

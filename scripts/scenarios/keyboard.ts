@@ -18,8 +18,8 @@ export default {
         for (const [key, path] of [
           ["3", "/files"],
           ["4", "/diary"],
-          ["1", "/today"],
-          ["2", "/"],
+          ["2", "/today"],
+          ["1", "/"],
         ] as const) {
           await page.keyboard.press(key);
           await at(page, path);
@@ -78,7 +78,7 @@ export default {
         await help.getByRole("switch", { name: /Single-key shortcuts/ }).click();
         await page.keyboard.press("Escape");
         await help.waitFor({ state: "detached" });
-        await page.keyboard.press("2");
+        await page.keyboard.press("1");
         await page.keyboard.press("ControlOrMeta+k");
         await page.getByRole("combobox", { name: "Find anything" }).waitFor();
         await at(page, "/files");
@@ -87,7 +87,7 @@ export default {
         await help.getByRole("switch", { name: /Single-key shortcuts/ }).click();
         await page.keyboard.press("Escape");
         await help.waitFor({ state: "detached" });
-        await page.keyboard.press("2");
+        await page.keyboard.press("1");
         await at(page, "/");
       },
     },
