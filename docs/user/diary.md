@@ -29,7 +29,7 @@ kipi diary show ~/Work    # print what it would log. Nothing leaves the laptop
 kipi diary on ~/Work      # turn it on for every repo in that folder
 ```
 
-The first time, accept **Work diary** under **Proposals** on the site, unless this laptop is set to **Edit**. Your whole history goes in then. After that a project's log updates each time a Claude Code session in it ends, if you have the plugin, and whenever you run `kipi diary log`.
+The first time, accept **Work diary** in **Needs you** on the site, unless this laptop is set to **Edit**. Your whole history goes in then. After that a project's log updates each time a Claude Code session in it ends, if you have the plugin, and whenever you run `kipi diary log`.
 
 Then ask for what you need:
 
@@ -58,4 +58,4 @@ A log is sensitive, so only agents with sensitive access read it. The exception 
 
 ### New GitHub repos
 
-With the diary on and [GitHub connected](./projects.md#connect-github), a new repo of yours becomes a project at once, with its description and topics, instead of waiting in **Proposals**. A fork still waits for you.
+With the diary on and [GitHub connected](./projects.md#connect-github), a new repo of yours becomes a project at once, with its description and topics, instead of waiting in **Needs you**. A fork still waits for you.

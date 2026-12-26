@@ -46,7 +46,7 @@ export default {
         const heading = page.getByRole("heading", { level: 1 });
         for (let shown = await heading.textContent(), skipped = 0; shown !== TITLE; skipped++) {
           if (shown === null || skipped > 30) throw new Error("review never reached the fact");
-          await page.getByRole("button", { name: /^Skip/ }).click();
+          await page.getByRole("button", { name: /^Later/ }).click();
           await page
             .getByRole("heading", { level: 1, name: shown, exact: true })
             .waitFor({ state: "detached" });
@@ -56,10 +56,10 @@ export default {
       },
     },
     {
-      name: "Correct checks the body, and the overview marks it checked",
+      name: "saying it's right checks the body, and the overview marks it checked",
       run: async (page, { agent }) => {
-        await page.getByRole("button", { name: /^Correct/ }).click();
-        await page.getByText("Marked correct").first().waitFor();
+        await page.getByRole("button", { name: /^It's right/ }).click();
+        await page.getByText("Checked", { exact: true }).first().waitFor();
         if (!(await factOf(agent, factId)).bodyVerified)
           throw new Error("the record didn't keep the body check");
         await page.goto(new URL("/#Fact", page.url()).href);

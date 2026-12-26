@@ -30,7 +30,7 @@ const switchesOf = (body: unknown): Switches | undefined =>
     ? { questions: body.questions, reminders: body.reminders }
     : undefined;
 
-export function useEmails() {
+function useEmails() {
   const [on, setOn] = useState<Switches | null>();
   useEffect(() => {
     void api("/api/emails")

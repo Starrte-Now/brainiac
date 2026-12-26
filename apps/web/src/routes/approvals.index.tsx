@@ -1,7 +1,8 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
-import { Approvals } from "../components/Approvals.tsx";
-
+/** An older address, in emails and links people kept. It is a part of Needs you now. */
 export const Route = createFileRoute("/approvals/")({
-  component: Approvals,
+  beforeLoad: () => {
+    redirect({ throw: true, to: "/today", replace: true });
+  },
 });

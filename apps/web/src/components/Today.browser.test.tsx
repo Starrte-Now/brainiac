@@ -62,69 +62,53 @@ beforeEach(() => {
   answers([]);
 });
 
-it("asks one thing at a time, and brings back what was put off", async () => {
+it("has what waits for an answer first, and what nobody checked folded under it", async () => {
   withRecord([PIANO], [CHANGE]);
   await using screen = await render(<Today />);
-  await expect.element(screen.getByRole("button", { name: "Accept" })).toBeVisible();
-  await expect.element(screen.getByText("1 more after this")).toBeVisible();
-  await expect.element(screen.getByRole("button", { name: /^Correct/ })).not.toBeInTheDocument();
-
-  await screen.getByRole("button", { name: "Later" }).click();
-  await expect.element(screen.getByRole("heading", { name: "Grade 8 piano, distinction" })).toBeVisible();
-  await expect.element(screen.getByRole("button", { name: "Accept" })).not.toBeInTheDocument();
-
-  await screen.getByRole("button", { name: /^Skip/ }).click();
-  await screen.getByRole("button", { name: "Done" }).click();
-  await expect.element(screen.getByRole("heading", { name: "Nothing needs you." })).toBeVisible();
-  await expect.element(screen.getByRole("link", { name: "Back to Home" })).toBeVisible();
-  await screen.getByRole("button", { name: "Show what you put off" }).click();
-  await expect.element(screen.getByRole("button", { name: "Accept" })).toBeVisible();
+  await expect.element(screen.getByRole("heading", { name: "Needs you" })).toBeVisible();
+  await expect.element(screen.getByRole("heading", { name: "Waiting for your answer 1" })).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "Accept Grade 8 violin" })).toBeVisible();
+  await expect.element(screen.getByText("Passed the piano exam with distinction.")).not.toBeInTheDocument();
+  await screen.getByRole("button", { name: /^Check the rest when you like 1/ }).click();
+  await expect.element(screen.getByText("Passed the piano exam with distinction.")).toBeVisible();
 });
 
-it("waits to hear whether someone needs an answer before it starts a review", async () => {
-  withRecord([PIANO]);
-  const loading = { ...vi.mocked(useRecord)(), proposals: undefined };
-  vi.mocked(useRecord).mockReturnValue(loading);
+it("says it's still opening, not that nothing waits, until it has heard", async () => {
+  withRecord([PIANO], undefined);
+  vi.mocked(useRecord).mockReturnValue({ ...vi.mocked(useRecord)(), proposals: undefined });
   await using screen = await render(<Today />);
   await expect.element(screen.getByText("Opening your record")).toBeInTheDocument();
   withRecord([PIANO], [CHANGE]);
   await screen.rerender(<Today />);
-  await expect.element(screen.getByRole("button", { name: "Accept" })).toBeVisible();
-  await expect.element(screen.getByRole("button", { name: /^Correct/ })).not.toBeInTheDocument();
+  await expect.element(screen.getByRole("button", { name: "Accept Grade 8 violin" })).toBeVisible();
 });
 
-it("shows no card while the record opens, since a more pressing one may come", async () => {
-  withRecord([PIANO], [CHANGE]);
-  vi.mocked(useRecord).mockReturnValue({ ...vi.mocked(useRecord)(), status: "loading" });
-  await using screen = await render(<Today />);
-  await expect.element(screen.getByText("Opening your record")).toBeInTheDocument();
-  await expect.element(screen.getByRole("button", { name: "Accept" })).not.toBeInTheDocument();
-});
-
-it("keeps the card in hand when something more pressing arrives", async () => {
+it("puts what arrives under what is there, so nothing moves from under a finger", async () => {
   withRecord([], [CHANGE]);
   await using screen = await render(<Today />);
-  await expect.element(screen.getByRole("button", { name: "Accept" })).toBeVisible();
+  const accept = screen.getByRole("button", { name: "Accept Grade 8 violin" });
+  await expect.element(accept).toBeVisible();
   answers([
     { approvalId: "p", planHash: "h", items: CHANGE.items, from: "Claude", by: "agent", at: 1, stale: false },
   ]);
   await loadPlans();
-  await expect.element(screen.getByText("1 more after this")).toBeVisible();
-  await expect.element(screen.getByRole("button", { name: "Accept" })).toBeVisible();
+  const approve = screen.getByRole("button", { name: "Approve with your passkey" });
+  await expect.element(approve).toBeVisible();
+  expect(accept.element().compareDocumentPosition(approve.element())).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 });
 
 it("never says nothing waits when it couldn't find out", async () => {
   withRecord([], null);
   await using screen = await render(<Today />);
-  await expect
-    .element(screen.getByRole("heading", { name: "Some of what waits didn't load." }))
-    .toBeVisible();
+  await expect.element(screen.getByText(/^Some of what waits didn't load/)).toBeVisible();
+  await expect.element(screen.getByText("Nothing needs you.")).not.toBeInTheDocument();
   await expect.element(screen.getByRole("button", { name: "Try again" })).toBeVisible();
 });
 
-it("says so when what's left is decided on another page", async () => {
+it("leads to what is decided on another page", async () => {
   withRecord([], []);
   answers([], [{ id: "acme", name: "Acme Robotics", role: "owner", waiting: 1 }]);
   await using screen = await render(<Today />);
-  await expect.element(screen.getByRole("heading", { name: "Nothing more to answer here." })).toBeVisible();
+  await expect.element(screen.getByText("1 at Acme Robotics")).toBeVisible();
+  await expect.element(screen.getByRole("link", { name: "See it" })).toHaveAttribute("href", "/c/acme");
 });

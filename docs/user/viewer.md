@@ -41,7 +41,7 @@ A note shows a form for the fields its type defines, with the page it came from 
 - **Checked values**: Changing a value you marked correct in review asks for your passkey. The edit waits in the field until you approve it, and the new value is unchecked until you mark it correct. See [Privacy and approvals](./privacy.md).
 - **Missing from search**: If Kipi can't index a note, the note says so and offers **Retry**. **Home** lists the ones search can't find at all. The note is saved and still opens. Search finds it again once the retry finishes.
 - **Sensitive notes offline**: A sensitive note saves only online. Offline, you can read it but not edit it.
-- **Changes from elsewhere**: An edit from another tab, your phone, your laptop or an agent appears at once. It doesn't move your cursor or drop what you are typing. If two devices change the same field, Kipi keeps both values and asks you to choose in **Proposals**.
+- **Changes from elsewhere**: An edit from another tab, your phone, your laptop or an agent appears at once. It doesn't move your cursor or drop what you are typing. If two devices change the same field, Kipi keeps both values and asks you to choose in **Needs you**.
 
 **Add**, in the bar on every page, takes **Files** or **Type it in**. For something typed, pick what it is, such as a test score, a degree or a job, and fill in the few details it asks for. Its page opens with the rest, which can wait. It needs you to be online, because scores and grades are never kept on the device.
 
@@ -97,7 +97,7 @@ Files load only while you are online. A vault document, or a file whose kind you
 
 - **"Go online to load this file"**: Files aren't kept on the device. Reconnect and open it again.
 - **A field won't save**: The value doesn't fit the field's type, or the note is sensitive and you are offline.
-- **"A change to it waits in Proposals"**: An agent proposed a change to this note. Accept or reject it in **Proposals**.
+- **"A change to it waits for your answer"**: An agent suggested a change to this note. Accept or reject it in **Needs you**.
 
 ## Change the background
 

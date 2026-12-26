@@ -38,7 +38,7 @@ The list covers every fact's fields, and the fields and text of `me.md`, your pr
 
 You can still write what you like. When a note of yours breaks a rule, **Home** marks it **Looks wrong**. The same goes for a [profile or page about you](./profiles.md) that says the words, which Kipi looks for when it checks the page.
 
-An agent can add a rule. Removing or loosening one always waits for you in **Proposals**.
+An agent can add a rule. Removing or loosening one always waits for you in **Needs you**.
 
 ## Teach Kipi your words
 

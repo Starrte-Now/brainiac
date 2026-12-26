@@ -5,7 +5,7 @@ import { render } from "../../test/render.tsx";
 import { tab } from "../../test/tab.ts";
 import { api, loadProposals, useRecord } from "../record.ts";
 import type { ProposalItem } from "../record.ts";
-import { Proposals } from "./Proposals.tsx";
+import { Today } from "./Today.tsx";
 
 vi.mock(import("../record.ts"), async (original) => ({
   ...(await original()),
@@ -49,12 +49,26 @@ const showing = (proposals: ReadonlyArray<ProposalItem>, status: "live" | "offli
   });
 const page = (
   <>
-    <Proposals />
+    <Today />
     <Toasts />
   </>
 );
 
 beforeEach(() => vi.clearAllMocks());
+
+/** Answers one path as told, and says nothing else waits. */
+const answering = (path: string, ...answers: ReadonlyArray<object | Error>) => {
+  const left = [...answers];
+  vi.mocked(api).mockImplementation(async (asked) => {
+    if (asked !== path)
+      return Response.json({ approvals: [], companies: [], invites: [], undone: 2, left: 0 });
+    const next = left.shift();
+    if (next instanceof Error) throw next;
+    return Response.json(next);
+  });
+};
+const sent = (path: string) => vi.mocked(api).mock.calls.filter(([asked]) => asked === path);
+const ACCEPT = "/api/proposals/accept";
 
 const LAPTOP = [suggested("a", "MacBook", "Dean's List"), suggested("b", "MacBook", "Best Thesis")];
 const CLAUDE = suggested("c", "Claude", "Grade 8 piano");
@@ -64,15 +78,13 @@ afterEach(() => toast.clear());
 
 it("accepts everything from one place in one go, and nothing another suggested", async () => {
   showing([...LAPTOP, CLAUDE]);
-  vi.mocked(api).mockResolvedValue(Response.json({ accepted: 2, left: [], runs: [] }));
+  answering(ACCEPT, { accepted: 2, left: [], runs: [] });
   await using screen = await render(page);
-  await expect.element(screen.getByRole("heading", { name: "MacBook" })).toBeVisible();
-  await expect.element(screen.getByRole("heading", { name: "Claude" })).not.toBeInTheDocument();
-  await screen.getByRole("button", { name: "Accept all 2" }).click();
+  await expect.element(screen.getByRole("heading", { name: "From MacBook" })).toBeVisible();
+  await expect.element(screen.getByRole("heading", { name: "From Claude" })).toBeVisible();
+  await screen.getByRole("button", { name: "Accept both" }).click();
   await expect.element(screen.getByText("2 accepted")).toBeVisible();
-  expect(vi.mocked(api).mock.calls).toHaveLength(1);
-  const [path, init] = vi.mocked(api).mock.calls[0] ?? [];
-  expect([path, init?.body]).toEqual(["/api/proposals/accept", JSON.stringify({ ids: ["a", "b"] })]);
+  expect(sent(ACCEPT).map(([, init]) => init?.body)).toEqual([JSON.stringify({ ids: ["a", "b"] })]);
   expect(vi.mocked(loadProposals)).toHaveBeenCalled();
 });
 
@@ -94,59 +106,67 @@ it("says where each file goes, and takes them all back with one press", async ()
     filed("a", "Transcript", "facts/education/transcript.md"),
     filed("b", "Statement", "applications/tum-msc/statement.md"),
   ]);
-  vi.mocked(api)
-    .mockResolvedValueOnce(Response.json({ accepted: 2, left: [], runs: ["r1", "r2"] }))
-    .mockResolvedValueOnce(Response.json({ undone: 2, left: 0 }));
+  answering(ACCEPT, { accepted: 2, left: [], runs: ["r1", "r2"] });
   await using screen = await render(page);
-  await expect.element(screen.getByText("Wants to file 2 things")).toBeVisible();
   await expect.element(screen.getByText("Just arrived \u2192 Education")).toBeVisible();
   await expect.element(screen.getByText("Just arrived \u2192 Tum msc")).toBeVisible();
-  await screen.getByRole("button", { name: "Accept all 2" }).click();
+  await screen.getByRole("button", { name: "Accept both" }).click();
   await screen.getByRole("button", { name: "Undo" }).click();
   await expect.element(screen.getByText("Undone. Everything is as it was.").first()).toBeVisible();
-  const [path, init] = vi.mocked(api).mock.calls[1] ?? [];
-  expect([path, init?.body]).toEqual(["/api/proposals/undo", JSON.stringify({ runs: ["r1", "r2"] })]);
+  expect(sent("/api/proposals/undo").map(([, init]) => init?.body)).toEqual([
+    JSON.stringify({ runs: ["r1", "r2"] }),
+  ]);
 });
 
-it("opens what stayed and says why, and shows each change on a line of its own until it's pressed", async () => {
+it("opens what stayed and says why, and each line says what it would do before it's pressed", async () => {
   showing(LAPTOP);
   const why = "This changes a value you verified, so accept it on its own with your passkey.";
-  vi.mocked(api).mockResolvedValue(Response.json({ accepted: 0, left: [{ id: "b", why }], runs: [] }));
+  answering(ACCEPT, { accepted: 0, left: [{ id: "b", why }], runs: [] });
   await using screen = await render(page);
-  await expect.element(screen.getByRole("button", { name: "Accept", exact: true })).not.toBeInTheDocument();
-  await screen.getByRole("button", { name: /Dean's List/ }).click();
-  await expect.element(screen.getByRole("button", { name: "Accept", exact: true })).toBeVisible();
-  await screen.getByRole("button", { name: /Dean's List/ }).click();
-  await screen.getByRole("button", { name: "Accept all 2" }).click();
+  const thesis = screen.getByRole("button", { name: /^Best Thesis New award, 12 June 2025$/ });
+  await expect.element(thesis).toHaveAttribute("aria-expanded", "false");
+  await expect.element(screen.getByRole("button", { name: "Accept Best Thesis" })).toBeVisible();
+  await screen.getByRole("button", { name: "Accept both" }).click();
   await expect.element(screen.getByText(why)).toBeVisible();
-  await expect
-    .element(screen.getByRole("button", { name: /Best Thesis/ }))
-    .toHaveAttribute("aria-expanded", "true");
+  await expect.element(thesis).toHaveAttribute("aria-expanded", "true");
   await expect.element(screen.getByText("0 accepted, 1 still need you")).toBeVisible();
+});
+
+it("says what an edit changes a value from and to, and shows a lone suggestion in full", async () => {
+  const [created] = LAPTOP[0]?.items ?? [];
+  if (!created) throw new Error("no item");
+  const patch = { fields: { cgpa: { before: 3.6, after: 3.82 } } };
+  showing([
+    suggested("g", "Claude", "", { items: [{ ...created, path: "facts/bsc.md", baseRev: 2, patch }] }),
+  ]);
+  await using screen = await render(page);
+  await expect
+    .element(screen.getByRole("button", { name: /^bsc\.md CGPA: 3\.6 \u2192 3\.82$/ }))
+    .toHaveAttribute("aria-expanded", "true");
 });
 
 it("keeps a conflict out of every group, and a lost connection says the rest still wait", async () => {
   showing([suggested("x", "MacBook", "Two versions", { kind: "conflict" }), ...LAPTOP]);
-  vi.mocked(api).mockRejectedValue(new TypeError("offline"));
+  answering(ACCEPT, new TypeError("offline"));
   await using screen = await render(page);
-  await expect.element(screen.getByRole("button", { name: "Use this version" })).toBeVisible();
-  await screen.getByRole("button", { name: "Accept all 2" }).click();
+  await expect.element(screen.getByRole("button", { name: "Use the new one" })).toBeVisible();
+  await screen.getByRole("button", { name: "Accept both" }).click();
   await expect.element(screen.getByText("You're offline, so these still wait.")).toBeVisible();
 });
 
 it("can't be pressed offline", async () => {
   showing(LAPTOP, "offline");
   await using screen = await render(page);
-  await expect.element(screen.getByRole("button", { name: "Accept all 2" })).toBeDisabled();
+  await expect.element(screen.getByRole("button", { name: "Accept both" })).toBeDisabled();
 });
 
 it("never puts two senders in one group because they share a name, and says which is which", async () => {
   const other = { from: "connection:zz99" };
   showing([...LAPTOP, suggested("d", "MacBook", "One", other), suggested("e", "MacBook", "Two", other)]);
   await using screen = await render(page);
-  await expect.element(screen.getByRole("heading", { name: "MacBook (Book)" })).toBeVisible();
-  await expect.element(screen.getByRole("heading", { name: "MacBook (zz99)" })).toBeVisible();
-  expect(screen.getByRole("button", { name: "Accept all 2" }).elements()).toHaveLength(2);
+  await expect.element(screen.getByRole("heading", { name: "From MacBook (Book)" })).toBeVisible();
+  await expect.element(screen.getByRole("heading", { name: "From MacBook (zz99)" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Accept both" }).elements()).toHaveLength(2);
 });
 
 it("names a change to several notes by the most it does, not by its first note", async () => {

@@ -40,7 +40,7 @@ Then set the client's MCP server command to `kipi` with the arguments `mcp serve
 
 Every new agent starts at the floor:
 
-- **Proposes changes**: Each change to your notes waits for you in **Proposals**. Inbox items it adds and questions it asks appear at once.
+- **Proposes changes**: Each change to your notes waits for you in **Needs you**. Inbox items it adds and questions it asks appear at once.
 - **Sees no notes**: A new remote agent sees nothing until you choose notes for it in **Account**. A laptop sees the notes you chose when you ran `kipi login`, and an agent using `kipi mcp serve` on that laptop shares them.
 - **No sensitive notes**: Sensitive notes (grades, IDs, health, money, family) stay hidden until you allow them with your passkey.
 - **Needs your passkey**: For anything on the approval list ([Privacy and approvals](./privacy.md#what-needs-your-passkey)). No agent can approve.
@@ -63,7 +63,7 @@ Every agent connects at **propose**. To change it:
 4. Choose **Save**. When it gives more access, the button says **Save with your passkey**.
 
 - **More access** (a higher level or a shorter wait) needs your passkey. **Less access** takes effect at once without one.
-- After you lower an agent from **Edit**, changes it left waiting no longer apply on their own. They stay in **Proposals** for you.
+- After you lower an agent from **Edit**, changes it left waiting no longer apply on their own. They stay in **Needs you** for you.
 - A laptop set to **Read** also stops syncing your own edits to its folder. `kipi doctor` lists the ones it held back.
 
 ## Choose which notes an agent sees
@@ -106,7 +106,7 @@ After connecting, ask your agent "what is my current role and since when?" To tr
 1. Ask your agent to run Kipi `describe`.
 2. In **Account**, choose notes for the agent and select **Project** under **Folders and note types**. Save access with your passkey.
 3. Ask your agent to save a real project with one decision. For example: "Use Kipi to create a Project titled BusKoi with the summary: I chose offline timetables for tunnels."
-4. Accept its proposal in **Proposals**, then check the summary in **Review** and choose **Correct**.
+4. Accept its proposal in **Needs you**, then open the project and press **It's right**.
 5. In a fresh chat, ask for the decision and its citation.
 
 Under **Settings → AI access**, the time beside the agent opens its last 50 calls, so you can see that it read the project back. Only you can confirm the citation.

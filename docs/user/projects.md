@@ -18,13 +18,13 @@ Record each contribution or result as one claim in `facts/projects/claims/`. A c
 
 For a number, include the unit and the period. For a percentage, say what it is a percentage of. Leave the source empty when you have none, and set attribution to unknown when you aren't sure whose work it was. Review flags both, so neither is passed off as proven.
 
-On the site, pick the project and the source in the claim's form. Links survive moving or renaming either note, and a private source's file name never shows on the claim. A link alone doesn't prove a claim. **Correct** in review checks just that claim, and changing its evidence or values later needs your approval again.
+On the site, pick the project and the source in the claim's form. Links survive moving or renaming either note, and a private source's file name never shows on the claim. A link alone doesn't prove a claim. **It's right** in **Needs you** checks just that claim, and changing its evidence or values later needs your approval again.
 
 ## Connect GitHub
 
 1. Open **Account → GitHub** and click **Connect GitHub repos**.
 2. Pick the repos on GitHub's own page.
-3. Each repo arrives in **Proposals** as a project for you to accept. With the [work diary](./diary.md#work-diary) on, your own new repos skip that step.
+3. Each repo arrives in **Needs you** as a project for you to accept. With the [work diary](./diary.md#work-diary) on, your own new repos skip that step.
 
 Kipi links the installation to your record only after your GitHub sign-in shows you can reach it.
 
@@ -42,7 +42,7 @@ Once a day, Kipi also reads the connected account's public profile and the pull 
 - **Your profile**: A note in `profiles/` keeps your follower count. Add a `name`, `about` or `location` to it, and Kipi flags where GitHub says something else ([Profiles](./profiles.md)).
 - **Merged pull requests**: Each repo becomes one project, such as "Contributions to transit-tools/timetables", with how many were merged and the newest **30**. Kipi reads the **20** repos where you have the most. If you already have a project that links one of those pull requests, the proposal adds them to that note.
 
-Both arrive in **Proposals** the first time and keep themselves current after that. An organization's installation brings neither, because it isn't your account.
+Both arrive in **Needs you** the first time and keep themselves current after that. An organization's installation brings neither, because it isn't your account.
 
 ### Organization repos
 

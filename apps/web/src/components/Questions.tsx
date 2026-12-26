@@ -6,11 +6,7 @@ import { useState } from "react";
 import { choiceLabel } from "../names.ts";
 import { answer, questionsOf } from "../questions.ts";
 import { saveOnline, useRecord } from "../record.ts";
-import { Clear } from "./Clear.tsx";
-import { PageLoading } from "./Loading.tsx";
-import { useEmails } from "./Emails.tsx";
 import { noteTitle } from "./Palette.tsx";
-import { Say } from "./Say.tsx";
 import { Pick, Tickbox } from "./Pick.tsx";
 import { useAutoAnimate } from "@formkit/auto-animate/react";
 import { LIST } from "../motion.ts";
@@ -30,13 +26,7 @@ function valueOf(
 const shown = (value: YamlValue | undefined) =>
   value === undefined || value === null ? "" : typeof value === "string" ? value : show(value);
 
-export function QuestionCard({
-  question,
-  onSaved,
-}: {
-  readonly question: Question;
-  readonly onSaved: () => void;
-}) {
+function QuestionCard({ question, onSaved }: { readonly question: Question; readonly onSaved: () => void }) {
   const { client, manifest } = useRecord();
   const target = question.kind === "found" ? question.noteId : question.about;
   const [input, setInput] = useState<string | boolean>(
@@ -109,11 +99,17 @@ export function QuestionCard({
         </p>
       )}
       {question.suggested !== undefined && (
-        <p className="small">Suggested: {show(question.suggested)}. It's saved only when you tap Save.</p>
+        <p className="small">Suggested: {show(question.suggested)}. It's saved only when you press Save.</p>
       )}
       <div className="answer">
         {control}
-        <button type="button" className="primary" onClick={save} disabled={busy}>
+        <button
+          type="button"
+          // It lights up once there is something to save.
+          className={String(input).trim() === "" ? undefined : "primary"}
+          onClick={save}
+          disabled={busy}
+        >
           Save
         </button>
         {question.ongoing && (
@@ -121,7 +117,12 @@ export function QuestionCard({
             Still there
           </button>
         )}
-        <button type="button" onClick={() => void send({ notApplicable: true })} disabled={busy}>
+        <button
+          type="button"
+          className="ghost"
+          onClick={() => void send({ notApplicable: true })}
+          disabled={busy}
+        >
           Not applicable
         </button>
       </div>
@@ -134,84 +135,34 @@ export function QuestionCard({
   );
 }
 
-function WeeklyEmail() {
-  const on = useEmails()[0]?.questions;
-  if (on === undefined) return null;
-  return (
-    <p className="small muted weekly">
-      Weekly email: {on ? "on" : "off"}. <Link to="/emails">Change your emails</Link>
-    </p>
-  );
-}
-
-export function Questions() {
-  const { client, manifest, status, schemaLoaded } = useRecord();
+/** What the record lacks, soonest deadline first. The few that matter now, and the rest when they're asked for. */
+export function Questions({ onSaved }: { readonly onSaved: (said: string) => void }) {
+  const { client, manifest } = useRecord();
   const hash = useLocation({ select: (location) => location.hash });
   const [all, setAll] = useState(false);
-  const [saved, setSaved] = useState(false);
   const [list] = useAutoAnimate<HTMLUListElement>(LIST);
   const [now] = useState(Date.now);
-  if (!client)
-    return status === "loading" ? (
-      <PageLoading label="Opening your questions" />
-    ) : (
-      <p className="empty">No record yet.</p>
-    );
   const open = questionsOf(client, manifest, now);
   const asked = all || open.some((q) => hash === q.id) ? open : askNow(open, now);
-  const partial = (status !== "live" || !schemaLoaded) && (
-    <p className="warn small">
-      This device's copy: questions about your sensitive notes come in when you're online.
-    </p>
-  );
-  const thanks = saved && (
-    <p className="muted small" role="status">
-      Saved. Your Claude sees it the next time you ask it.
-    </p>
-  );
-  // With part of the record still on its way, an empty list proves nothing yet.
-  if (open.length === 0 && partial)
-    return status === "offline" ? (
-      <Clear title="Nothing missing on this device.">{partial}</Clear>
-    ) : (
-      <PageLoading label="Looking for what's missing" />
-    );
-  if (open.length === 0)
-    return (
-      <Clear title="Nothing is missing." art="checked">
-        <Say>When your record has a gap, Kipi asks about it here.</Say>
-        {thanks}
-        <WeeklyEmail />
-      </Clear>
-    );
   return (
-    <section className="questions">
-      <header className="pane-head">
-        <h1>Questions</h1>
-        <p className="muted">
-          {`${asked.length === 1 ? "1 question" : `${asked.length} questions`}${asked.length < open.length ? " for now" : ""}, soonest deadline first.`}
-        </p>
-        {partial}
-        {thanks}
-      </header>
+    <section className="questions" id="questions" aria-label="Questions">
       <ul ref={list}>
         {asked.map((question) => (
           <QuestionCard
             key={`${question.id} ${question.text}`}
             question={question}
-            onSaved={() => setSaved(true)}
+            onSaved={() => onSaved("Saved. Your AI sees it the next time you ask it.")}
           />
         ))}
       </ul>
       {asked.length < open.length && (
         <p className="more">
-          {open.length - asked.length} more wait for these.{" "}
-          <button type="button" onClick={() => setAll(true)}>
+          {open.length - asked.length} more can wait.{" "}
+          <button type="button" className="ghost" onClick={() => setAll(true)}>
             Show all
           </button>
         </p>
       )}
-      <WeeklyEmail />
     </section>
   );
 }

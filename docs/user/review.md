@@ -1,15 +1,17 @@
 # Needs you, Home and review
 
-**Needs you** counts everything waiting for your answer, on every page, and takes you through it one at a time. **Home** lists everything you've kept, marked with how far you can trust it. Review walks you through the items that need you, worst first.
+**Needs you** has everything waiting for your answer on one page, and its number is on every other. **Home** lists everything you've kept, marked with how far you can trust it.
 
 ## Needs you
 
-Approvals, proposals and questions come first, because someone is waiting on them. Then comes review. Each screen says how many more there are.
+The page is one list, in the order it matters:
 
-- **Later** puts one off. It comes back with **Show what you put off**, and the next time you open Kipi.
-- The number beside **Needs you** counts what can't go on without you: approvals, proposals, questions, edits your record turned down, company invites, and decisions waiting for you as a company's owner. It changes as things arrive.
-- Files to sort and values to check aren't counted, because they can always wait. With nothing waiting, the page says **Nothing needs you.**
-- The links along the top open one kind at a time, such as all your **Proposals**. **Values to check** lists them all, worst first, each with everything its circle vouches for. Press the circle when the line is right, and again to take it back. Press the name for its card, with the proof beside it. What looks wrong has **Look** instead of a circle, because it needs its card. **Home** shows the first thing waiting, and **Files** shows it with the same links.
+1. **Waiting for your answer**: What can't go on without you. Suggestions are grouped by who sent them, each saying what it would add or change, with **Accept** and **Reject** beside it. Press one to see every value in it. **Accept all** takes everything one sender suggests, and **Undo** takes it back. Changes that need your passkey, questions, edits your record turned down, company invites and decisions waiting for you as a company's owner are here too.
+2. **Just arrived**: Files nobody has said what they are.
+3. **Used by your applications, not checked**: Values an open application relies on, or that look wrong. Press **It's right** when everything on the line is. **Undo** takes it back. Press the name to see the page that proves it. What looks wrong has **Look** instead, because it takes more than a line.
+4. **Check the rest when you like**: Everything else nobody has checked, folded away. Nothing waits on it.
+
+The number beside **Needs you** counts only the first part, and **Home** says the same number. With nothing waiting, the page says **Nothing needs you.** Something that arrives while you're on the page goes under what is there, so nothing moves as you press.
 
 ## Read your record
 
@@ -48,37 +50,36 @@ Kipi runs these checks itself, with no model, and each flag names the stored val
 
 Where your record itself says what a value should be, the flag offers that fix.
 
-## Review items
+## Check one item at a time
 
-Open **Needs you**: **One at a time** for the cards, or **values to check** for the list. Review shows conflicts and items that look wrong first, then items an open application uses, then the rest. Items you already checked, and older versions another note replaced, stay out.
+Press an item's name in **Needs you** to open its card. The cards go on from there: conflicts and items that look wrong first, then items an open application uses, then the rest. Items you already checked, and older versions another note replaced, stay out.
 
 | Key | Action            | Effect                                          |
 | --- | ----------------- | ----------------------------------------------- |
-| `y` | **Correct**       | Marks what is shown as checked at this version. |
+| `y` | **It's right**    | Marks what is shown as checked at this version. |
 | `e` | **Edit**          | Opens the note to change it.                    |
 | `f` | **Apply the fix** | Sets the value the check suggests.              |
-| `n` | **Not sure**      | Comes back to it later.                         |
-| `s` | **Skip**          | Next item, nothing saved.                       |
+| `s` | **Later**         | On to the next one, nothing saved.              |
 | `u` | **Undo**          | Puts the last step back.                        |
 
 To fix the large value where it stands, press it, type the right one and press `Enter`. **Undo** puts it back.
 
-On a phone, swipe right for **Correct** and left for **Skip**.
+On a phone, swipe right for **It's right** and left for **Later**.
 
 When a value has a page behind it, such as a PDF of your transcript, the page opens beside the value and the value is highlighted. Kipi highlights only a value the page prints once, so check the line yourself when there's no highlight. A vault document never opens by itself.
 
-Review asks for your passkey on the first change you make. That one check covers your key presses on the next **50** items for **10 minutes**, and Review asks again when either runs out. Review needs a connection, so it opens only while you are online.
+Kipi asks for your passkey the first time you say something is right. That one check covers the next **50** items for **10 minutes**, and it asks again when either runs out. Checking needs a connection.
 
 From your Claude, ask it to review your record with you. It shows the same items and gives you an approval link instead of a passkey prompt.
 
-## What Correct checks
+## What "It's right" checks
 
-**Correct** marks the values the item shows, at the note's current version. A later change to one of them needs your approval.
+**It's right** marks the values the item shows, at the note's current version. A later change to one of them needs your approval.
 
-- **Prose notes**: A note with no value fields shows its body, and **Correct** checks the body. From then on, a change to the body needs your approval too.
-- **Fields and body**: A note with a checked body that later gains a value field shows both, and **Correct** checks both.
-- **Empty notes**: A note with no value fields and no body isn't offered **Correct**. Kipi doesn't check titles.
-- **What a connector saw**: The part of a note that GitHub, a DOI lookup or a profile check filled in isn't shown for **Correct**. You can't vouch for another site.
+- **Prose notes**: A note with no value fields shows its body, and **It's right** checks the body. From then on, a change to the body needs your approval too.
+- **Fields and body**: A note with a checked body that later gains a value field shows both, and **It's right** checks both.
+- **Empty notes**: A note with no value fields and no body can't be marked right. Kipi doesn't check titles.
+- **What a connector saw**: The part of a note that GitHub, a DOI lookup or a profile check filled in isn't part of it. You can't vouch for another site.
 - **Profiles that couldn't be read**: A profile Kipi couldn't read keeps that flag after you mark it correct. You checked what your record says, not what the site shows.
 
 ## Competing decisions
@@ -87,10 +88,10 @@ Review compares the decisions written in your project notes. A `Decision:` line,
 
 - **Open** the other note to compare the two.
 - **Edit** to correct the one in front of you.
-- **Not sure** to come back later.
+- **Later** to come back to it.
 - **Keep this one and mark the other superseded** keeps the other note as history. **Undo** takes that decision back.
 
-A matching open question shows **Answer existing question**, and a pending change to either note links to **Proposals**. A settings or preference note dated over a year ago that nobody checked is flagged with "Is it still current?".
+A matching open question shows **Answer existing question**, and a pending change to either note links to **Needs you**. A settings or preference note dated over a year ago that nobody checked is flagged with "Is it still current?".
 
 ## Tidy your record
 
@@ -101,7 +102,7 @@ Over months, agents save notes in the wrong place. A paper saved as a plain Fact
 3. Approve the plan with your passkey. Nothing moves before that.
 4. Kipi then asks itself questions about the moved notes, before and after, and your Claude tells you if any got harder to find. One **undo** puts everything back.
 
-If a flagged note really is a plain Fact, mark it **Correct** in Review and the flag goes away.
+If a flagged note really is a plain Fact, press **It's right** on it and the flag goes away.
 
 ## Laptop and offline
 

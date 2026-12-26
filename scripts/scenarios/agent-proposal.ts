@@ -28,7 +28,7 @@ export default {
     {
       name: "she accepts it, and the role has the new value",
       run: async (page, { agent }) => {
-        await page.getByRole("button", { name: "Accept" }).click();
+        await page.getByRole("button", { name: /^Accept/ }).click();
         await page.getByText("Robotics intern", { exact: true }).waitFor({ state: "detached" });
         await page.goto(new URL("/?view=folders", page.url()).href);
         await page.getByRole("treeitem", { name: "Software Engineering Intern, Acme Robotics" }).click();
@@ -128,8 +128,8 @@ export const projectProposal = {
         partialDeepStrictEqual(made, { ok: true, value: { status: "applied" } });
         await page.goto(new URL("/review", page.url()).href);
         await page.getByText(summary).waitFor();
-        await page.getByRole("button", { name: /^Correct/ }).click();
-        await page.getByText("All 1 reviewed.").waitFor();
+        await page.getByRole("button", { name: /^It's right/ }).click();
+        await page.getByText("All 1 checked.").waitFor();
         await page.goto(new URL("/proposals", page.url()).href);
       },
     },
@@ -152,8 +152,8 @@ export const projectProposal = {
         });
         await page.getByText(/Next: Test the fallback/).waitFor();
         deepStrictEqual(await busKoi(freshAgent()), before);
-        await page.getByRole("button", { name: "Accept" }).click();
-        await page.getByText("Nothing waits for you.").waitFor();
+        await page.getByRole("button", { name: /^Accept/ }).click();
+        await page.getByRole("heading", { level: 1, name: "Nothing needs you." }).waitFor();
         deepStrictEqual(await busKoi(freshAgent()), {
           id: before.id,
           rev: before.rev + 1,
@@ -166,12 +166,12 @@ export const projectProposal = {
       run: async (page, { agent, freshAgent }) => {
         const before = await busKoi(agent);
         await save(agent, before, "Launch nationwide");
-        await page.getByRole("button", { name: "Reject" }).click();
-        await page.getByText("Nothing waits for you.").waitFor();
+        await page.getByRole("button", { name: /^Reject/ }).click();
+        await page.getByRole("heading", { level: 1, name: "Nothing needs you." }).waitFor();
         deepStrictEqual(await busKoi(freshAgent()), before);
         await save(agent, before, "Replay the tunnel trace");
-        await page.getByRole("button", { name: "Accept" }).click();
-        await page.getByText("Nothing waits for you.").waitFor();
+        await page.getByRole("button", { name: /^Accept/ }).click();
+        await page.getByRole("heading", { level: 1, name: "Nothing needs you." }).waitFor();
         const after = await busKoi(freshAgent());
         equal(after.id, before.id);
         equal(after.rev, before.rev + 1);
@@ -208,8 +208,8 @@ export const firstProject = {
           const result = await createProject();
           ok(result.ok && isWaiting(result.value), JSON.stringify(result));
           await page.goto(new URL("/proposals", page.url()).href);
-          await page.getByRole("button", { name: decision, exact: true }).click();
-          await page.getByText("Nothing waits for you.").waitFor();
+          await page.getByRole("button", { name: new RegExp(`^${decision}`) }).click();
+          await page.getByRole("heading", { level: 1, name: "Nothing needs you." }).waitFor();
         }
         await page.goto(new URL("/#Project", page.url()).href);
         await page.getByRole("link", { name: /^BusKoi/ }).waitFor();
@@ -221,8 +221,8 @@ export const firstProject = {
         await page.goto(new URL("/review", page.url()).href);
         // The list she leaves says it under the project's name too.
         await page.locator(".review").getByText(summary).waitFor();
-        await page.getByRole("button", { name: /^Correct/ }).click();
-        await page.getByText("All 1 reviewed.").waitFor();
+        await page.getByRole("button", { name: /^It's right/ }).click();
+        await page.getByText("All 1 checked.").waitFor();
         await busKoi(freshAgent());
         await page.goto(new URL("/", page.url()).href);
         await page.getByRole("button", { name: /^What do you need/ }).waitFor();

@@ -106,7 +106,7 @@ export function KeepProject({
   else if (kept.state === "waiting")
     said = (
       <p>
-        <Link to="/proposals">It waits for you to accept it.</Link>{" "}
+        <Link to="/today">It waits for you to accept it.</Link>{" "}
         <span className="muted">Nothing from {view.name} goes into your own record until you do.</span>
       </p>
     );

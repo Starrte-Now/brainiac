@@ -73,6 +73,12 @@ export function aboutOf(data: Fields | undefined): string | undefined {
   return rest.charAt(0).toUpperCase() + rest.slice(1);
 }
 
+/** A number as its type's headline writes it: a band of 8 reads 8.0. */
+export function asWritten({ headline }: Pick<Item, "headline">, value: string): string {
+  const { value: written } = glance(headline);
+  return written !== undefined && Number(written) === Number(value) ? written : value;
+}
+
 /**
  * The field review sets large: the one a check is about, or else the note's score. A field whose value is long, or
  * is no single value, stays in the list with the others.
@@ -86,7 +92,5 @@ export function focusOf(
   const field = checked ?? SCORES.find((name) => typeof data[name] === "number");
   if (field === undefined || !fields.includes(field)) return undefined;
   const value = show(data[field]);
-  // The type's headline knows how its number is written: a band of 8 reads 8.0.
-  const written = glance(item.headline).value;
-  return { field, value: written !== undefined && Number(written) === Number(value) ? written : value };
+  return { field, value: asWritten(item, value) };
 }

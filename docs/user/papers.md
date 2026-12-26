@@ -15,7 +15,7 @@ Kipi looks the DOI up and fills in what the registries say. It looks again every
 
 1. Open **Account → ORCID** and click **Link your ORCID iD**.
 2. Sign in to ORCID and allow Kipi to know who you are. Kipi asks for nothing more.
-3. Each of your public works that isn't in your record yet arrives in **Proposals** as a paper for you to accept.
+3. Each of your public works that isn't in your record yet arrives in **Needs you** as a paper for you to accept.
 
 Kipi takes your iD only from ORCID's own answer, never from something typed.
 

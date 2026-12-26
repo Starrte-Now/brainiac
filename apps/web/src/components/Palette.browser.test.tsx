@@ -89,7 +89,7 @@ it("Enter opens the first note as typed, and Copy copies its score without openi
   expect(copied).toHaveBeenCalledOnce();
 });
 
-it("hides stored Question notes from the palette and tree while keeping ordinary notes and the Questions page", async () => {
+it("hides stored Question notes from the palette and tree while keeping ordinary notes", async () => {
   const client = mockRecord(IELTS_2025, IELTS_2026, OPEN_QUESTION, MOVED_QUESTION, NOTE_IN_QUESTIONS);
   await using screen = await render(<Tree files={[]} notes={notesOf(client)} />);
 
@@ -111,9 +111,8 @@ it("hides stored Question notes from the palette and tree while keeping ordinary
     .element(page.getByRole("option", { name: /Confirm IELTS writing remark/ }))
     .not.toBeInTheDocument();
 
-  await userEvent.keyboard("questions");
-  await page.getByRole("button", { name: /^Pages/ }).click();
-  await expect.element(page.getByRole("option", { name: "Questions", exact: true })).toBeVisible();
+  await userEvent.keyboard("needs");
+  await expect.element(page.getByRole("option", { name: "Needs you", exact: true })).toBeVisible();
 
   await screen.rerender(<NotePane noteId={IELTS_2025.id} />);
   await screen.getByRole("button", { name: "Move", exact: true }).click();

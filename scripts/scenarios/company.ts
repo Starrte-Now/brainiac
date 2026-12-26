@@ -172,11 +172,11 @@ export default {
         await page.getByLabel("from", { exact: true }).fill("2026-03");
         await page.getByRole("button", { name: "Add to my record" }).click();
         await page.getByRole("link", { name: "It waits for you to accept it." }).click();
-        const proposal = page.locator(".proposal").filter({ hasText: COMPANY });
+        const proposal = page.locator(".asked-by").filter({ hasText: COMPANY });
         for (const part of ["Gripper v2", "Pick tomatoes", "Sensor design", "March 2026"])
           await proposal.getByText(part, { exact: true }).waitFor();
-        await proposal.getByRole("button", { name: "Accept" }).click();
-        await page.getByText("Nothing waits for you.").waitFor();
+        await proposal.getByRole("button", { name: /^Accept/ }).click();
+        await page.getByRole("heading", { level: 1, name: "Nothing needs you." }).waitFor();
       },
     },
     {
@@ -185,11 +185,11 @@ export default {
         await page.getByLabel("name *", { exact: true }).fill("Gripper Pro");
         await save(page);
         const { page: hers } = second();
-        const proposal = hers.locator(".proposal").filter({ hasText: COMPANY });
+        const proposal = hers.locator(".asked-by").filter({ hasText: COMPANY });
         await proposal.getByText("Gripper Pro", { exact: true }).waitFor();
         await proposal.getByRole("link", { name: "Gripper v2" }).waitFor();
-        await proposal.getByRole("button", { name: "Accept" }).click();
-        await hers.getByText("Nothing waits for you.").waitFor();
+        await proposal.getByRole("button", { name: /^Accept/ }).click();
+        await hers.getByRole("heading", { level: 1, name: "Nothing needs you." }).waitFor();
         await hers.goBack();
         await hers.getByRole("link", { name: "It's in your own record." }).waitFor();
       },

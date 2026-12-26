@@ -93,7 +93,7 @@ export default {
         );
         await page.goto(sixth.link);
         await page.getByRole("button", { name: "Approve with your passkey" }).click();
-        await page.getByText(/^Approved\. Tell your agent/).waitFor();
+        await page.getByText(/^Approved\. Tell /).waitFor();
         const landed = await remove(agent, sixth, sixth.approvalId);
         if (statusOf(landed) !== "applied")
           throw new Error(`the approved delete didn't land: ${JSON.stringify(landed)}`);

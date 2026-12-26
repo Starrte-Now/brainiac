@@ -32,7 +32,7 @@ export const titleTransition = (noteId: string) => ({
 export const titleLeft = () => document.querySelector("h1")?.style.viewTransitionName;
 
 /** One drawing before and after, so nothing is swapped: the ring fills, then the check is drawn on it. */
-export const Tick = ({ done }: { readonly done: boolean }) => (
+const Tick = ({ done }: { readonly done: boolean }) => (
   <svg className="settling" viewBox="0 0 20 20" data-done={done || undefined} aria-hidden>
     <circle className="ring" cx="10" cy="10" r="8" />
     <circle className="fill" cx="10" cy="10" r="9" />
@@ -182,7 +182,7 @@ function Row({
       {(asks.length > 0 || aside) && (
         <span className={flagged ? "aside warn" : "aside"}>
           {asks.length > 0 ? (
-            <Link to="/questions" className="ask" title={asks.map((q) => q.text).join("\n")}>
+            <Link to="/today" hash="questions" className="ask" title={asks.map((q) => q.text).join("\n")}>
               {plural(asks.length, "question", "questions")}
             </Link>
           ) : null}

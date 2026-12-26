@@ -356,7 +356,7 @@ function refused(done: Omit<Result, "ok">, result: Exclude<MutationResult, { sta
       ...done,
       ok: false,
       needsApproval: { planHash, items },
-      error: "This needs your approval with a passkey: approve it in Kipi, under Approvals.",
+      error: "This needs your approval with a passkey: approve it in Kipi, under Needs you.",
     };
   }
   const error =

@@ -6,7 +6,7 @@ Kipi works in the browser with nothing installed. Install the `kipi` CLI when yo
 
 1. Sign up on the site.
 2. Open **Settings → AI access** and connect your agent ([Connect an agent](./connect-an-agent.md)).
-3. Tell your agent about a role or a project, or upload your CV on the site and let an agent with sensitive access file it from **Unorganized**. Your agent proposes notes, and you accept or reject them in **Proposals**. A LinkedIn export imports from a laptop ([Import your record](./import.md)).
+3. Tell your agent about a role or a project, or upload your CV on the site and let an agent with sensitive access file it from **Unorganized**. Your agent proposes notes, and you accept or reject them in **Needs you**. A LinkedIn export imports from a laptop ([Import your record](./import.md)).
 
 A record with nothing in it yet offers **Add files** and **Type one in**. Once something is kept, **Home** offers to connect Claude, until an agent has read your record or you press **Later**.
 

@@ -265,7 +265,7 @@ export function Overview() {
         <FirstNeed />
         {off && (
           <p>
-            <Link to="/values" className="warn">
+            <Link to="/today" className="warn">
               {off}
             </Link>
           </p>

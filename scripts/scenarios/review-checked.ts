@@ -22,12 +22,12 @@ export default {
       },
     },
     {
-      name: "Correct checks it, undo brings it back in the session, and the overview marks it checked",
+      name: "saying it's right checks it, undo brings it back in the session, and the overview marks it checked",
       run: async (page) => {
         await page.goto(new URL("/review", page.url()).toString());
         await page.getByRole("heading", { level: 1, name: TITLE }).waitFor();
-        await page.getByRole("button", { name: /^Correct/ }).click();
-        await page.getByText("All 1 reviewed.").waitFor();
+        await page.getByRole("button", { name: /^It's right/ }).click();
+        await page.getByText("All 1 checked.").waitFor();
         await page.getByRole("button", { name: /Undo the last one/ }).click();
         await page.getByRole("heading", { level: 1, name: TITLE }).waitFor();
         await page.getByRole("img", { name: "Not checked or not proven", exact: true }).waitFor();
@@ -35,8 +35,10 @@ export default {
           .getByRole("region", { name: "body" })
           .getByRole("img", { name: "checked" })
           .waitFor({ state: "detached" });
-        await page.getByRole("button", { name: /^Correct/ }).click();
-        await page.getByText("All 1 reviewed.").waitFor();
+        await page.getByRole("button", { name: /^It's right/ }).click();
+        await page.getByText("All 1 checked.").waitFor();
+        await page.getByRole("link", { name: "Back to Needs you" }).click();
+        await page.getByRole("heading", { level: 1, name: "Nothing needs you." }).waitFor();
         await page.getByRole("link", { name: "Back to Home" }).click();
         await page.getByRole("button", { name: /^Everything else/ }).click();
         await page
@@ -50,7 +52,7 @@ export default {
       name: "reopening Review leaves the checked item out and shows the empty state",
       run: async (page) => {
         await page.goto(new URL("/review", page.url()).toString());
-        await page.getByText("Nothing to review. Everything your Claude filed is checked.").waitFor();
+        await page.getByText("Nothing is left to check.").waitFor();
       },
     },
     {
