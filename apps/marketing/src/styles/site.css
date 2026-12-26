@@ -452,6 +452,9 @@ main {
 .sec h2 {
   font-size: clamp(42px, 6.2vw, 96px);
 }
+#pricing {
+  scroll-margin-top: 120px;
+}
 .lede {
   margin-top: 22px;
   max-width: 32em;
@@ -907,6 +910,17 @@ main {
   }
   .lnav .si {
     display: none;
+  }
+  .lnav {
+    gap: 2px;
+  }
+  .lnav .txt {
+    padding-inline: 8px;
+    font-size: 15px;
+  }
+  .lnav .alt {
+    padding-inline: 16px;
+    font-size: 15px;
   }
   .hero {
     padding-bottom: 22vh;

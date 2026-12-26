@@ -92,6 +92,7 @@ const SHARED = SEEN.filter(({ no }) => !no).length;
   <header class="lnav">
     <a class="brand" href="/"><Mark />Kipi</a>
     <button type="button" class="theme" aria-label="Use the cream background"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path fill="currentColor" d="M10 2.8a7.2 7.2 0 0 1 0 14.4z"/></svg></button>
+    <a class="btn txt" href="#pricing">Pricing</a>
     <a class="btn txt si" href={APP}>Sign in</a>
     <a class="btn alt" href={APP}>Start your memory</a>
   </header>
@@ -121,11 +122,7 @@ const SHARED = SEEN.filter(({ no }) => !no).length;
 
     <section class="quiet"><div><p class="one disp roll"><span>On your laptop.</span><span>On your phone.</span><span>In any browser.</span><span>In any AI.</span></p><p class="two disp">The same memory<i class="stop" data-stop="quiet"></i></p></div></section>
 
-    <Web />
-
     <Notes />
-
-    <Day />
 
     <section class="sec find-section">
       <h2 class="disp">Can't remember? Type.</h2>
@@ -133,6 +130,10 @@ const SHARED = SEEN.filter(({ no }) => !no).length;
       <div class="tries"><span data-said role="status">Try</span>{TRIES.map((word) => <button type="button" data-try={word}>{word}</button>)}</div>
       <div class="ans"><ul id="found" role="listbox" aria-label="Results"></ul><div class="strip" aria-hidden="true"></div></div>
     </section>
+
+    <Web />
+
+    <Day />
 
     <section class="sec">
       <h2 class="disp">Each AI sees what you allow.</h2>
@@ -147,7 +148,7 @@ const SHARED = SEEN.filter(({ no }) => !no).length;
 
     <section class="sec">
       <ul class="facts"><li>On your computers it's a folder of files that opens offline.</li><li>On the web and your phone there's nothing to install.</li><li>Works with the Claude you already pay for, Codex, or any MCP client.</li></ul>
-      <h2 class="disp">Start free. Go Pro when you run out of room.</h2>
+      <h2 class="disp" id="pricing">Start free. Go Pro when you run out of room.</h2>
       <p class="lede">You pay for storage and sync. The thinking runs in the AI you already have.</p>
       <div class="plans">
         <article class="plan">

@@ -1500,6 +1500,25 @@ html:not(.js) .close canvas {
 }
 
 @media (max-width: 379px) {
+  .lnav {
+    gap: 0;
+  }
+  .lnav .brand {
+    gap: 7px;
+    font-size: 18px;
+  }
+  .lnav .theme {
+    flex: none;
+    width: 40px;
+  }
+  .lnav .txt {
+    padding-inline: 6px;
+    font-size: 14px;
+  }
+  .lnav .alt {
+    padding-inline: 12px;
+    font-size: 14px;
+  }
   .hero .acts span {
     display: none;
   }

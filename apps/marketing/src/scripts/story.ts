@@ -504,25 +504,25 @@ export function startStory(still: boolean, onFrame: () => void): Story {
         pop: true,
       },
       {
-        box: boxOf(web.hub),
-        from: net.from - height * 0.2,
-        to: net.from + net.length + height * 0.04,
-      },
-      {
         box: notes.pen,
         from: page.from - height * 0.42,
         to: page.from + page.length + height * 0.04,
-      },
-      {
-        box: boxOf(day.sun),
-        from: sky.from - height * 0.12,
-        to: sky.from + sky.length + height * 0.04,
       },
       {
         box: boxOf(caret),
         from: downPage(caret) - height * 0.62,
         to: downPage(caret) - height * 0.3,
         hidden: () => document.activeElement?.id === "find",
+      },
+      {
+        box: boxOf(web.hub),
+        from: net.from - height * 0.2,
+        to: net.from + net.length + height * 0.04,
+      },
+      {
+        box: boxOf(day.sun),
+        from: sky.from - height * 0.12,
+        to: sky.from + sky.length + height * 0.04,
       },
       { box: boxOf(lens), from: downPage(lens) - height * 0.98, to: downPage(lens) - height * 0.36 },
       { box: boxOf(cost), from: downPage(cost) - height * 0.74, to: downPage(cost) - height * 0.34 },
