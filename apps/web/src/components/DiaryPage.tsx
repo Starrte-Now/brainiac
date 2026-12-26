@@ -68,7 +68,7 @@ function EntryText({ entry }: { readonly entry: Entry }) {
     <li className="diary-entry">
       <p>{marked(entry).map(({ at, text, taken }) => (taken ? <mark key={at}>{text}</mark> : text))}</p>
       {entry.took.length > 0 && (
-        <ul aria-label="What your agent took">
+        <ul aria-label="What your AI took">
           {entry.took.map(({ line, note, said }) => (
             <li key={`${line}:${note?.id ?? ""}:${said}`}>
               <Check size={16} weight="bold" aria-hidden />
@@ -124,7 +124,7 @@ export function DiaryPage() {
       <Write online={status === "live"} today={today} />
       {days.length === 0 && work.length === 0 && (
         <Say>
-          Write a line when something happens, or don't: your agents file the rest. Later, give a few days to
+          Write a line when something happens, or don't: your AI files the rest. Later, give a few days to
           your Claude, and it takes what matters to where it belongs.
         </Say>
       )}
@@ -133,7 +133,7 @@ export function DiaryPage() {
           {giving ? (
             <div className="hand-over">
               <p>
-                Your agent reads {unread.length === 1 ? "this day" : `these ${unread.length} days`} and takes
+                Your AI reads {unread.length === 1 ? "this day" : `these ${unread.length} days`} and takes
                 what matters to the notes it belongs in. What you wrote stays as it is. It needs to be one you
                 let see sensitive notes.
               </p>

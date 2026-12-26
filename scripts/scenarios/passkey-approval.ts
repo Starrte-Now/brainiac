@@ -50,7 +50,7 @@ export default {
         await page.getByLabel("Address", { exact: true }).fill("https://portal.northvale.example/login");
         await page.getByLabel("When").click();
         await page.getByRole("option", { name: "Fill on its domain without asking" }).click();
-        await page.getByRole("button", { name: "Save secret" }).click();
+        await page.getByRole("button", { name: "Save it" }).click();
         await page.getByRole("button", { name: "Approve with your passkey" }).waitFor();
         const res = await page.request.get(new URL("/api/secrets", page.url()).toString());
         const listed = JSON.stringify(await res.json());

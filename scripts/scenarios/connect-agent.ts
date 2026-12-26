@@ -11,8 +11,8 @@ export default {
         await page.getByRole("button", { name: "Account" }).click();
         await page.getByRole("menuitem", { name: "Settings" }).click();
         await page.getByRole("link", { name: /^AI access/ }).click();
-        await page.getByRole("heading", { name: "Connect an agent", exact: true }).waitFor();
-        await page.getByRole("heading", { name: "No agent can open your record yet." }).waitFor();
+        await page.getByRole("heading", { name: "Connect an AI", exact: true }).waitFor();
+        await page.getByRole("heading", { name: "No AI can open your record yet." }).waitFor();
       },
     },
     {
@@ -20,7 +20,7 @@ export default {
       run: async (page) => {
         const origin = new URL(page.url()).origin;
         const show = (name: string) => page.getByRole("button", { name, exact: true }).click();
-        await show("Another agent");
+        await show("Another AI");
         const url = page.getByRole("textbox", { name: "Remote MCP URL" });
         await page.waitForFunction(`document.getElementById("mcp-url").value !== ""`);
         const mcp = await url.inputValue();
@@ -77,7 +77,7 @@ export default {
         await show("Antigravity");
         await antigravity.click();
         await page.getByRole("status").filter({ hasText: "Command copied" }).waitFor();
-        await show("Another agent");
+        await show("Another AI");
         await page.getByRole("button", { name: "Copy MCP URL" }).click();
         await page.getByRole("status").filter({ hasText: "Copied MCP URL" }).waitFor();
         const copied = await page.evaluate<string>("navigator.clipboard.readText()");
@@ -104,7 +104,7 @@ export default {
         const result = await agent.call("describe", {});
         if (!result.ok) throw new Error(result.error);
         await page.getByRole("link", { name: "reload" }).click();
-        await page.getByRole("heading", { name: "One agent can open your record." }).waitFor();
+        await page.getByRole("heading", { name: "One AI can open your record." }).waitFor();
         await page.getByRole("button", { name: "What it did, and disconnecting" }).click();
         await page.getByText("Looked at how your record is set up").first().waitFor();
       },

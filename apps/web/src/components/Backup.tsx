@@ -87,7 +87,7 @@ function Download({ view, online }: { readonly view: BackupView; readonly online
         The file isn't encrypted, and it holds everything above. Keep it somewhere private.
       </p>
       <p className="muted small">
-        Not inside: saved passwords and ID numbers (it lists their names), and what each agent may do.
+        Not inside: saved passwords and ID numbers (it lists their names), and what each AI may do.
         {view.proposals > 0 &&
           ` ${many(view.proposals, "suggestion")} still ${view.proposals === 1 ? "waits" : "wait"} in Proposals, and ${view.proposals === 1 ? "isn't" : "aren't"} inside either.`}
       </p>
@@ -109,8 +109,8 @@ function Done({ restored }: { readonly restored: Restored }) {
       <h2>
         {many(notes, "note")} and {many(files, "file")} are back
       </h2>
-      <p>Connect your agents and laptops again: what they could do wasn't restored.</p>
-      {secrets.length > 0 && <p>Save these again on the Secrets page: {secrets.join(", ")}.</p>}
+      <p>Connect your AI and laptops again: what they could do wasn't restored.</p>
+      {secrets.length > 0 && <p>Save these again under Passwords and IDs: {secrets.join(", ")}.</p>}
       {unchecked > 0 && (
         <p className="warn">
           This backup was changed after Kipi made it, or came from somewhere else. {many(unchecked, "note")}{" "}

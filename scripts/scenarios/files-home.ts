@@ -119,7 +119,7 @@ export default {
         await page.getByText("The other one stays with you.").waitFor();
         await page.getByRole("button", { name: "Just copy" }).click();
         await page.getByText("Copied. Paste it to your agent.").first().waitFor();
-        await page.getByText("Your agent has 2 of these").waitFor();
+        await page.getByText("Your AI has 2 of these").waitFor();
       },
     },
     {

@@ -395,7 +395,7 @@ export function FilesPage() {
           <section className="tray" aria-labelledby="arrived">
             <header>
               <h2 id="arrived" data-needed={left.length > 0 || undefined}>
-                {left.length > 0 || incoming.length > 0 ? "Just arrived" : "With your agent"}
+                {left.length > 0 || incoming.length > 0 ? "Just arrived" : "With your AI"}
               </h2>
               {legible.length > 0 && !handing && !busy && online && (
                 <button
@@ -409,14 +409,14 @@ export function FilesPage() {
             </header>
             {withAgent.waiting.length > 0 && (
               <p role="status">
-                Your agent has {withAgent.waiting.length === 1 ? "one" : withAgent.waiting.length} of these.
-                Each leaves here once it's put away.
+                Your AI has {withAgent.waiting.length === 1 ? "one" : withAgent.waiting.length} of these. Each
+                leaves here once it's put away.
               </p>
             )}
             {open > 0 && (
               <p>
-                Your agents can already read {open === 1 ? "one" : open} of these, because you let them read
-                what your laptop adds.
+                Your AI can already read {open === 1 ? "one" : open} of these, because you let them read what
+                your laptop adds.
               </p>
             )}
             <Unfold open={handing !== undefined}>

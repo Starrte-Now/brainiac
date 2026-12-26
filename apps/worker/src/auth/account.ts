@@ -112,7 +112,7 @@ function agentRow({ connection, calls }: Activity, inCompany: boolean): string {
     sensitive && !selection
       ? ` It ${pick(at("direct"), directReads ? "can read" : "can’t read", "Saved passwords")} your saved passwords.`
       : ""
-  }${works ? ` It ${pick(at("companies"), companies ? "works" : "doesn’t work", "Your companies")} in your companies.` : ""}${adds ? ` Files it adds ${pick(at("files"), opens ? "open to your agents" : "wait for you", "Files it adds")}.` : ""}</p>
+  }${works ? ` It ${pick(at("companies"), companies ? "works" : "doesn’t work", "Your companies")} in your companies.` : ""}${adds ? ` Files it adds ${pick(at("files"), opens ? "open to your AI" : "wait for you", "Files it adds")}.` : ""}</p>
 ${fold(at("level"), levelForm(id, name, connection))}
 ${fold(at("notes"), `${picker}<div class="choices"><button type="button" data-save disabled>Save access</button><button type="button" class="quiet" data-cancel>Cancel</button></div>`)}
 ${fold(
@@ -121,12 +121,12 @@ ${fold(
     path: `${id}/sensitive`,
     on: sensitive,
     asks: `Can ${name} see grades, scores and IDs?`,
-    off: ["Hidden", "It can’t see sensitive notes, or the secrets behind them."],
+    off: ["Hidden", "It can’t see sensitive notes, or the passwords behind them."],
     allow: [
       "Shown",
       selection
-        ? "Sensitive notes and their files, within the notes you chose. Secrets stay private."
-        : "Every sensitive note and its files: grades, test scores, IDs, health, money and family. It sees the names of saved secrets, never what they are.",
+        ? "Sensitive notes and their files, within the notes you chose. Passwords stay private."
+        : "Every sensitive note and its files: grades, test scores, IDs, health, money and family. It sees the names of saved passwords, never what they are.",
     ],
   }),
 )}
@@ -141,7 +141,7 @@ ${
           off: ["No", "It can still ask to fill one, and you press Fill."],
           allow: [
             "Yes",
-            "Its model receives passwords, including ones set to ask first, with no further prompt. ID numbers stay masked, and secrets set to Never stay private.",
+            "Its model receives passwords, including ones set to ask first, with no further prompt. ID numbers stay masked, and anything set to Never stays private.",
           ],
         }),
       )
@@ -168,14 +168,14 @@ ${
         grantForm({
           path: `${id}/opensFiles`,
           on: opens,
-          asks: "Can agents read the files it adds before you’ve looked at them?",
+          asks: "Can your AI read the files it adds before you’ve looked at them?",
           off: [
             "They wait for you",
-            "No agent reads one until you say what it is. Files that already opened stay open.",
+            "No AI reads one until you say what it is. Files that already opened stay open.",
           ],
           allow: [
             "They open by themselves",
-            "From now on, agents you let see sensitive notes can read each one once Kipi’s checks have read all of it and found nothing. The checks can miss something. Photos, scans, IDs, visas and bank statements still wait for you.",
+            "From now on, an AI you let see sensitive notes can read each one once Kipi’s checks have read all of it and found nothing. The checks can miss something. Photos, scans, IDs, visas and bank statements still wait for you.",
           ],
         }),
       )
@@ -196,7 +196,7 @@ ${[
   ["codex", "Codex"],
   ["antigravity", "Antigravity"],
   ["grok", "Grok"],
-  ["other", "Another agent"],
+  ["other", "Another AI"],
 ]
   .map(
     ([id, name]) =>
@@ -221,7 +221,7 @@ ${fold(
   "with-antigravity",
   `<p>Run this in your terminal. Then open <code>/mcp</code> in Antigravity, choose kipi, authenticate, and paste back the code Kipi shows.</p><pre><code id="antigravity-command"></code></pre>
 <button type="button" id="connect-antigravity">Copy command</button>
-<p>In the app or IDE (2.6.0 or later), add <code>"kipi": { "serverUrl": "&lt;your address&gt;" }</code> under <code>mcpServers</code> in its MCP config file. Your address is under Another agent. Remote Agents can’t sign in to Kipi.</p>
+<p>In the app or IDE (2.6.0 or later), add <code>"kipi": { "serverUrl": "&lt;your address&gt;" }</code> under <code>mcpServers</code> in its MCP config file. Your address is under Another AI. Remote Agents can’t sign in to Kipi.</p>
 <a href="https://antigravity.google/docs/mcp">Antigravity’s guide</a>`,
 )}
 ${fold(
@@ -234,11 +234,11 @@ ${fold(
   "with-other",
   `<label for="mcp-url">Remote MCP URL</label><input id="mcp-url" readonly aria-describedby="copy-status">
 <button type="button" id="copy-mcp">Copy MCP URL</button>
-<p>It needs Streamable HTTP, OAuth and a client metadata URL (CIMD). An agent in the cloud can’t reach a localhost address.</p>
+<p>It needs Streamable HTTP, OAuth and a client metadata URL (CIMD). An AI in the cloud can’t reach a localhost address.</p>
 <p>For one that runs local commands, install the Kipi CLI, sign in once, and set its server command to <code>kipi mcp serve</code>. Offline it reads your last synced copy and changes nothing.</p><pre><code id="login-command"></code></pre>`,
 )}
 <p id="copy-status" class="note" role="status"></p>
-<p class="note">It shows up here after its first call, so ask it to run Kipi describe. Then <a id="reload-connections" href="/account#connection-permissions">reload</a> and choose its notes. It sees nothing until you do.</p></div>`;
+<p class="note">Once it’s connected, ask it “What’s in my Kipi record?”. Then <a id="reload-connections" href="/account#connection-permissions">reload this page</a>: it’s listed here, and you choose what it sees. It sees nothing until you do.</p></div>`;
 
 export interface Account {
   /** Whose page it is, which every change it sends names. */
@@ -350,9 +350,9 @@ const sharingRow = ({ on, samples }: SharingSection) =>
     "Improve search",
     on
       ? `${samples} ${samples === 1 ? "sample" : "samples"} shared, each kept 30 days. Turning it off deletes them.`
-      : "Your agents’ searches stay in your record. Turning it on needs your passkey.",
+      : "Your AI’s searches stay in your record. Turning it on needs your passkey.",
     toggle(on, "Help improve search", `data-sharing="${!on}"`),
-    "<p>After each search or ask your agent makes, the Kipi team gets the question, with ID, passport, card and phone numbers, links and logins removed; the title and type of each normal note it found, and how it matched; sensitive notes as their type only; and the notes your agent opened that search missed.</p><p>Never files, note text, field values or secrets. Deleting your account deletes the samples too.</p>",
+    "<p>After each search or ask your AI makes, the Kipi team gets the question, with ID, passport, card and phone numbers, links and logins removed; the title and type of each normal note it found, and how it matched; sensitive notes as their type only; and the notes your agent opened that search missed.</p><p>Never files, note text, field values or secrets. Deleting your account deletes the samples too.</p>",
   )}</div>`;
 
 const usageRow = ({ on, events }: UsageSection) =>
@@ -360,9 +360,9 @@ const usageRow = ({ on, events }: UsageSection) =>
     "Improve Kipi",
     on
       ? `${events} ${events === 1 ? "event" : "events"} shared, each kept 90 days. Turning it off deletes them.`
-      : "Nothing about how you or your agents use Kipi is shared.",
+      : "Nothing about how you or your AI use Kipi is shared.",
     toggle(on, "Help improve Kipi", `data-usage="${!on}"`),
-    "<p>So the Kipi team can see where people get stuck, tied to your account: the pages you open, the controls you press, how long things take, errors, and forms you start and leave. For your agents: which tools they call, whether each call worked, why one failed, and problems they report to the team in their own words, with IDs, links and logins removed.</p><p>Never what you type, what a note says, files or secrets, except a message you write to the team yourself.</p>",
+    "<p>So the Kipi team can see where people get stuck, tied to your account: the pages you open, the controls you press, how long things take, errors, and forms you start and leave. For your AI: which tools they call, whether each call worked, why one failed, and problems they report to the team in their own words, with IDs, links and logins removed.</p><p>Never what you type, what a note says, files or secrets, except a message you write to the team yourself.</p>",
   )}</div>`;
 
 const section = (heading: string, body: string, id = "") =>
@@ -382,7 +382,7 @@ export function accountPage({
   inCompany = false,
 }: Account): Response {
   const open = connections.filter(({ connection }) => !seesNothing(connection)).length;
-  const heading = `${COUNTS[open] ?? open} ${open === 1 || open === 0 ? "agent" : "agents"} can <span>open your record${open === 0 ? " yet" : ""}.</span>`;
+  const heading = `${COUNTS[open] ?? open} ${open === 1 || open === 0 ? "AI" : "AIs"} can <span>open your record${open === 0 ? " yet" : ""}.</span>`;
   return page({
     title: "Your account",
     heading,
@@ -391,7 +391,7 @@ export function accountPage({
     script: `const ME = ${JSON.stringify(user ?? null).replaceAll("<", String.raw`\u003c`)};\n${ACCOUNT_SCRIPT}`,
     body: `<div class="account">
 <div id="connection-permissions"><ul class="agents">${connections.map((one) => agentRow(one, inCompany)).join("")}${blocked.map(blockedRow).join("")}</ul></div>
-${section(connections.length > 0 ? "Connect another agent" : "Connect an agent", CONNECT, "connect-agent")}
+${section(connections.length > 0 ? "Connect another AI" : "Connect an AI", CONNECT, "connect-agent")}
 ${section(
   "You",
   `${row("Signed in as", email ? escape(email) : "You", '<button type="button" class="quiet" id="manage">Manage sign-in</button>', "Email, Google and where you’re signed in")}${passkeyRow(passkeys)}${plan ? planRow(plan) : ""}`,

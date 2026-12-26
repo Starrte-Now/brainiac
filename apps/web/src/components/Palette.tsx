@@ -42,7 +42,7 @@ const PAGES = [
   { to: "/today", label: "Needs you" },
   { to: "/new", label: "Type something in" },
   { to: "/settings", label: "Settings" },
-  { to: "/secrets", label: "Secrets" },
+  { to: "/secrets", label: "Passwords and IDs" },
   { to: "/deleted", label: "Recently deleted" },
   { to: "/backup", label: "Backup" },
   { to: "/emails", label: "Emails" },
@@ -440,7 +440,7 @@ function Results({ close: shut, onKeys }: { readonly close: () => void; readonly
                 >
                   Type it in
                 </button>
-                <p>Passwords and ID numbers aren't searched. They're in Settings.</p>
+                <p>Passwords and ID numbers aren't searched. They're in Settings, under Passwords and IDs.</p>
               </>
             )}
           </CommandEmpty>

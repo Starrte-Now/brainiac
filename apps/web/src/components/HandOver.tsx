@@ -14,7 +14,7 @@ function blocked(view: HandoffView) {
   if (view.connections.some(({ sees, selected }) => sees && selected !== false)) return undefined;
   const [only] = view.connections;
   if (!only)
-    return { why: "No agent is connected yet.", press: "Connect Claude", href: "/account#connect-agent" };
+    return { why: "No AI is connected yet.", press: "Connect Claude", href: "/account#connect-agent" };
   return only.sees
     ? {
         why: `${only.name} only sees the notes you chose, and these aren't among them.`,
@@ -55,12 +55,12 @@ export function HandOver({
   return (
     <div className="hand-over">
       <p>
-        {files.length === 1 ? "Your agent reads this one" : `Your agent reads ${files.length} of these`},
-        names {files.length === 1 ? "it and puts it" : "them and puts them"} away.
+        {files.length === 1 ? "Your AI reads this one" : `Your AI reads ${files.length} of these`}, names{" "}
+        {files.length === 1 ? "it and puts it" : "them and puts them"} away.
         {kept > 0 && ` ${kept === 1 ? "The other one stays" : `The other ${kept} stay`} with you.`}
       </p>
       {offered.length > 1 && (
-        <ul className="hand-files" aria-label="What your agent will read">
+        <ul className="hand-files" aria-label="What your AI will read">
           {offered.map(({ file: { sha256 }, name }) => (
             <li key={sha256}>
               <button
@@ -79,7 +79,7 @@ export function HandOver({
           ))}
         </ul>
       )}
-      {view === "error" && <p role="alert">Kipi couldn't check which agents can read them. Try again.</p>}
+      {view === "error" && <p role="alert">Kipi couldn't check which AI can read them. Try again.</p>}
       {stop ? (
         <div className="row">
           <span>{stop.why}</span>

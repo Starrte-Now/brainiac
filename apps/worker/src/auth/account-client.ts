@@ -98,9 +98,9 @@ const copyStatus = document.getElementById("copy-status");
 async function copyMcp() {
   try {
     await navigator.clipboard.writeText(mcpUrl);
-    copyStatus.textContent = "Copied MCP URL. Paste it in your agent to connect.";
+    copyStatus.textContent = "Copied MCP URL. Paste it in your AI to connect.";
   } catch {
-    // The address to copy by hand is under Another agent.
+    // The address to copy by hand is under Another AI.
     const other = opener(document.getElementById("with-other"));
     if (other.getAttribute("aria-expanded") !== "true") other.click();
     document.getElementById("mcp-url").select();
