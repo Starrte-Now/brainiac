@@ -244,7 +244,10 @@ export function askNow<T extends Pick<Question, "deadline">>(
   return questions.filter((q, i) => i < cap || (q.deadline !== undefined && q.deadline <= soon));
 }
 
-export function answerEdits(question: Question, reply: Reply): Array<Edit> {
+/** What an answer is saved by. */
+export type Answerable = Pick<Question, "id" | "kind" | "noteId" | "field" | "ongoing" | "current">;
+
+export function answerEdits(question: Answerable, reply: Reply): Array<Edit> {
   const close = (status: "answered" | "not-applicable", answer?: YamlValue): Edit => ({
     noteId: question.id,
     ops: [

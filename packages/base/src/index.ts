@@ -382,3 +382,5 @@ export {
 } from "./tools.ts";
 export { usageOf, type AgentCall, type UsageEvent } from "./usage.ts";
 export { PROMPTS } from "./prompts.ts";
+// Loaded at a Worker's start for its schemas, which can't compile once a request has begun.
+import "./waiting.ts";

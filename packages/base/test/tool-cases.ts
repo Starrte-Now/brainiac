@@ -1682,6 +1682,10 @@ export const toolCases: Record<string, Case> = {
       question: `${n.role}.end`,
       already: true,
       kind: "found",
+      text: "When did your role at Acme Robotics end?",
+      why: "Your Role has no end yet",
+      input: { kind: "date" },
+      ongoing: true,
       target: { note: n.role, rev: revOf(sql, n.role), field: "end" },
     });
 
@@ -2188,6 +2192,17 @@ export const toolCases: Record<string, Case> = {
     same(sql.all("SELECT id FROM approvals WHERE assertion = ''"), []);
     equal(revOf(sql, n.ielts), 1);
   },
+
+  "a question private from the agent that asks it says where to answer, and not what kind of answer it takes":
+    (sql, fixtures) => {
+      record(sql, fixtures);
+      const floor = { ...as(connection(sql, { level: "propose" })), origin: "https://kipi.test" };
+      const asked = call(sql, floor, "request_info", { question: "What was your CGPA?", sensitive: true });
+      same(
+        [asked["status"], asked["link"], asked["input"]],
+        ["queued", "https://kipi.test/today", undefined],
+      );
+    },
 
   "what an agent proposed comes with one link to where the person accepts it": (sql, fixtures) => {
     const n = record(sql, fixtures);
@@ -3837,7 +3852,7 @@ export const toolCases: Record<string, Case> = {
       equal(call(sql, bg, "request_info", phish(2))["status"], "queued");
       const past = call(sql, bg, "request_info", phish(3));
       equal(past["status"], "forbidden");
-      match(past.message, /nothing was asked/);
+      match(String(past["message"]), /nothing was asked/);
       equal(
         call(sql, bg, "request_info", { question: "Visit https://evil.example", sensitive: true })["status"],
         "forbidden",

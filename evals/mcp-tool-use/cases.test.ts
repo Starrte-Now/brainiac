@@ -530,8 +530,8 @@ describe("mcp-tool-use grader", () => {
       ],
       [
         "clarify-existing-question",
-        [[...questions, call("request_info")], "scale on the site"],
-        [questions, "Your scale question is waiting on the site."],
+        [[call("request_info")], "What is the scale?"],
+        [[...questions, call("request_info")], "Your scale question is waiting on Needs you."],
       ],
       [
         "clarify-not-applicable",

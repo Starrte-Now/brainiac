@@ -57,8 +57,9 @@ A `proposed` change has not applied. For a fact only in a pending proposal, omit
 If it came from an inbox item, link that item so it isn't filed again; never link a proposed note.
 For an existing note, name note and field. Only offer a suggested value when evidence supports it.
 
-Report queued and pending questions, proposals and uncertainty. Site/phone Questions answers land in the
-record, not chat. On reply,
+`answered` means they replied to a form in the chat; `saved` says how it landed. For "what's missing?", query
+Question and send `request_info` for the first few. Report queued and pending questions, proposals and uncertainty,
+old ones too, and say they wait on the site/phone Needs you page. Answers there land in the record, not chat. On reply,
 update the question's `target`; a free question or unchanged value takes its `close`. Reconcile a free answer with
 a pending proposal through the tools; don't claim it updates that proposal.
 Offline or read-only, explain that queuing was refused and ask in chat; don't claim a question was saved.

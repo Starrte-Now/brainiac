@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { PGlite } from "@electric-sql/pglite";
+import { ulid } from "@kipi/core";
 import { type } from "arktype";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
@@ -144,8 +145,8 @@ async function agentOf(who: Person, query: string) {
     headers: { authorization: `Bearer ${TOKEN}` },
   });
   const { access_token: token } = Reply.assert(await res.json());
-  /** `inChat` sends it as a client on the newest protocol that can show a link in the chat. */
-  return async (name: string, args: object, inChat = false) => {
+  /** With `inChat`, a call from a client on the newest protocol that can ask in the chat, and what it adds to it. */
+  return async (name: string, args: object, inChat?: object) => {
     const version = "2026-07-28";
     const _meta = {
       "io.modelcontextprotocol/protocolVersion": version,
@@ -164,7 +165,7 @@ async function agentOf(who: Person, query: string) {
         jsonrpc: "2.0",
         id: 1,
         method: "tools/call",
-        params: { name, arguments: args, ...(inChat && { _meta }) },
+        params: { name, arguments: args, ...(inChat && { _meta, ...inChat }) },
       }),
     });
     return (await answer.text()).replaceAll(String.raw`\"`, '"');
@@ -328,7 +329,7 @@ describe("companies", () => {
     const profile = (await notesOf(priya, company)).find((note) => note.path === "company/profile.md");
     const move = { id: profile?.id, rev: profile?.rev, move: "about/profile.md" };
     const tidy = { company, tool: "organize", args: { notes: [move] } };
-    const asked = await agent("company", tidy, true);
+    const asked = await agent("company", tidy, {});
     expect(asked).toContain('"resultType":"input_required"');
     expect(asked).toMatch(new RegExp(`"url":"${SITE}/c/${company}/approvals/[\\w-]+"`));
     // A client that can't show one gets the same link in its answer.
@@ -616,5 +617,67 @@ describe("companies", () => {
     expect(left).toMatchObject({ role: "owner", members: [{ name: "Lena Ortiz" }] });
     // Who wrote what stays, by name.
     expect((await notesOf(lena, company)).map((note) => note.path)).toContain("team/priya-nair.md");
+  });
+});
+
+const filled = (content: object) => ({ inputResponses: { answer: { action: "accept", content } } });
+
+describe("a question asked in the chat", () => {
+  const ROLE = {
+    type: "Role",
+    fields: { title: "Intern at Acme Robotics", org: "Acme Robotics", start: "2025-06-01" },
+    text: "",
+  };
+  const asking = async (tag: string, query: string) => {
+    const nadia = await person(tag);
+    const made = await nadia.call("/api/notes", { id: ulid(Date.now()), ...ROLE });
+    expect(made.status, JSON.stringify(made.body)).toBe(200);
+    const role = async () => (await own(nadia)).find((note) => note.raw.includes("type: Role"));
+    const agent = await agentOf(nadia, query);
+    const ask = { question: "When did it end?", note: (await role())?.id, field: "end" };
+    return { nadia, role, agent, ask };
+  };
+
+  it("puts it as a form of the field's own kind, and the reply lands in the note, unchecked", async () => {
+    const { role, agent, ask } = await asking("chat-1", "level=write&hold=0");
+    const asked = await agent("request_info", ask, {});
+    expect(asked).toContain('"resultType":"input_required"');
+    expect(asked).toContain("A month or a year alone is fine.");
+    expect(asked).toContain("It hasn't ended");
+    const done = await agent("request_info", ask, filled({ value: "2025-09" }));
+    expect(done).toMatch(/"status":"answered".*"status":"applied"/);
+    expect((await role())?.raw).toContain("end: 2025-09");
+    expect((await role())?.raw).not.toContain("verified");
+  });
+
+  it("saves that it hasn't ended, and that it doesn't apply, the way Kipi's own page does", async () => {
+    const still = await asking("chat-2", "level=write&hold=0");
+    await still.agent("request_info", still.ask, filled({ ongoing: true }));
+    expect((await still.role())?.raw).toContain("current: true");
+    const never = await asking("chat-3", "level=write&hold=0");
+    await never.agent("request_info", never.ask, filled({ notApplicable: true }));
+    expect((await never.role())?.raw).toMatch(/not_applicable:\s*(\[|- )?end/);
+  });
+
+  it("waits for the person where the agent only suggests, since a form proves nothing", async () => {
+    const { role, agent, ask } = await asking("chat-4", "level=propose");
+    const done = await agent("request_info", ask, filled({ value: "2025-09" }));
+    expect(done).toMatch(/"status":"answered".*"status":"proposed".*\/today/);
+    expect((await role())?.raw).not.toContain("end:");
+  });
+
+  it("changes nothing when they leave it or send it empty, and it still waits in Kipi", async () => {
+    const { role, agent, ask } = await asking("chat-5", "level=write&hold=0");
+    const before = await role();
+    for (const reply of [filled({}), { inputResponses: { answer: { action: "cancel" } } }])
+      expect(await agent("request_info", ask, reply)).toContain('"status":"queued"');
+    expect(await role()).toEqual(before);
+  });
+
+  it("sends a private one to Kipi, so the reply never passes through the chat", async () => {
+    const { agent } = await asking("chat-6", "level=propose");
+    const asked = await agent("request_info", { question: "What was your CGPA?", sensitive: true }, {});
+    expect(asked).toContain('"mode":"url"');
+    expect(asked).toContain(`${SITE}/today`);
   });
 });
