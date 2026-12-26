@@ -20,6 +20,25 @@ function isRead(message: unknown): boolean {
   return typeof params.name === "string" && READS.has(params.name);
 }
 
+const PROTOCOL = "io.modelcontextprotocol/protocolVersion";
+
+/** The newest protocol names its version on every message, and wants it and the call's name in the headers too. */
+function headersFor(message: unknown, version: string | undefined): Record<string, string> {
+  const older = version === undefined ? {} : { "mcp-protocol-version": version };
+  if (typeof message !== "object" || message === null || !("method" in message && "params" in message))
+    return older;
+  const { method, params } = message;
+  if (typeof method !== "string" || typeof params !== "object" || params === null) return older;
+  const meta = "_meta" in params ? params._meta : undefined;
+  if (typeof meta !== "object" || meta === null || !(PROTOCOL in meta)) return older;
+  const named = "name" in params ? params.name : "uri" in params ? params.uri : undefined;
+  return {
+    "mcp-protocol-version": String(meta[PROTOCOL]),
+    "mcp-method": method,
+    ...(typeof named === "string" && { "mcp-name": named }),
+  };
+}
+
 const failure = (id: string | number | null, message: string) =>
   JSON.stringify({ jsonrpc: "2.0", id, error: { code: -32603, message } });
 
@@ -46,15 +65,14 @@ export function mcpUrl(server: string): URL {
 
 const REQUEST_TIMEOUT_MS = 15_000;
 
-export const post = (url: URL, token: string, body: string, version?: string, background?: boolean) =>
+export const post = (url: URL, token: string, body: string, headers: Record<string, string> = {}) =>
   fetch(url, {
     method: "POST",
     headers: {
       authorization: `Bearer ${token}`,
       "content-type": "application/json",
       accept: "application/json, text/event-stream",
-      ...(version && { "mcp-protocol-version": version }),
-      ...(background && { [BACKGROUND_HEADER]: "1" }),
+      ...headers,
     },
     body,
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
@@ -100,7 +118,7 @@ export async function serveStdio({
     }
     return true;
   };
-  const answerOffline = async (line: string) => {
+  const answerOffline = async (line: string, headers: Record<string, string>) => {
     if (!offline) return false;
     const { serveTools } = await import("@kipi/base/mcp");
     const local = new Request("http://localhost/mcp", {
@@ -108,24 +126,29 @@ export async function serveStdio({
       headers: {
         "content-type": "application/json",
         accept: "application/json, text/event-stream",
-        ...(version && { "mcp-protocol-version": version }),
+        ...headers,
       },
       body: line,
     });
     await answer(await serveTools(local, async (name, args) => offline(name, args), { passages: true }));
     return true;
   };
-  const relay = async (line: string, id: ReturnType<typeof idOf>) => {
+  const relay = async (line: string, message: unknown) => {
+    const id = idOf(message);
+    const headers = headersFor(message, version);
     let response: Response;
     try {
-      response = await post(url, token, line, version, background);
+      response = await post(url, token, line, {
+        ...headers,
+        ...(background && { [BACKGROUND_HEADER]: "1" }),
+      });
     } catch {
-      if (!(await answerOffline(line)) && id !== undefined)
+      if (!(await answerOffline(line, headers)) && id !== undefined)
         write(failure(id, `Can't reach your Kipi record at ${url.origin}. Nothing was read or changed.`));
       return;
     }
     if (!response.ok && response.status !== 202) {
-      if (response.status >= 500 && (await answerOffline(line))) return;
+      if (response.status >= 500 && (await answerOffline(line, headers))) return;
       if (id === undefined) return;
       const refused = response.status === 401 || response.status === 403;
       write(
@@ -139,16 +162,17 @@ export async function serveStdio({
       return;
     }
     if (!(await answer(response))) {
-      if (!(await answerOffline(line)) && id !== undefined)
+      if (!(await answerOffline(line, headers)) && id !== undefined)
         write(failure(id, `Kipi answered with unreadable data from ${url.origin}. Try again.`));
     }
   };
-  const send = async (line: string, id: ReturnType<typeof idOf>) => {
+  const send = async (line: string, message: unknown) => {
     try {
-      await relay(line, id);
+      await relay(line, message);
     } catch (error) {
       // An answer cut off partway fails its own call, never the others on their way.
       console.error("kipi: a call's answer was lost:", error);
+      const id = idOf(message);
       if (id !== undefined)
         write(failure(id, "Kipi's answer was cut off. Get the note again before you retry a change."));
     }
@@ -165,12 +189,12 @@ export async function serveStdio({
       continue;
     }
     if (isRead(message)) {
-      const read = send(line, idOf(message)).finally(() => reads.delete(read));
+      const read = send(line, message).finally(() => reads.delete(read));
       reads.add(read);
       continue;
     }
     await Promise.all(reads);
-    await send(line, idOf(message));
+    await send(line, message);
   }
   await Promise.all(reads);
 }

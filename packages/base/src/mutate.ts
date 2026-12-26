@@ -36,7 +36,7 @@ import {
 } from "@kipi/core";
 import type { Breach, Diff, Fields, Issue, Path, PatchOp, PlanItem, Rule, YamlValue } from "@kipi/core";
 
-import { pend, planOf, relationResolver, relationTarget, settle } from "./approvals.ts";
+import { pend, planOf, relationResolver, relationTarget, settle, wasAsked } from "./approvals.ts";
 import type { Effect, Grant, NeedsApproval, Unsigned } from "./approvals.ts";
 import { canSee, isCompany, isSeat, principalOf } from "./connections.ts";
 import type { Connection } from "./connections.ts";
@@ -400,10 +400,17 @@ function judged<T extends { readonly status: string }>(
       });
     } catch (error) {
       if (!(error instanceof Held)) throw error;
-      if ("status" in error.verdict)
-        return error.verdict.status === "needsApproval"
-          ? pend(sql, error.verdict, ctx.actor, ctx.now)
-          : error.verdict;
+      if ("status" in error.verdict) {
+        if (error.verdict.status !== "needsApproval") return error.verdict;
+        // Asking again by itself would put back what the person just turned down.
+        if (ctx.connection && ctx.approvalId !== undefined && !wasAsked(sql, ctx.approvalId))
+          return {
+            status: "forbidden",
+            reason:
+              "Nothing changed: the person turned this down, or didn't answer in time. Ask them before you send it again, without approval_id.",
+          };
+        return pend(sql, error.verdict, ctx.actor, ctx.now);
+      }
       return recordHeld(
         sql,
         action,

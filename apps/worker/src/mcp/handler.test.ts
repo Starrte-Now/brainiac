@@ -26,7 +26,12 @@ const records = (
   ownerOf: async () => undefined,
   companiesOf: async () => companies,
 });
-const send = (body: BodyInit, tool: Tool = found, headers: Record<string, string> = {}) => {
+const send = (
+  body: BodyInit,
+  tool: Tool = found,
+  headers: Record<string, string> = {},
+  from: Records = records(tool),
+) => {
   const request = new Request("https://kipi.test/mcp", {
     method: "POST",
     headers: {
@@ -39,7 +44,7 @@ const send = (body: BodyInit, tool: Tool = found, headers: Record<string, string
     body,
     ...(body instanceof ReadableStream && { duplex: "half" }),
   });
-  return serveMcp(request, records(tool), { devUser: async () => "nadia" });
+  return serveMcp(request, from, { devUser: async () => "nadia" });
 };
 const NEWEST = "2026-07-28";
 const meta = {
@@ -178,4 +183,126 @@ it("marks the tools that only read, which is what lets Claude Code run a turn's 
   const reads = result.tools.filter(({ annotations }) => annotations?.readOnlyHint).map(({ name }) => name);
   expect(reads).toEqual(["describe", "query", "get", "search", "related", "ask", "draft", "photos"]);
   expect(result.tools.length).toBeGreaterThan(reads.length);
+});
+
+const HELD = {
+  status: "needsApproval",
+  approval_id: "a1",
+  link: "https://kipi.test/approvals/a1",
+  items: [{ path: "facts/education/bsc.md" }],
+};
+const APPLIED = { status: "applied", id: "n1", rev: 4 };
+/** A record that holds one change until the person signs it, as `settle` does. */
+const holding = () => {
+  const sent: Array<unknown> = [];
+  let signed = false;
+  const tool: Tool = async (_via, _name, args) => {
+    sent.push(args);
+    return {
+      ok: true,
+      value: signed && JSON.stringify(args).includes('"approval_id":"a1"') ? APPLIED : HELD,
+    };
+  };
+  return { sent, tool, sign: () => void (signed = true) };
+};
+const LINKS = { elicitation: { form: {}, url: {} } };
+const Reply = type({
+  result: {
+    "resultType?": "string",
+    "isError?": "boolean",
+    "content?": type({ text: "string" }).array(),
+    "inputRequests?": { "[string]": { params: { mode: "string", "url?": "string", message: "string" } } },
+    "requestState?": "string",
+  },
+});
+const CHANGE: object = { id: "n1", rev: 3, set: { cgpa: 3.9 } };
+interface Sent {
+  readonly name?: string;
+  readonly args?: object;
+  readonly headers?: Record<string, string>;
+  readonly from?: Records;
+}
+/** One call as a client on the newest protocol sends it. `more` is what it adds when it sends the call again. */
+const modern = async (
+  tool: Tool,
+  capabilities: object,
+  more: object = {},
+  { name = "update", args = CHANGE, headers = {}, from }: Sent = {},
+) => {
+  const res = await send(
+    JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: {
+        name,
+        arguments: args,
+        _meta: { ...meta, "io.modelcontextprotocol/clientCapabilities": capabilities },
+        ...more,
+      },
+    }),
+    tool,
+    { "mcp-protocol-version": NEWEST, "mcp-method": "tools/call", "mcp-name": name, ...headers },
+    from,
+  );
+  const text = await res.text();
+  return Reply.assert(JSON.parse(text.slice(text.indexOf("{")))).result;
+};
+const continued = (state: string | undefined, action: "accept" | "decline" | "cancel") => ({
+  requestState: state,
+  inputResponses: { approve: { action } },
+});
+
+it("asks for the passkey in the chat, and the same call goes through once it's signed", async () => {
+  const { sent, tool, sign } = holding();
+  const asked = await modern(tool, LINKS);
+  expect(asked.resultType).toBe("input_required");
+  expect(asked.inputRequests?.["approve"]?.params).toMatchObject({ mode: "url", url: HELD.link });
+  expect(asked.inputRequests?.["approve"]?.params.message).toContain("facts/education/bsc.md");
+  sign();
+  const done = await modern(tool, LINKS, continued(asked.requestState, "accept"));
+  expect(done.content?.[0]?.text).toBe(JSON.stringify(APPLIED));
+  expect(sent.at(-1)).toEqual({ ...CHANGE, approval_id: "a1" });
+});
+
+it("takes Continue for no approval: without the signature nothing goes through, and it doesn't ask twice", async () => {
+  const { tool } = holding();
+  const asked = await modern(tool, LINKS);
+  const early = await modern(tool, LINKS, continued(asked.requestState, "accept"));
+  expect(early).toMatchObject({ isError: true });
+  expect(early.inputRequests).toBeUndefined();
+  expect(early.content?.[0]?.text).toContain(HELD.link);
+});
+
+it.each(["decline", "cancel"] as const)("sends nothing to the record on %s", async (action) => {
+  const { sent, tool } = holding();
+  const asked = await modern(tool, LINKS);
+  const left = await modern(tool, LINKS, continued(asked.requestState, action));
+  expect(left.inputRequests).toBeUndefined();
+  expect(left.content?.[0]?.text).toContain("Nothing changed");
+  expect(sent).toHaveLength(1);
+});
+
+it("approves a change in a company inside the call it was made in", async () => {
+  const { sent, tool, sign } = holding();
+  const acme: TheirCompany = { id: "c1", name: "Acme", role: "owner", rev: 1, record: { tool } };
+  const from = records(found, { level: "write", sensitive: false, holdDays: 3 }, [acme]);
+  const call = { name: "company", args: { company: "Acme", tool: "update", args: CHANGE }, from };
+  const asked = await modern(found, LINKS, {}, call);
+  expect(asked.inputRequests?.["approve"]?.params.url).toBe(HELD.link);
+  sign();
+  const done = await modern(found, LINKS, continued(asked.requestState, "accept"), call);
+  expect(done.content?.[0]?.text).toContain('"status":"applied"');
+  expect(sent.at(-1)).toEqual({ ...CHANGE, approval_id: "a1" });
+});
+
+it.each([
+  ["a client that can't open links", { elicitation: {} }, {}],
+  ["a client that can't ask at all", {}, {}],
+  ["a run with nobody there", LINKS, { "kipi-background": "1" }],
+])("gives %s the link as it always did", async (_who, capabilities, headers) => {
+  const { tool } = holding();
+  const plain = await modern(tool, capabilities, {}, { headers });
+  expect(plain.inputRequests).toBeUndefined();
+  expect(plain.content?.[0]?.text).toBe(JSON.stringify(HELD));
 });

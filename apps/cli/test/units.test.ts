@@ -604,6 +604,29 @@ describe("kipi mcp serve", () => {
     expect(lines[0]?.id).not.toBe(1);
   });
 
+  it("sends the newest protocol's version, method and name as headers, and none of them for an older client", async () => {
+    const version = "2026-07-28";
+    const sent: Array<Headers> = [];
+    vi.stubGlobal("fetch", async (_: URL, init: RequestInit) => {
+      sent.push(new Headers(init.headers));
+      return answered(sent.length);
+    });
+    onTestFinished(() => void vi.unstubAllGlobals());
+    const _meta = { "io.modelcontextprotocol/protocolVersion": version };
+    const newest = { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "update", _meta } };
+    await serveStdio({
+      server: "https://kipi.example",
+      token: "brn_x",
+      input: Readable.from([`${JSON.stringify(newest)}\n`, `${call(2, "update")}\n`]),
+      write: () => {},
+    });
+    const names = ["mcp-protocol-version", "mcp-method", "mcp-name"];
+    expect(sent.map((headers) => names.map((name) => headers.get(name)))).toEqual([
+      [version, "tools/call", "update"],
+      [null, null, null],
+    ]);
+  });
+
   it("holds a change until the reads before it end, and the reads after it until it ends", async () => {
     const events: Array<string> = [];
     await serve([call(1, "query"), call(2, "get"), call(3, "update"), call(4, "get")], async (id) => {

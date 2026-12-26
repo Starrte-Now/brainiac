@@ -1,6 +1,7 @@
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import type { StandardSchemaWithJSON } from "@modelcontextprotocol/server";
 
+import { approvedInChat } from "./approve-in-chat.ts";
 import { PROMPTS } from "./prompts.ts";
 import { READS } from "./reads.ts";
 import { ASK_PASSAGES, TOOLS } from "./tools.ts";
@@ -17,11 +18,12 @@ const say = (text: string) => ({
 
 export interface Serving {
   readonly passages?: boolean;
+  readonly unattended?: boolean;
 }
 
 function toolServer(
   call: (name: string, args: unknown) => Promise<Answer>,
-  { passages }: Serving,
+  { passages, unattended = false }: Serving,
 ): McpServer {
   const server = new McpServer({ name: "kipi", version: "0.0.0" }, { instructions: INSTRUCTIONS });
   for (const [name, tool] of Object.entries(TOOLS)) {
@@ -34,10 +36,12 @@ function toolServer(
     const description = passages && name === "ask" ? ASK_PASSAGES : tool.description;
     // Claude Code runs a turn's calls one after another unless each tool says it only reads.
     const hint = READS.has(name) && { annotations: { readOnlyHint: true } };
-    server.registerTool(name, { description, inputSchema, ...hint }, async (args) => {
+    server.registerTool(name, { description, inputSchema, ...hint }, async (args, ctx) => {
       let answer: Answer;
       try {
-        answer = await call(name, args);
+        const outcome = await approvedInChat({ name, args, ctx, unattended }, (sent) => call(name, sent));
+        if ("tell" in outcome) return outcome.tell;
+        answer = outcome.answer;
       } catch (error) {
         // oxlint-disable-next-line no-console -- the record's error log: Workers Logs, or the daemon's log on a laptop.
         console.error("mcp tool call failed", name, error);

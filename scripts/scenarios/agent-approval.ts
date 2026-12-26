@@ -1,4 +1,4 @@
-import type { Agent, ToolAnswer } from "./agent.ts";
+import type { Again, Agent, ToolAnswer } from "./agent.ts";
 import type { Scenario } from "./scenario.ts";
 
 interface Held {
@@ -93,7 +93,7 @@ export default {
         );
         await page.goto(sixth.link);
         await page.getByRole("button", { name: "Approve with your passkey" }).click();
-        await page.getByText(/^Approved\. Tell /).waitFor();
+        await page.getByText(/^Approved\. Go back to /).waitFor();
         const landed = await remove(agent, sixth, sixth.approvalId);
         if (statusOf(landed) !== "applied")
           throw new Error(`the approved delete didn't land: ${JSON.stringify(landed)}`);
@@ -111,8 +111,36 @@ export default {
         await page.goto(seventh.link);
         await page.getByRole("button", { name: "Reject" }).click();
         await page.getByText("Rejected. Nothing changed.").waitFor();
-        stillHeld(await remove(agent, seventh, seventh.approvalId), "a delete she turned down got through");
+        const again = await remove(agent, seventh, seventh.approvalId);
+        if (statusOf(again) !== "forbidden")
+          throw new Error(
+            `a delete she turned down got through, or asked her again: ${JSON.stringify(again)}`,
+          );
         if (!(await isLive(agent, seventh.id))) throw new Error("the note she kept is gone");
+      },
+    },
+    {
+      name: "in a chat that opens links, she approves one inside the call that asked, and it lands",
+      run: async (page, { agent }) => {
+        const [note] = await notes(agent);
+        if (!note) throw new Error("no note left to delete");
+        const change = { id: note.id, rev: note.rev, delete: true };
+        const first = await agent.callInChat("update", change);
+        if (first.asks === undefined) throw new Error(`the chat wasn't asked: ${JSON.stringify(first)}`);
+        const again: Again = {
+          requestState: first.state,
+          inputResponses: { approve: { action: "accept" } },
+        };
+        const early = await agent.callInChat("update", change, again);
+        if (early.asks !== undefined || early.answer.ok)
+          throw new Error(`Continue alone got it through, or asked twice: ${JSON.stringify(early)}`);
+        await page.goto(first.asks);
+        await page.getByRole("button", { name: "Approve with your passkey" }).click();
+        await page.getByText(/^Approved\. Go back to /).waitFor();
+        const landed = await agent.callInChat("update", change, again);
+        if (landed.asks !== undefined || statusOf(landed.answer) !== "applied")
+          throw new Error(`the approved delete didn't land: ${JSON.stringify(landed)}`);
+        if (await isLive(agent, note.id)) throw new Error("the approved note is still there");
       },
     },
   ],

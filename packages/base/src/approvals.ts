@@ -320,6 +320,9 @@ export function pend(sql: Sql, plan: Unsigned, actor: string, now: number): Need
   return { ...plan, approvalId };
 }
 
+export const wasAsked = (sql: Sql, approvalId: string): boolean =>
+  sql.all("SELECT 1 FROM approvals WHERE id = ?", approvalId).length > 0;
+
 export interface WaitingPlan {
   readonly approvalId: string;
   readonly planHash: string;
