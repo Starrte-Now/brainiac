@@ -157,12 +157,15 @@ it("shows the folders on a page of their own", async () => {
 });
 
 it("cuts a long name to one line, and opens it over the rows below without moving them", async () => {
+  await page.viewport(1280, 800);
   const long = "A lightweight attention-guided network for early detection of leaf disease ".repeat(3).trim();
   withNotes(piano(id(1), "facts/long.md", long), piano(id(2), "facts/short.md", "Zither"));
   await using screen = await kindPage("Fact");
   const row = screen.getByRole("listitem").filter({ hasText: "A lightweight" });
   const next = screen.getByRole("listitem").filter({ hasText: "Zither" });
   await expect.element(next).toBeVisible();
+  // From somewhere else, or a pointer left on the row by the test before never enters it.
+  await screen.getByRole("heading", { level: 1 }).hover();
   const height = () => row.element().getBoundingClientRect().height;
   const topOf = (item: typeof row) => item.element().getBoundingClientRect().top;
   const gap = () => topOf(next) - topOf(row);
