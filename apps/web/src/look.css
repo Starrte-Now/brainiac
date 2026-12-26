@@ -1010,8 +1010,7 @@ button.note-more:not(.switch, .primary, .image):is(:hover, [data-popup-open], [a
   letter-spacing: -0.015em;
   line-height: 1.25;
 }
-.secret form,
-.new-secret {
+.secret form {
   grid-template-columns: 110px minmax(0, 1fr);
 }
 .empty {
@@ -3698,7 +3697,7 @@ button.background-choice:not(.switch, .image) {
   font-weight: 500;
 }
 .more-secrets {
-  margin: 20px 16px;
+  margin: 20px var(--gutter);
 }
 .secret form,
 .new-secret {
@@ -5796,4 +5795,34 @@ button.later:not(.switch, .primary, .ghost, .image) {
   .to-check > :is(button, a) {
     margin-left: auto;
   }
+}
+
+/* Saving a password or an ID: one question under the other, so nothing has to be read across. */
+.secrets .new-secret {
+  align-items: stretch;
+  grid-template-columns: minmax(0, 460px);
+  gap: 6px;
+}
+.secrets .new-secret > * {
+  grid-column: 1;
+}
+.secrets .new-secret > :is(input, .secret-kinds) {
+  margin-bottom: 12px;
+}
+.secrets .new-secret label:not(:first-of-type) {
+  margin-top: 0;
+}
+.new-secret summary {
+  min-height: 44px;
+  align-content: center;
+  color: var(--fg-muted);
+  cursor: pointer;
+}
+.new-secret > p {
+  margin: 0 0 8px;
+}
+.secret-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }

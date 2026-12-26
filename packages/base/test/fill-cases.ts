@@ -451,6 +451,10 @@ export const fillCases: Record<string, Case> = {
       described.value.secrets?.map((s) => s.name),
       ["bank.pin", "passport.uto", "portal.tum"],
     );
+    // Its name says it's an ID, whether or not a note was kept for it.
+    saveSecret(sql, key, { name: "national-id.uto", value: "ID7654321" }, human);
+    const alone = callTool(sql, "get", { secrets: ["national-id.uto"] }, { ...via(direct.connection), key });
+    ok(alone.ok && !JSON.stringify(alone).includes("ID7654321") && /\*{6}321/.test(JSON.stringify(alone)));
     const plain = callTool(sql, "describe", {}, via(granted.connection));
     ok(plain.ok && !("secrets" in plain.value));
     const revoked = allowScope(sql, agent.id, "directReads", false);

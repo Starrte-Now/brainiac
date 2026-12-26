@@ -3,7 +3,7 @@ import type { Fields, PatchOp } from "@kipi/core";
 
 import { mutate } from "./mutate.ts";
 import type { Context, Forbidden } from "./mutate.ts";
-import { freePath, getNote } from "./notes.ts";
+import { freeAt, freePath, getNote } from "./notes.ts";
 import type { Sql } from "./sql.ts";
 
 export interface TypedNote {
@@ -40,8 +40,11 @@ export function keepTyped(
     ...ops,
     ...(text.trim() === "" ? [] : [{ op: "body", content: `${text.trim()}\n` } as const]),
   ]);
-  const path = freePath(sql, type, title, id);
-  const result = mutate(sql, { op: "create", path, raw, class: "normal" }, ctx);
+  // A passport is private whether or not the record has learned that type yet.
+  const document = type === "IdDocument";
+  const free = freePath(sql, type, title, id);
+  const path = document && !free.includes("/") ? freeAt(sql, `identity/${free}`, id) : free;
+  const result = mutate(sql, { op: "create", path, raw, class: document ? "sensitive" : "normal" }, ctx);
   if (result.status === "applied") return { noteId: id };
   return {
     error:

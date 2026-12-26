@@ -2,7 +2,7 @@ import { deepStrictEqual as same, equal, ok } from "node:assert/strict";
 
 import { parseNote } from "@kipi/core";
 
-import { getNote, keepTyped, listNotes } from "../src/index.ts";
+import { getNote, keepTyped, listNotes, migrate } from "../src/index.ts";
 import type { Context, Sql, TypedNote } from "../src/index.ts";
 import type { Case } from "./cases.ts";
 import { as, connection, record } from "./tool-cases.ts";
@@ -43,6 +43,25 @@ export const typedCases: Record<string, Case> = {
     const [first, second] = [getNote(sql, ID), getNote(sql, "01M6TYPED0000000000000000B")];
     ok(first && second && first.path !== second.path);
     equal(parseNote(second.raw).body, "400 metres.\n");
+  },
+  "a passport's note is private in a record that hasn't learned the type, and in one that has": (
+    sql,
+    fixtures,
+  ) => {
+    const passport = {
+      id: ID,
+      type: "IdDocument",
+      fields: { title: "Passport, UTO", kind: "passport", issuer: "UTO", number: "secret:passport.uto" },
+      text: "",
+    };
+    migrate(sql);
+    same(keepTyped(sql, passport, person()), { noteId: ID });
+    const alone = getNote(sql, ID);
+    same([alone?.path, alone?.class], ["identity/passport-uto.md", "sensitive"]);
+    record(sql, fixtures);
+    const other = { ...passport, id: "01M6TYPED0000000000000000C" };
+    same(keepTyped(sql, other, person()), { noteId: other.id });
+    equal(getNote(sql, other.id)?.class, "sensitive");
   },
   "only the person types here, and never what the record sets itself": (sql, fixtures) => {
     record(sql, fixtures);

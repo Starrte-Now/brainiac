@@ -18,7 +18,7 @@ import { scriptedAgent } from "./scenarios/agent.ts";
 
 const EXTENSION = join(import.meta.dirname, "../apps/extension");
 const PORTAL = "https://portal.northvale.example/login";
-const SECRET = "portal.northvale";
+const SECRET = "login.portal.northvale.example";
 const PASSWORD = "a-fixture-password";
 const STEP_MS = 20_000;
 
@@ -71,9 +71,9 @@ async function main() {
     const site = await context.newPage();
     await site.goto(url);
     await site.waitForURL((at) => !at.pathname.startsWith("/dev/"));
-    await site.getByLabel("Name").fill(SECRET);
-    await site.getByLabel("Value").fill(PASSWORD);
-    await site.getByLabel("Address", { exact: true }).fill(PORTAL);
+    await site.getByRole("button", { name: "Website login" }).click();
+    await site.getByLabel("Website").fill(PORTAL);
+    await site.getByLabel("Password").fill(PASSWORD);
     await site.getByRole("button", { name: "Save it" }).click();
     await site.getByText(SECRET).first().waitFor();
     done("her agent asks for the login to be filled, and gets no password");

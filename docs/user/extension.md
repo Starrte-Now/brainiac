@@ -17,7 +17,13 @@ The Kipi extension for Chrome fills portal forms your agent asked for, from your
 
 ## Save a password or ID number
 
-Open **Settings → Passwords and IDs** on the site and fill in a **Name**, the **Value**, the **Address** it fills on, and **When** it may fill.
+Press **Add → A password or ID**, or open **Settings → Passwords and IDs**, and say what it is:
+
+- **Passport** or **National ID**: the number, the country that issued it, and when it expires. The number goes in the vault. The country and the date become a note, so Kipi can remind you.
+- **Website login**: the site and the password.
+- **Something else**: what it is, what to keep, and the site it's for, if there is one.
+
+**When it fills in a form** is **Ask for my passkey each time** unless you change it.
 
 | When                                  | What happens                                                                     |
 | ------------------------------------- | -------------------------------------------------------------------------------- |

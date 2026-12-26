@@ -198,7 +198,7 @@ export function readSecrets(
       unseal(key, Buffer.from(row.ciphertext, "base64"), `secret:${name}`),
     ).toString();
     secrets.push(
-      ids.has(name)
+      ids.has(name) || ID_NAME.test(name)
         ? {
             ...view(row),
             masked: `${"*".repeat(Math.max(value.length - 3, 0))}${value.slice(-3)}`,
@@ -277,7 +277,7 @@ function refusal(sql: Sql, secret: SecretRow, host: string): string | undefined 
   if (where === "lookalike")
     return `${host} imitates ${secret.domain}, where ${secret.name} is saved: it may be a phishing page. Don't enter anything there, and tell the person.`;
   if (where === "elsewhere")
-    return `${secret.name} is saved for ${secret.domain}, and ${host} isn't on it.${ID_NAME.test(secret.name) ? " It is an ID number: with its site cleared on the Secrets page, it fills on any site the person approves." : ""}`;
+    return `${secret.name} is saved for ${secret.domain}, and ${host} isn't on it.${ID_NAME.test(secret.name) ? " It is an ID number: with its site cleared under Passwords and IDs, it fills on any site the person approves." : ""}`;
   return undefined;
 }
 

@@ -1,8 +1,14 @@
+import { ulid } from "@kipi/core";
+import { useSearch } from "@tanstack/react-router";
 import { useCallback, useEffect, useId, useState } from "react";
+import type { InputHTMLAttributes } from "react";
 
 import { sign } from "../approve.ts";
+import { ask, jsonPost } from "../ask.ts";
+import { stringField } from "../decode.ts";
 import { forgetSecret, listSecrets, POLICIES, saveSecret } from "../secrets.ts";
 import type { Policy, Secret, SecretInput } from "../secrets.ts";
+import { toast } from "../toast.tsx";
 import { ApproveButton } from "./Approval.tsx";
 import { Art } from "./Art.tsx";
 import { ListLoading } from "./Loading.tsx";
@@ -78,6 +84,9 @@ function Asked({
   );
 }
 
+/** Every form asks for these, so they are for no one site (`fillsAnywhere`, packages/base/src/secrets.ts). */
+const IDS = /^(?:passport|national-id|nid|id|visa|license)\./;
+
 function SecretRow({ secret, onChange }: { readonly secret: Secret; readonly onChange: () => void }) {
   const id = useId();
   const [domain, setDomain] = useState(secret.domain ?? "");
@@ -98,7 +107,9 @@ function SecretRow({ secret, onChange }: { readonly secret: Secret; readonly onC
         <div>
           <strong className="name">{secret.name}</strong>
           <p>
-            {secret.policy === "never" || secret.domain === null ? (
+            {secret.policy !== "never" && secret.domain === null && IDS.test(secret.name) ? (
+              "Fills on any site, once your passkey says so."
+            ) : secret.policy === "never" || secret.domain === null ? (
               "Fills nowhere."
             ) : (
               <>
@@ -167,58 +178,164 @@ function SecretRow({ secret, onChange }: { readonly secret: Secret; readonly onC
   );
 }
 
-function NewSecret({ onSaved }: { readonly onSaved: () => void }) {
+const KINDS = [
+  { id: "passport", label: "Passport" },
+  { id: "national-id", label: "National ID" },
+  { id: "login", label: "Website login" },
+  { id: "other", label: "Something else" },
+] as const;
+type KindId = (typeof KINDS)[number]["id"];
+
+/** A name the vault takes, from words a person typed. */
+const slug = (words: string) =>
+  words
+    .normalize("NFKD")
+    .toLowerCase()
+    .replaceAll(/[^a-z0-9.]+/g, "-")
+    .replaceAll(/^[^a-z0-9]+|[^a-z0-9]+$/g, "")
+    .slice(0, 60);
+
+const hostOf = (address: string) => {
+  const typed = address.trim();
+  return URL.parse(/^https?:/.test(typed) ? typed : `https://${typed}`)?.hostname.replace(/^www\./, "") ?? "";
+};
+
+/** Asks what it is first, then only what that kind needs. Its name in the vault is made from the answers. */
+function NewSecret({
+  taken,
+  onSaved,
+}: {
+  /** What is saved already. One under the same name takes its place, so that is said first. */
+  readonly taken: ReadonlyArray<string>;
+  readonly onSaved: () => void;
+}) {
   const id = useId();
-  const [name, setName] = useState("");
+  const [kind, setKind] = useState<KindId>("passport");
   const [value, setValue] = useState("");
-  const [domain, setDomain] = useState("");
+  const [label, setLabel] = useState("");
+  const [address, setAddress] = useState("");
+  const [expires, setExpires] = useState("");
   const [policy, setPolicy] = useState<Policy>("ask");
-  const done = () => {
-    setName("");
+  const document = kind === "passport" || kind === "national-id";
+  // Only an ID's name may begin like one: those fill on any site, and what they hold is masked for an AI.
+  const name = document
+    ? `${kind}.${slug(label)}`
+    : kind === "login"
+      ? `login.${slug(hostOf(address))}`
+      : `other.${slug(label).replaceAll(".", "-")}`;
+  const ready = value !== "" && (kind === "login" ? hostOf(address) !== "" : slug(label) !== "");
+  const done = async () => {
+    // Its note keeps who issued it and when it ends, so Kipi can say so in time. The number stays in the vault.
+    if (document) {
+      const title = `${kind === "passport" ? "Passport" : "National ID"}, ${label.trim()}`;
+      const fields = {
+        title,
+        kind,
+        issuer: label.trim(),
+        number: `secret:${name}`,
+        ...(expires && { expires }),
+      };
+      const kept = await ask(
+        "/api/notes",
+        jsonPost({ id: ulid(), type: "IdDocument", fields, text: "" }),
+        stringField("noteId"),
+      );
+      if (kept.kind !== "ok") toast.error("The number is saved. Kipi couldn't keep when it expires.");
+    }
+    toast.success("Saved");
     setValue("");
-    setDomain("");
+    setLabel("");
+    setAddress("");
+    setExpires("");
     setPolicy("ask");
     onSaved();
   };
-  const { asked, error, save, approve, cancel } = useSave(done);
+  const { asked, error, save, approve, cancel } = useSave(() => void done());
+  const field = (
+    key: string,
+    words: string,
+    text: string,
+    set: (text: string) => void,
+    more: InputHTMLAttributes<HTMLInputElement> = {},
+  ) => (
+    <>
+      <label htmlFor={`${id}-${key}`}>{words}</label>
+      <input
+        id={`${id}-${key}`}
+        value={text}
+        autoComplete="off"
+        onChange={(event) => set(event.currentTarget.value)}
+        {...more}
+      />
+    </>
+  );
   return (
     <form
       className="new-secret"
       onSubmit={(event) => {
         event.preventDefault();
-        void save({ name: name.trim(), value, domain: domain.trim() === "" ? null : domain, policy });
+        const site = address.trim();
+        void save({
+          name,
+          value,
+          domain: document || site === "" ? null : /^https?:/.test(site) ? site : `https://${site}`,
+          policy,
+        });
       }}
     >
-      <h2>Save one</h2>
-      <label htmlFor={`${id}-name`}>Name</label>
-      <input
-        id={`${id}-name`}
-        value={name}
-        placeholder="portal.tum"
-        required
-        autoComplete="off"
-        onChange={(event) => setName(event.currentTarget.value)}
-      />
-      <label htmlFor={`${id}-value`}>Value</label>
-      <input
-        id={`${id}-value`}
-        type="password"
-        value={value}
-        required
-        autoComplete="off"
-        onChange={(event) => setValue(event.currentTarget.value)}
-      />
-      <label htmlFor={`${id}-domain`}>Address</label>
-      <input
-        id={`${id}-domain`}
-        value={domain}
-        placeholder="https://campus.tum.de/login"
-        onChange={(event) => setDomain(event.currentTarget.value)}
-      />
-      <label htmlFor={`${id}-policy`}>When</label>
-      <PolicySelect id={`${id}-policy`} value={policy} onChange={setPolicy} />
+      <h2>What do you want to save?</h2>
+      <div className="secret-kinds" role="group" aria-label="What it is">
+        {KINDS.map((one) => (
+          <button
+            key={one.id}
+            type="button"
+            aria-pressed={one.id === kind}
+            className={one.id === kind ? "primary" : undefined}
+            onClick={() => setKind(one.id)}
+          >
+            {one.label}
+          </button>
+        ))}
+      </div>
+      {document && (
+        <>
+          {field("number", kind === "passport" ? "Passport number" : "ID number", value, setValue)}
+          {field("issuer", "Country that issued it", label, setLabel, { placeholder: "e.g. Bangladesh" })}
+          {field("expires", "Expires (optional)", expires, setExpires, { type: "date" })}
+        </>
+      )}
+      {kind === "login" && (
+        <>
+          {field("site", "Website", address, setAddress, {
+            placeholder: "e.g. campus.tum.de",
+            inputMode: "url",
+          })}
+          {field("password", "Password", value, setValue, { type: "password", autoComplete: "new-password" })}
+        </>
+      )}
+      {kind === "other" && (
+        <>
+          {field("what", "What is it?", label, setLabel, { placeholder: "e.g. Student number" })}
+          {field("value", "What to keep", value, setValue, {
+            type: "password",
+            autoComplete: "new-password",
+          })}
+          {field("where", "Website it's for (optional)", address, setAddress, { inputMode: "url" })}
+        </>
+      )}
+      <details>
+        <summary>When it fills in a form</summary>
+        <label htmlFor={`${id}-policy`} className="sr-only">
+          When it fills in a form
+        </label>
+        <PolicySelect id={`${id}-policy`} value={policy} onChange={setPolicy} />
+      </details>
+      {policy === "ask" && <p className="muted">Kipi asks for your passkey each time it fills it in.</p>}
+      {ready && taken.includes(name) && (
+        <p className="warn">This takes the place of the one saved as {name}.</p>
+      )}
       <div className="actions">
-        <button type="submit" className="primary" disabled={!name.trim() || !value}>
+        <button type="submit" className="primary" disabled={!ready}>
           Save it
         </button>
       </div>
@@ -238,7 +355,7 @@ export function Secrets() {
     void listSecrets().then((listed) => setSecrets(listed ?? null));
   }, []);
   useEffect(reload, [reload]);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(useSearch({ strict: false }).add === true);
   const [list] = useAutoAnimate<HTMLUListElement>(LIST);
   const saved = () => {
     setAdding(false);
@@ -273,7 +390,7 @@ export function Secrets() {
             </ul>
           )}
           {secrets.length === 0 || adding ? (
-            <NewSecret onSaved={saved} />
+            <NewSecret taken={secrets.map((secret) => secret.name)} onSaved={saved} />
           ) : (
             <p className="more-secrets">
               <button type="button" onClick={() => setAdding(true)}>
