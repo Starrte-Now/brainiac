@@ -106,7 +106,7 @@ const places = (container: Element) =>
         `${at.getAttribute("href") ?? at.getAttribute("aria-label")} ${[box.x, box.y, box.width, box.height].map(Math.round).join(" ")}`,
     )
     // The account and the way to the team come with the app. Their room is kept for them.
-    .filter((place) => !/^(?:\/account|Something off)/.test(place));
+    .filter((place) => !/^(?:\/settings|Something off)/.test(place));
 
 it.each([
   { on: "a desktop", width: 1200 },

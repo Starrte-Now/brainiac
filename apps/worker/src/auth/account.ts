@@ -240,12 +240,6 @@ ${fold(
 <p id="copy-status" class="note" role="status"></p>
 <p class="note">It shows up here after its first call, so ask it to run Kipi describe. Then <a id="reload-connections" href="/account#connection-permissions">reload</a> and choose its notes. It sees nothing until you do.</p></div>`;
 
-/** The person's own choices about their emails (base.ts `emails`). */
-export interface EmailSection {
-  readonly reminders: boolean;
-  readonly questions: boolean;
-}
-
 export interface Account {
   /** Whose page it is, which every change it sends names. */
   readonly user?: string | undefined;
@@ -256,7 +250,6 @@ export interface Account {
   readonly github?: GithubSection | undefined;
   readonly orcid?: OrcidSection | undefined;
   readonly plan?: PlanSection | undefined;
-  readonly emails?: EmailSection | undefined;
   readonly sharing?: SharingSection | undefined;
   readonly usage?: UsageSection | undefined;
   readonly inCompany?: boolean;
@@ -384,7 +377,6 @@ export function accountPage({
   github,
   orcid,
   plan,
-  emails,
   sharing,
   usage,
   inCompany = false,
@@ -405,22 +397,7 @@ ${section(
   `${row("Signed in as", email ? escape(email) : "You", '<button type="button" class="quiet" id="manage">Manage sign-in</button>', "Email, Google and where you’re signed in")}${passkeyRow(passkeys)}${plan ? planRow(plan) : ""}`,
   "you",
 )}
-${section(
-  "Background",
-  `<fieldset class="background"><legend>Easy on your eyes, on this device.</legend>
-<label><input type="radio" name="background" value="black"><i aria-hidden="true"></i>Black</label>
-<label><input type="radio" name="background" value="white"><i aria-hidden="true"></i>Cream</label>
-<label><input type="radio" name="background" value="device"><i aria-hidden="true"></i>Like my device</label></fieldset>`,
-  "background",
-)}
 ${section("Brings things in", `${github ? githubRows(github) : ""}${orcid ? orcidRow(orcid) : ""}`, "connectors")}
-${section(
-  "Emails to you",
-  emails
-    ? `${row("Expiry reminders", "", toggle(emails.reminders, "Expiry reminders", 'data-email="reminders"'), "Before a passport, score or other item expires")}${row("Weekly questions", "", toggle(emails.questions, "Weekly questions", 'data-email="questions"'), "On Mondays, while questions wait")}`
-    : "",
-  "emails",
-)}
 ${section("Shared with the Kipi team", `${sharing ? sharingRow(sharing) : ""}${usage ? usageRow(usage) : ""}`, "sharing")}
 <button type="button" class="quiet" id="sign-out">Sign out</button></div>`,
   });

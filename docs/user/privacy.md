@@ -20,7 +20,7 @@ Open the note and choose **Make sensitive** or **Make normal** under **Privacy**
 
 ### Secrets
 
-Save portal logins and numbers on the **Secrets** page, which never shows a value. Notes refer to a secret by name. A value leaves the vault only into a form on its saved domain when you press **Fill** in the [browser extension](./extension.md), or, for an ID number saved without a domain, into a site your passkey approves, or into an agent's answer when you allowed direct reads for that agent ([Connect an agent](./connect-an-agent.md#sensitive-notes-and-direct-reads)). An identity number that an ID document note names shows only its last 3 characters, and each read is logged by name.
+Save portal logins and numbers under **Settings → Secrets**, which never shows a value. Notes refer to a secret by name. A value leaves the vault only into a form on its saved domain when you press **Fill** in the [browser extension](./extension.md), or, for an ID number saved without a domain, into a site your passkey approves, or into an agent's answer when you allowed direct reads for that agent ([Connect an agent](./connect-an-agent.md#sensitive-notes-and-direct-reads)). An identity number that an ID document note names shows only its last 3 characters, and each read is logged by name.
 
 ### Files and scans
 
@@ -56,7 +56,7 @@ Agents, tokens, settings notes, and chat clients can only link you to the approv
 
 ## Several accounts on one browser
 
-Your initial in the corner says whose record is open. Press it for **Add another account**, **Account settings** and **Sign out**. With two or more, your name shows beside it.
+Your initial in the corner says whose record is open. Press it for **Add another account**, **Settings** and **Sign out**. With two or more, your name shows beside it.
 
 - **Switching** opens the other record right away. Your other Kipi tabs move to it too, so none saves to the wrong one.
 - **Changes that weren't sent yet** stay on this device and go out when you switch back.
@@ -74,7 +74,7 @@ Your initial in the corner says whose record is open. Press it for **Add another
 
 ## Back up and restore
 
-**Backup**, in the **Folders** menu, downloads your whole record as one zip. It asks for your passkey each time.
+**Backup**, in **Settings**, downloads your whole record as one zip. It asks for your passkey each time.
 
 - **Inside**: Every note as markdown, the versions Kipi still has of each (the last **30 days**), what's in Recently deleted, your types and settings, what you checked, and every file as you uploaded it, passports and scans included.
 - **Not inside**: The values of saved passwords and ID numbers (their names are listed), what your agents and laptops may do, and suggestions still waiting in **Proposals**. A file Kipi can't find in its storage is named in `README.txt`.

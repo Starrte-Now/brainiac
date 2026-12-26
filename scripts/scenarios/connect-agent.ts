@@ -9,12 +9,9 @@ export default {
       name: "agent setup stays reachable after onboarding is dismissed",
       run: async (page) => {
         await page.getByRole("button", { name: "Hide getting started" }).click();
-        await page.getByRole("button", { name: "Folders", exact: true }).click();
-        await page.getByRole("button", { name: "Getting started", exact: true }).waitFor();
-        await page
-          .locator(".deleted-link")
-          .and(page.getByRole("link", { name: "Connect an agent", exact: true }))
-          .click();
+        await page.getByRole("link", { name: "Settings", exact: true }).click();
+        await page.getByRole("button", { name: /^Getting started/ }).waitFor();
+        await page.getByRole("link", { name: /^AI access/ }).click();
         await page.getByRole("heading", { name: "Connect an agent", exact: true }).waitFor();
         await page.getByRole("heading", { name: "No agent can open your record yet." }).waitFor();
       },
@@ -107,9 +104,8 @@ export default {
       run: async (page, { agent }) => {
         const overview = new URL("/", page.url()).href;
         const account = page.url();
-        await page.goto(overview);
-        await page.getByRole("button", { name: "Folders", exact: true }).click();
-        await page.getByRole("button", { name: "Getting started", exact: true }).click();
+        await page.goto(new URL("/settings", overview).href);
+        await page.getByRole("button", { name: /^Getting started/ }).click();
         await page.getByText("Waiting for a successful read.").waitFor();
         const result = await agent.call("describe", {});
         if (!result.ok) throw new Error(result.error);

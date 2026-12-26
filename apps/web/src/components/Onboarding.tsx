@@ -1,31 +1,14 @@
 import type { Item } from "@kipi/core";
 import NumberFlow from "@number-flow/react";
-import {
-  CaretRight,
-  ChatText,
-  Compass,
-  FileArrowUp,
-  ListChecks,
-  PlugsConnected,
-  SealCheck,
-} from "@phosphor-icons/react";
+import { CaretRight, ChatText, Compass, FileArrowUp, PlugsConnected, SealCheck } from "@phosphor-icons/react";
 import type { Icon } from "@phosphor-icons/react";
-import { Link, useLocation, useNavigate } from "@tanstack/react-router";
-import { toast } from "../toast.tsx";
+import { Link, useLocation } from "@tanstack/react-router";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { calm, GLIDE } from "../motion.ts";
-import {
-  reopenChecklist,
-  save,
-  setLive,
-  startTour,
-  tourOpen,
-  stepsOf,
-  useOnboarding,
-} from "../onboarding.ts";
+import { save, setLive, startTour, tourOpen, stepsOf, useOnboarding } from "../onboarding.ts";
 import type { Activity, Step, StepId } from "../onboarding.ts";
 import { ask } from "../ask.ts";
 import { activityOf } from "../decode.ts";
@@ -235,10 +218,10 @@ function Task({
   );
 }
 
-/** Hidden, it waits under Folders. Dismissed, it's gone until someone looks for it. */
-function putAway(how: { readonly hidden: true } | { readonly dismissed: true }) {
-  flushSync(() => save((s) => ({ ...s, ...how })));
-  (document.querySelector<HTMLElement>(".checklist-chip:not([inert] *)") ?? targetOf("find"))?.focus();
+/** Settings always has the way back to it. */
+function putAway() {
+  flushSync(() => save((s) => ({ ...s, hidden: true })));
+  targetOf("find")?.focus();
 }
 
 export function Checklist({
@@ -316,30 +299,14 @@ export function Checklist({
             <span className="checklist-count">
               <NumberFlow value={count} /> of {required.length}
             </span>
-            {!all && (
-              <button
-                type="button"
-                className="ghost"
-                aria-label="Hide getting started"
-                title="Keep it under Folders"
-                onClick={() => putAway({ hidden: true })}
-              >
-                Hide
-              </button>
-            )}
             <button
               type="button"
               className="ghost"
-              aria-label="Remove getting started"
-              onClick={() => {
-                putAway({ dismissed: true });
-                toast.success("Guide removed", {
-                  duration: 6000,
-                  action: { label: "Undo", onClick: reopenChecklist },
-                });
-              }}
+              aria-label="Hide getting started"
+              title="Settings can show it again"
+              onClick={putAway}
             >
-              Remove
+              Hide
             </button>
           </header>
           <div className="checklist-bar" aria-hidden>
@@ -351,28 +318,6 @@ export function Checklist({
         </section>
       </div>
     </div>
-  );
-}
-
-export function ChecklistChip({ onOpen }: { readonly onOpen: () => void }) {
-  const { saved } = useOnboarding();
-  const navigate = useNavigate();
-  if (!saved.hidden || saved.dismissed) return null;
-  return (
-    <button
-      type="button"
-      className="checklist-chip"
-      onClick={() => {
-        flushSync(() => save((s) => ({ ...s, hidden: false })));
-        onOpen();
-        void navigate({ to: "/" }).then(() =>
-          document.querySelector<HTMLElement>('[data-tour="checklist"] header button')?.focus(),
-        );
-      }}
-    >
-      <ListChecks size={16} aria-hidden />
-      Getting started
-    </button>
   );
 }
 

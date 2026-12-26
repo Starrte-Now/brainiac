@@ -47,7 +47,8 @@ const PLACES = [
 ] as const;
 const FIND =
   "M232.49,215.51,185,168a92.12,92.12,0,1,0-17,17l47.53,47.54a12,12,0,0,0,17-17ZM44,112a68,68,0,1,1,68,68A68.07,68.07,0,0,1,44,112Z";
-const HEADER = `<nav aria-label="Main">${PLACES.map(({ to, label }) => `<a href="${to}">${label}</a>`).join("")}</nav><a class="me" href="/account" aria-current="page">Account</a>`;
+const HEADER = `<nav aria-label="Main">${PLACES.map(({ to, label }) => `<a href="${to}">${label}</a>`).join("")}</nav>`;
+const BACK = `<a class="back" href="/settings">${icon("M165.66,202.34a8,8,0,0,1-11.32,11.32l-80-80a8,8,0,0,1,0-11.32l80-80a8,8,0,0,1,11.32,11.32L91.31,128Z")}Settings</a>`;
 const TABS = `<nav class="tabs" aria-label="Main, at the bottom"><div>${PLACES.map(({ to, label, icon: path }) => `<a href="${to}">${icon(path)}${label}</a>`).join("")}</div><a class="find" href="/#find" aria-label="Find">${icon(FIND)}</a></nav>`;
 
 interface Page {
@@ -57,7 +58,7 @@ interface Page {
   readonly head?: string;
   readonly heading?: string;
   readonly styles?: string;
-  /** Signed in, so the site's places are in the bar. */
+  /** Signed in, so the site's places are in the bar, and Settings is the way back. */
   readonly places?: boolean;
 }
 
@@ -81,9 +82,10 @@ body{margin:0;min-height:100dvh;display:flex;flex-direction:column;font:16px/1.5
 [data-theme=white] body{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .27 0 0 0 0 .12 0 0 0 .055 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E")}
 header,footer{display:flex;align-items:center;padding:12px max(24px,50% - 656px)}
 header a{display:flex;align-items:center;gap:9px;min-height:44px;font:600 20px var(--display);letter-spacing:-.03em;color:inherit;text-decoration:none}header svg{width:30px;height:30px}
-header nav{display:flex;margin-left:10px}header :is(nav a,.me){padding:0 15px;border-radius:99px;font:500 16px "Funnel Sans Variable",system-ui,sans-serif;letter-spacing:0;color:var(--muted)}header :is(nav a:hover,.me){color:var(--fg)}header .me{margin-left:auto;background:var(--input)}
+header nav{display:flex;margin-left:10px}header nav a{padding:0 15px;border-radius:99px;font:500 16px "Funnel Sans Variable",system-ui,sans-serif;letter-spacing:0;color:var(--muted)}header nav a:hover{color:var(--fg)}
 main{width:100%;max-width:calc(36rem + 32px);margin:clamp(1.5rem,8vh,6rem) auto 4rem;padding:0 16px}
 footer{margin-top:auto;justify-content:flex-end;font-size:15px}footer a{color:var(--faint);text-decoration:none}
+main>.back{display:inline-flex;align-items:center;gap:6px;min-height:44px;margin-bottom:10px;color:var(--muted);font-weight:500;text-decoration:none}main>.back:hover{color:var(--fg)}.back svg{width:16px;height:16px}
 h1{font:600 clamp(42px,6vw,76px)/.98 var(--display);letter-spacing:-.045em;text-wrap:balance;margin:0 0 34px}h1 span{display:block}
 h2{font-size:22px;font-weight:600;letter-spacing:-.015em;margin:0 0 8px}a{color:var(--accent)}:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 form,section{margin:0 0 2.2rem}label{display:block;font-size:15px;font-weight:500;color:var(--muted)}
@@ -113,7 +115,7 @@ details{padding:.5rem 0;border-bottom:1px solid var(--line)}summary{min-height:4
 @media (max-width:359px){.tabs div a{font-size:11px}}
 @media (max-width:600px){header,footer{padding:16px}main{margin-top:2.25rem}}@media (prefers-reduced-motion:reduce){button,summary::before{transition:none}main>*,main>#error:not(:empty){animation:fade .18s ease backwards}}
 ${styles}</style></head><body><header><a href="/">${MARK}Kipi</a>${places ? HEADER : ""}</header>
-<main><h1>${heading}</h1>${body}<p id="error" role="alert"></p></main>
+<main>${places ? BACK : ""}<h1>${heading}</h1>${body}<p id="error" role="alert"></p></main>
 <footer><a href="https://github.com/Starrte-Now/kipi">GitHub</a></footer>${places ? TABS : ""}
 <script src="/auth.js"></script>
 <script>

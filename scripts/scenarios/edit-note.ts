@@ -104,18 +104,18 @@ export default {
       },
     },
     {
-      name: "the background she picks stays on her account page, a page that isn't there and the app",
+      name: "the background she picks in Settings stays on every page",
       run: async (page) => {
         const background = () => page.evaluate("getComputedStyle(document.body).backgroundColor");
-        await page.goto(new URL("/account", page.url()).toString());
-        await page.getByRole("radio", { name: "Cream" }).check({ force: true });
+        await page.goto(new URL("/settings", page.url()).toString());
+        await page.getByRole("radio", { name: "Cream" }).click();
         const cream = await background();
-        for (const path of ["/", "/no-such-page", "/account"]) {
+        for (const path of ["/", "/no-such-page", "/account", "/settings"]) {
           await page.goto(new URL(path, page.url()).toString());
           await page.getByRole("heading", { level: 1 }).waitFor();
           if ((await background()) !== cream) throw new Error(`${path} lost the background she picked`);
         }
-        await page.getByRole("radio", { name: "Black" }).check({ force: true });
+        await page.getByRole("radio", { name: "Black" }).click();
         if ((await background()) !== "rgb(0, 0, 0)")
           throw new Error("the background didn't go back to black");
       },

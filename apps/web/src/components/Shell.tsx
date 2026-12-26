@@ -1,14 +1,4 @@
-import {
-  Archive,
-  Keyboard,
-  EnvelopeSimple,
-  Key,
-  MagnifyingGlass,
-  PlugsConnected,
-  SidebarSimple,
-  Trash,
-  X,
-} from "@phosphor-icons/react";
+import { MagnifyingGlass, SidebarSimple, X } from "@phosphor-icons/react";
 import { Link, useLocation, useMatch, useMatches, useRouter } from "@tanstack/react-router";
 import type { AnyRoute } from "@tanstack/react-router";
 import { Toasts } from "../toast.tsx";
@@ -32,14 +22,14 @@ import { viewed } from "../usage.ts";
 import { AddingDock, DropAnywhere } from "./AddFile.tsx";
 import { CompanyPlaces, CompanySide } from "./CompanySide.tsx";
 import { Accounts } from "./Accounts.tsx";
-import { Background } from "./Background.tsx";
 import { Feedback } from "./Feedback.tsx";
 import { Files } from "./Files.tsx";
 import { HotkeysHelp } from "./Hotkeys.tsx";
 import { Mark } from "./Mark.tsx";
-import { ChecklistChip, Tour } from "./Onboarding.tsx";
+import { Tour } from "./Onboarding.tsx";
 import { Palette } from "./Palette.tsx";
 import { Say } from "./Say.tsx";
+import { IN_SETTINGS, SettingsBack } from "./Settings.tsx";
 import { Tree } from "./Tree.tsx";
 import { NeedsPlace, WaitsNav } from "./Waits.tsx";
 
@@ -54,7 +44,7 @@ const DECIDING = /^\/(?:today|review|values|questions|proposals|approvals)/;
 
 /** Home is the data. Notes and what's behind them sit under it. */
 const placeOf = (pathname: string) =>
-  /^\/(?:$|n\/|deleted|backup)/.test(pathname)
+  /^\/(?:$|n\/)/.test(pathname)
     ? "/"
     : pathname === "/diary"
       ? "/diary"
@@ -239,41 +229,6 @@ export function Shell({ children }: { readonly children: ReactNode }) {
       <Tree notes={notesOf(client)} files={files} selected={note ?? beside} onOpen={() => setDrawer(false)} />
       <Files files={files} selected={fileId} onOpen={() => setDrawer(false)} />
       <CompanySide onOpen={() => setDrawer(false)} />
-      <div className="side-links">
-        <Link className="deleted-link" to="/deleted" onClick={() => setDrawer(false)}>
-          <Trash size={15} aria-hidden />
-          Recently deleted
-        </Link>
-        <Link className="deleted-link" to="/secrets" onClick={() => setDrawer(false)}>
-          <Key size={15} aria-hidden />
-          Secrets
-        </Link>
-        <Link className="deleted-link" to="/emails" onClick={() => setDrawer(false)}>
-          <EnvelopeSimple size={15} aria-hidden />
-          Emails
-        </Link>
-        <Link className="deleted-link" to="/backup" onClick={() => setDrawer(false)}>
-          <Archive size={15} aria-hidden />
-          Backup
-        </Link>
-        <a className="deleted-link" href="/account#connect-agent">
-          <PlugsConnected size={15} aria-hidden />
-          Connect an agent
-        </a>
-        <button
-          type="button"
-          className="deleted-link keys-link"
-          onClick={() => {
-            setDrawer(false);
-            setHelp(true);
-          }}
-        >
-          <Keyboard size={15} aria-hidden />
-          Keyboard shortcuts
-        </button>
-      </div>
-      <Background />
-      <ChecklistChip onOpen={() => setDrawer(false)} />
     </>
   );
   return (
@@ -331,6 +286,7 @@ export function Shell({ children }: { readonly children: ReactNode }) {
         </Drawer>
         <main ref={main} className="main">
           {DECIDING.test(own) && <WaitsNav />}
+          {IN_SETTINGS.test(own) && <SettingsBack />}
           {children}
         </main>
         <nav className="tabs" data-tour="nav" aria-label="Main, at the bottom">

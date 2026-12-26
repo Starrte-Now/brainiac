@@ -237,7 +237,7 @@ export const firstProject = {
         await page.getByText(/The same client fetched/).waitFor();
         await page.getByRole("button", { name: "Ask in a fresh chat", exact: true }).waitFor();
         await page.getByRole("button", { name: "Answer and citation match" }).click();
-        await page.getByRole("button", { name: "Remove getting started" }).waitFor();
+        await page.getByRole("button", { name: "Hide getting started" }).waitFor();
         await page.getByRole("button", { name: "Ask in a fresh chat (done)" }).click();
         await page.getByRole("button", { name: "Undo confirmation" }).click();
       },

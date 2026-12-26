@@ -226,6 +226,7 @@ select:focus {
   width: 23px;
   height: 23px;
 }
+.bar .account[aria-current="page"],
 .bar :is(.account, .feedback-button):hover {
   color: var(--fg);
   background: none;
@@ -966,12 +967,14 @@ select:focus {
 .proposals,
 .secrets,
 .emails,
+.settings,
 .recently-deleted,
 .backup {
   max-width: 820px;
   padding: 0 0 80px;
 }
-:is(.questions, .approvals, .proposals, .secrets, .emails, .recently-deleted, .backup) > .pane-head {
+:is(.questions, .approvals, .proposals, .secrets, .emails, .settings, .recently-deleted, .backup)
+  > .pane-head {
   padding-inline: 16px;
 }
 .review.done .row {
@@ -1385,7 +1388,7 @@ button.line:not(.switch, .primary, .ghost, .image):hover {
   color: var(--fg-muted);
 }
 @media (hover: none) {
-  .keys-link {
+  .settings-keys {
     display: none;
   }
 }
@@ -2047,6 +2050,63 @@ button.danger:hover {
 }
 
 /* Settings in rows */
+.main > .back {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto 10px;
+  padding-inline: 16px;
+}
+.settings {
+  margin: 0 auto;
+}
+.settings ul {
+  margin: 18px 16px 0;
+  padding: 0;
+  list-style: none;
+}
+.settings li + li {
+  border-top: 1px solid var(--border);
+}
+.settings li > :is(a, button) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-height: 76px;
+  padding: 12px 0;
+  border-radius: 0;
+  background: none;
+  color: var(--fg);
+  text-align: left;
+  text-decoration: none;
+}
+.settings li :is(strong, .background > span) {
+  color: var(--fg);
+  font: 600 20px / 1.3 var(--font);
+  letter-spacing: -0.01em;
+}
+.settings li small {
+  display: block;
+  color: var(--fg-muted);
+  font: 400 16px / 1.45 var(--font);
+}
+.settings li svg {
+  flex: none;
+  color: var(--fg-faint);
+  transition: translate var(--base) var(--ease);
+}
+.settings .background {
+  min-height: 76px;
+  padding: 0;
+  border: 0;
+}
+@media (hover: hover) {
+  .settings li > :is(a, button):hover svg {
+    color: var(--fg);
+    translate: 3px 0;
+  }
+}
 .emails li {
   align-items: center;
   padding: 20px 0;
@@ -2161,12 +2221,6 @@ button.danger:hover {
 }
 .drawer .files {
   border-color: var(--border);
-}
-.drawer .deleted-link {
-  min-height: 46px;
-  padding: 0 14px;
-  border-radius: 12px;
-  font-size: 16px;
 }
 
 .companies {
@@ -3980,7 +4034,8 @@ button.shelved-open:hover:not(.primary) {
   margin-top: 16px;
 }
 /* A note leads back to the kind it is listed under. */
-.note .pane-head .back {
+.note .pane-head .back,
+.main > .back {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -3989,12 +4044,9 @@ button.shelved-open:hover:not(.primary) {
   font-weight: 500;
   text-decoration: none;
 }
-.note .pane-head .back:hover {
+.note .pane-head .back:hover,
+.main > .back:hover {
   color: var(--fg);
-}
-.deleted-link[aria-current] {
-  color: var(--fg);
-  background: var(--bg-raised);
 }
 
 /* Data: a little of each kind, or all of one */
@@ -4951,26 +5003,6 @@ button.shelved-open:hover:not(.primary) {
   min-height: 40px;
   margin: 0;
   padding: 0 8px;
-}
-.drawer .side-links {
-  flex: none;
-  display: grid;
-  grid-template-columns: auto auto;
-  gap: 0 2px;
-  white-space: nowrap;
-  padding: 4px 6px;
-}
-.drawer .deleted-link {
-  min-height: 42px;
-  padding: 0 8px;
-}
-/* One of these opens a window and isn't a link. It looks like the others all the same. */
-.drawer button.deleted-link:not(.switch, .primary, .ghost, .image):not(:hover) {
-  background: none;
-}
-.drawer button.deleted-link {
-  justify-content: flex-start;
-  font-weight: inherit;
 }
 
 /* An offer of help never sits on the way out: it stays above whatever is at the foot of a page. */
