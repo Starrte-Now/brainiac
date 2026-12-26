@@ -1218,6 +1218,21 @@ button.line:not(.switch, .primary, .ghost, .image):hover {
   font: 600 29px / 1 var(--display);
   letter-spacing: -0.04em;
 }
+.palette .copy-value {
+  flex: none;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 99px;
+  background: none;
+  color: var(--fg-muted);
+  font-size: var(--small);
+}
+.palette .copy-value:hover,
+.palette [data-highlighted] .copy-value {
+  background: var(--bg-hover);
+  color: var(--fg);
+}
 .palette-chips {
   display: flex;
   flex-wrap: wrap;

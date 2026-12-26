@@ -45,7 +45,7 @@ const mockRecord = (...notes: ReadonlyArray<typeof IELTS_2025>) => {
   return client;
 };
 
-it("opens on the search, and the keyboard alone picks a note, opens it or copies its score", async () => {
+it("opens on the search, and the keyboard alone picks a note, copies its score or opens it", async () => {
   mockRecord(IELTS_2025, IELTS_2026);
   const onOpenChange = vi.fn();
   await using screen = await render(<Palette open onOpenChange={onOpenChange} onKeys={vi.fn()} />);
@@ -60,12 +60,30 @@ it("opens on the search, and the keyboard alone picks a note, opens it or copies
     .toHaveAttribute("aria-selected", "true");
   const copied = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
   onTestFinished(() => copied.mockRestore());
-  await userEvent.keyboard("{Enter}");
+  await userEvent.keyboard("{Meta>}c{/Meta}");
   expect(copied).toHaveBeenCalledWith("8.0");
+  expect(onOpenChange).not.toHaveBeenCalled();
   expect(screen.router.state.location.pathname).toBe("/");
-  await userEvent.keyboard("{Meta>}{Enter}{/Meta}");
+  await userEvent.keyboard("{Enter}");
   await vi.waitFor(() => expect(screen.router.state.location.pathname).toBe(`/n/${IELTS_2026.id}`));
   expect(onOpenChange).toHaveBeenCalledWith(false);
+  expect(copied).toHaveBeenCalledOnce();
+});
+
+it("Enter opens the first note as typed, and Copy copies its score without opening it", async () => {
+  mockRecord(IELTS_2026);
+  const onOpenChange = vi.fn();
+  await using screen = await render(<Palette open onOpenChange={onOpenChange} onKeys={vi.fn()} />);
+  await userEvent.keyboard("ielts");
+  const copied = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+  onTestFinished(() => copied.mockRestore());
+  await page.getByText("Copy", { exact: true }).click();
+  expect(copied).toHaveBeenCalledWith("8.0");
+  expect(onOpenChange).not.toHaveBeenCalled();
+  await expect.element(page.getByRole("combobox", { name: "Find anything" })).toHaveFocus();
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => expect(screen.router.state.location.pathname).toBe(`/n/${IELTS_2026.id}`));
+  expect(copied).toHaveBeenCalledOnce();
 });
 
 it("hides stored Question notes from the palette and tree while keeping ordinary notes and the Questions page", async () => {
