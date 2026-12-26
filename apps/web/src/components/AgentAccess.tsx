@@ -32,8 +32,8 @@ async function post(path: string, body: object) {
 
 function Section({ children }: { readonly children?: React.ReactNode }) {
   return (
-    <section className="fields" aria-label="Your Claude">
-      <h2>Your Claude</h2>
+    <section className="fields" aria-label="Your AI">
+      <h2>Your AI</h2>
       {children}
     </section>
   );
@@ -77,7 +77,17 @@ function Steps({
   );
 }
 
-export function AgentAccess({ noteId, file }: { readonly noteId: string; readonly file: FileItem }) {
+/** What an AI can do with a file, once there is one. Until then, only that one could help. */
+export function AgentAccess({
+  noteId,
+  file,
+  children,
+}: {
+  readonly noteId: string;
+  readonly file: FileItem;
+  /** What else is about an AI alone, so it waits for one too. */
+  readonly children?: React.ReactNode;
+}) {
   const { files, status } = useRecord();
   const offline = status !== "live";
   const [picked, setPicked] = useState<string>();
@@ -112,8 +122,8 @@ export function AgentAccess({ noteId, file }: { readonly noteId: string; readonl
       <Section>
         <p className="small muted">
           {offline || view === "offline"
-            ? "What your agents can reach shows once you're online."
-            : "What your agents can reach couldn't load. Reload the page to try again."}
+            ? "What your AI can reach shows once you're online."
+            : "What your AI can reach couldn't load. Reload the page to try again."}
         </p>
       </Section>
     );
@@ -161,19 +171,24 @@ export function AgentAccess({ noteId, file }: { readonly noteId: string; readonl
       {message && <p role="alert">{message}</p>}
     </>
   );
-  if (!showsConnections(view)) return <Section>{checklist}</Section>;
   if (view.connections.length === 0)
-    return (
+    return unreachable(view.reach) ? null : (
       <Section>
-        <p className="small muted">
-          No agent is connected. <a href="/account#connect-agent">Connect one</a> to hand it this file.
+        <p className="muted">
+          Claude can fill this in from the page. <a href="/account#with-claude">Connect Claude</a>
         </p>
-        {checklist}
       </Section>
+    );
+  if (!showsConnections(view))
+    return (
+      <>
+        {children}
+        <Section>{checklist}</Section>
+      </>
     );
   const picker = (
     <label htmlFor="agent-connection">
-      <span>Connection</span>
+      <span>Which one</span>
       <Pick
         id="agent-connection"
         {...(connection && { value: connection.id })}
@@ -189,71 +204,77 @@ export function AgentAccess({ noteId, file }: { readonly noteId: string; readonl
   );
   if (!connection)
     return (
-      <Section>
-        {picker}
-        <p className="small muted">
-          {unreachable(view.reach)
-            ? "Pick one to stop it seeing sensitive notes."
-            : "Pick the agent to hand this file to."}
-        </p>
-        {checklist}
-      </Section>
+      <>
+        {children}
+        <Section>
+          {picker}
+          <p className="small muted">
+            {unreachable(view.reach)
+              ? "Pick one to stop it seeing sensitive notes."
+              : "Pick the AI to hand this file to."}
+          </p>
+          {checklist}
+        </Section>
+      </>
     );
   const prompt = ready(steps, view.prompt) ? view.prompt : undefined;
   const partial = view.reach.via === "text" && !view.reach.whole;
   return (
-    <Section>
-      {picker}
-      <p className="small muted">
-        {connection.lastUsed === null
-          ? "It hasn't used your record yet."
-          : `Last used ${DAY.format(connection.lastUsed)}.`}
-      </p>
-      {checklist}
-      {connection.selected === false && <a href="/account#connection-permissions">Choose notes</a>}
-      {asked?.id === connection.id && steps.some((step) => step.action === "grant") && (
-        <div className="approval" role="status" ref={grant}>
-          <p>
-            This lets {labels.get(connection.id)} see{" "}
-            {connection.selected
-              ? "sensitive notes and eligible file text within its selection. Saved secrets stay private."
-              : `every sensitive note, ${SENSITIVE_EXAMPLES}, eligible file text and saved secret names. Direct reads of secret values stay off. A fill by name still requires you to press Fill on the saved domain.`}
-          </p>
-          <ApproveButton approve={approve} />
-        </div>
-      )}
-      {prompt && (
-        <div className="mt-2 grid gap-1.5">
-          <p className="m-0 rounded-md border border-line bg-raised p-2 font-mono text-xs break-words">
-            {prompt}
-          </p>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() =>
-                void navigator.clipboard.writeText(prompt).then(
-                  () => setCopied(true),
-                  () => setCopied(false),
-                )
-              }
-            >
-              <TextMorph {...WORDS}>{copied ? "Copied" : "Copy prompt"}</TextMorph>
-            </button>
-            <span className="small muted">
-              {partial ? "Add what you need at the end. " : ""}Names the note, not your file's name.
-            </span>
+    <>
+      {children}
+      <Section>
+        {picker}
+        <p className="small muted">
+          {connection.lastUsed === null
+            ? "It hasn't used your record yet."
+            : `Last used ${DAY.format(connection.lastUsed)}.`}
+        </p>
+        {checklist}
+        {connection.selected === false && <a href="/account#connection-permissions">Choose notes</a>}
+        {asked?.id === connection.id && steps.some((step) => step.action === "grant") && (
+          <div className="approval" role="status" ref={grant}>
+            <p>
+              This lets {labels.get(connection.id)} see{" "}
+              {connection.selected
+                ? "sensitive notes and eligible file text within its selection. Saved secrets stay private."
+                : `every sensitive note, ${SENSITIVE_EXAMPLES}, eligible file text and saved secret names. Direct reads of secret values stay off. A fill by name still requires you to press Fill on the saved domain.`}
+            </p>
+            <ApproveButton approve={approve} />
           </div>
-        </div>
-      )}
-      {connection.sensitive && (
-        <button
-          type="button"
-          className="mt-2 justify-self-start"
-          onClick={() => void allow(connection.id, false)}
-        >
-          Stop it seeing sensitive notes
-        </button>
-      )}
-    </Section>
+        )}
+        {prompt && (
+          <div className="mt-2 grid gap-1.5">
+            <p className="m-0 rounded-md border border-line bg-raised p-2 font-mono text-xs break-words">
+              {prompt}
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  void navigator.clipboard.writeText(prompt).then(
+                    () => setCopied(true),
+                    () => setCopied(false),
+                  )
+                }
+              >
+                <TextMorph {...WORDS}>{copied ? "Copied" : "Copy prompt"}</TextMorph>
+              </button>
+              <span className="small muted">
+                {partial ? "Add what you need at the end. " : ""}Names the note, not your file's name.
+              </span>
+            </div>
+          </div>
+        )}
+        {connection.sensitive && (
+          <button
+            type="button"
+            className="mt-2 justify-self-start"
+            onClick={() => void allow(connection.id, false)}
+          >
+            Stop it seeing sensitive notes
+          </button>
+        )}
+      </Section>
+    </>
   );
 }

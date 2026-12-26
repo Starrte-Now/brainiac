@@ -6,6 +6,7 @@ import { errorOf } from "../ask.ts";
 import { updateFile } from "../files.ts";
 import { guessKinds, kindLabel, opensToAgents, typedKind } from "../names.ts";
 import { useKey } from "../keys.ts";
+import { useAi } from "../offer.ts";
 import { useOnline } from "../record.ts";
 import type { FileItem } from "../record.ts";
 import { ApproveButton } from "./Approval.tsx";
@@ -14,6 +15,7 @@ import { ApproveButton } from "./Approval.tsx";
 export function WhatIsThis({ file, onDone }: { readonly file: FileItem; readonly onDone?: () => void }) {
   const online = useOnline();
   const { kinds, likely } = guessKinds(file);
+  const ai = useAi();
   const [typing, setTyping] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
@@ -45,7 +47,7 @@ export function WhatIsThis({ file, onDone }: { readonly file: FileItem; readonly
     return (
       <div className="approval" role="status">
         <p>
-          {kindLabel(asked.kind)}: agents you let see sensitive notes will be able to search its text, so this
+          {kindLabel(asked.kind)}: an AI you let see sensitive notes will be able to search its text, so this
           needs your passkey.
         </p>
         <ApproveButton
@@ -94,9 +96,10 @@ export function WhatIsThis({ file, onDone }: { readonly file: FileItem; readonly
           Something else
         </button>
       )}
-      {opensToAgents(file) && (
+      {/* Said while any AI is allowed in, and until it's known that none is. */}
+      {opensToAgents(file) && ai?.allowed !== false && (
         <p className="muted">
-          Once you say what it is, agents you let see sensitive notes can read it, unless Kipi finds something
+          Once you say what it is, an AI you let see sensitive notes can read it, unless Kipi finds something
           secret in it. A passport, an ID, a visa or a bank statement stays locked.
         </p>
       )}

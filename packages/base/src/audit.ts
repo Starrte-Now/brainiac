@@ -152,7 +152,8 @@ export function onboardingActivity(sql: Sql) {
   );
   let connected = false;
   let observed = false;
-  for (const connection of listConnections(sql)) {
+  const connections = listConnections(sql);
+  for (const connection of connections) {
     const actor = `connection:${connection.id}`;
     const reads = sql.all<{ successSeq: number; tool: string; noteIds: Json<ReadonlyArray<string>> }>(
       `SELECT successSeq, tool, noteIds FROM (
@@ -177,5 +178,11 @@ export function onboardingActivity(sql: Sql) {
     )
       observed = true;
   }
-  return { connected, observed, project: project ? { id: project.id, rev: project.rev } : null };
+  return {
+    connected,
+    // Whether anything could read the record, used or not: with nothing there, nobody needs telling what one may see.
+    allowed: connections.length > 0,
+    observed,
+    project: project ? { id: project.id, rev: project.rev } : null,
+  };
 }

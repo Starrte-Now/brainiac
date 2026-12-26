@@ -7,6 +7,7 @@ import { ask, errorOf, jsonPost } from "../ask.ts";
 import type { NotePrivacyView, PrivacyNoteRef } from "../decode.ts";
 import { privacyViewOf } from "../decode.ts";
 import { useLoad } from "../load.ts";
+import { kindName } from "../names.ts";
 import { ApproveButton, Plan } from "./Approval.tsx";
 
 export type { NotePrivacyView } from "../decode.ts";
@@ -52,10 +53,10 @@ function Reasons({ view, hasFile }: { readonly view: NotePrivacyView; readonly h
     <ul className="m-0 my-1 grid list-none gap-1 p-0 text-xs text-muted">
       {view.folder !== null && (
         <li>
-          In sensitive folder <code className="font-mono text-fg">{view.folder}/</code>.
+          It's in the sensitive folder <code className="font-mono text-fg">{view.folder}/</code>.
         </li>
       )}
-      {view.type !== null && <li>{view.type} notes are sensitive.</li>}
+      {view.type !== null && <li>Every {kindName(view.type)} is sensitive.</li>}
       {held.length > 0 && (
         <li>
           Holds {held.length === 1 ? "grade field" : "grade fields"} <Fields fields={held} />.
@@ -163,7 +164,9 @@ export function NotePrivacy({
   if (noteClass === "normal") {
     return (
       <section className="fields" aria-label="Privacy">
-        <p className="small muted">Once it's sensitive, only agents you gave sensitive access can read it.</p>
+        <p className="small muted">
+          Once it's sensitive, only you can see it, and an AI you let see sensitive notes.
+        </p>
         <button type="button" disabled={!online || busy} onClick={() => void classify("sensitive")}>
           Make sensitive
         </button>
@@ -188,6 +191,7 @@ export function NotePrivacy({
   return (
     <section className="fields" aria-label="Privacy">
       <h2>Privacy</h2>
+      <p className="muted">Sensitive: only you can see it, and an AI you let see sensitive notes.</p>
       {view && <Reasons view={view} hasFile={hasFile} />}
       {loaded === "offline" && (
         <p className="small muted">Why this note is sensitive loads when you're online.</p>

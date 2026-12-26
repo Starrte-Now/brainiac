@@ -28,6 +28,7 @@ import {
   useHanded,
 } from "../handed.ts";
 import { KIND_CHOICES, kindLabel, opensToAgents } from "../names.ts";
+import { useAi } from "../offer.ts";
 import type { GatherBy } from "../piles.ts";
 import { afterNoteChange, arriving, notesOf, refresh, useRecord, useRecordVersion } from "../record.ts";
 import { beginWalk, shelfOf } from "../shelf.ts";
@@ -275,6 +276,7 @@ export function FilesPage() {
   const locked = shelf.all.some(
     ({ file }) => (file.class === "vault" || file.class === "unclassified") && !justPicked(file.sha256),
   );
+  const ai = useAi();
   const arrived = left.length + incoming.length + withAgent.waiting.length > 0;
   const choosing = chosen && {
     chosen,
@@ -451,9 +453,9 @@ export function FilesPage() {
                 <FileSheet key={shelved.file.sha256} shelved={shelved} />
               ))}
             </ul>
-            {left.some(({ file }) => opensToAgents(file)) && (
+            {ai?.allowed !== false && left.some(({ file }) => opensToAgents(file)) && (
               <p className="muted small">
-                Once you say what one is, agents you let see sensitive notes can read it, unless Kipi finds
+                Once you say what one is, an AI you let see sensitive notes can read it, unless Kipi finds
                 something secret in it. A passport, an ID, a visa or a bank statement stays locked.
               </p>
             )}

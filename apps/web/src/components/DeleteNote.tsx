@@ -28,7 +28,10 @@ export function DeleteNote({
   label = "Delete",
   online,
   onDeleted,
+  asked,
 }: {
+  /** Asked for by something else, such as a menu, so there is no button here. */
+  readonly asked?: { readonly open: boolean; readonly onClose: () => void };
   /** Where to go once it's gone, instead of the record. */
   readonly onDeleted?: () => void;
   readonly client: SyncClient;
@@ -56,17 +59,19 @@ export function DeleteNote({
       .get(noteId)
       ?.some((change) => change.change.kind === "delete" && change.needsApproval);
 
+  const change = (open: boolean) => {
+    setConfirmation(open && remote ? { rev: remote.rev, title, ...details } : undefined);
+    if (!open) asked?.onClose();
+  };
+  if (asked?.open && !confirmation && !disabled) change(true);
   return (
-    <AlertDialog
-      open={confirmation !== undefined}
-      onOpenChange={(open) =>
-        setConfirmation(open && remote ? { rev: remote.rev, title, ...details } : undefined)
-      }
-    >
-      <AlertDialogTrigger disabled={disabled ?? false}>
-        <Trash size={18} aria-hidden />
-        {label}
-      </AlertDialogTrigger>
+    <AlertDialog open={confirmation !== undefined} onOpenChange={change}>
+      {!asked && (
+        <AlertDialogTrigger disabled={disabled ?? false}>
+          <Trash size={18} aria-hidden />
+          {label}
+        </AlertDialogTrigger>
+      )}
       <AlertDialogBackdrop className="palette-backdrop" />
       <AlertDialogContent className="dialog delete-dialog" initialFocus={() => cancel.current}>
         <AlertDialogTitle>Delete {confirmation?.title ?? title}?</AlertDialogTitle>
@@ -87,7 +92,7 @@ export function DeleteNote({
               if (!confirmation) return;
               const origin = router.state.location;
               client.delete(noteId, confirmation.rev);
-              setConfirmation(undefined);
+              change(false);
               afterNoteChange(client, noteId, "delete", () => {
                 if (router.state.location !== origin) return;
                 if (onDeleted) onDeleted();

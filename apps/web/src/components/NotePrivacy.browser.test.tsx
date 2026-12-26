@@ -164,7 +164,7 @@ it("disables Make normal until privacy details load, and lets the person retry a
   await expect.element(screen.getByRole("button", { name: "Make normal" })).toBeDisabled();
 
   await userEvent.click(screen.getByRole("button", { name: "Try again" }));
-  await expect.element(screen.getByText("Education notes are sensitive.")).toBeVisible();
+  await expect.element(screen.getByText("Every degree is sensitive.")).toBeVisible();
   await expect.element(screen.getByRole("button", { name: "Make normal" })).toBeEnabled();
 });
 

@@ -250,14 +250,14 @@ export function ShareForm({ file }: { readonly file: FileItem }) {
       <p className="small muted">
         {file.shared && file.unreadable
           ? file.unreadable === "pages"
-            ? "This PDF has no page images Kipi can hand over, so your Claude gets nothing of it. You can stop it seeing it."
-            : "No model takes this photo, so your Claude gets nothing of it. You can stop it seeing it."
+            ? "This PDF has no page images Kipi can hand over, so your AI gets nothing of it. You can stop it seeing it."
+            : "No model takes this photo, so your AI gets nothing of it. You can stop it seeing it."
           : file.shared
-            ? `You let your Claude see this ${what} itself, to file it and fill in what it shows. Only a connection that can see sensitive notes gets it.`
-            : `Your Claude can't see this ${what} itself. Let it, and a connection that can see sensitive notes can file it and fill in what it shows.`}
+            ? `You let your AI see this ${what} itself, to file it and fill in what it shows. Only one that can see sensitive notes gets it.`
+            : `Your AI can't see this ${what}. If you let it, it can fill in what the ${what} says.`}
       </p>
       <button type="button" disabled={status !== "live"} onClick={() => void toggle()}>
-        {file.shared ? "Stop your Claude seeing it" : "Let your Claude see it"}
+        {file.shared ? "Stop your AI seeing it" : "Let your AI see it"}
       </button>
       {message && <p role="alert">{message}</p>}
       {challenge && (
@@ -360,10 +360,17 @@ export function FileView({
   );
 }
 
-export function FileFacts({ file }: { readonly file: FileItem }) {
+export function FileFacts({
+  file,
+  alone = false,
+}: {
+  readonly file: FileItem;
+  /** Known to be the person's own, with no AI or laptop let in. A company's file never is: its members see it. */
+  readonly alone?: boolean;
+}) {
   return (
     <p className="file-facts">
-      {whoSees(file)} <span>{`${fileFormat(file)}, ${fileSize(file.bytes)}`}</span>
+      {whoSees(file, alone)} <span>{`${fileFormat(file)}, ${fileSize(file.bytes)}`}</span>
     </p>
   );
 }

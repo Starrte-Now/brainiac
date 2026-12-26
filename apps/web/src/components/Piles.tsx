@@ -85,23 +85,25 @@ export function Piles({
   return (
     <section aria-label="Your piles">
       {/* One file is one pile, however it's gathered. */}
-      <div ref={row} className="gather" role="group" aria-label="Gather by" hidden={files.length === 1}>
-        <span aria-hidden>Gather by</span>
-        {GATHERS.map(([value, label]) => (
-          <button
-            key={value}
-            type="button"
-            className="ghost"
-            aria-pressed={by === value}
-            onClick={() => {
-              setOpen(undefined);
-              onGather(value);
-            }}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      {files.length > 1 && (
+        <div ref={row} className="gather" role="group" aria-label="Gather by">
+          <span aria-hidden>Gather by</span>
+          {GATHERS.map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              className="ghost"
+              aria-pressed={by === value}
+              onClick={() => {
+                setOpen(undefined);
+                onGather(value);
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
       <ul className="piles">
         {piles.map((pile, index) =>
           open === pile.key ? (

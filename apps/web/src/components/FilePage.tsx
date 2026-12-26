@@ -10,6 +10,7 @@ import { fieldsOf } from "../fields.ts";
 import { useKey } from "../keys.ts";
 import { calm } from "../motion.ts";
 import { UNNAMED } from "../names.ts";
+import { useAi } from "../offer.ts";
 import { sidecarsOf, useRecord, useRecordVersion } from "../record.ts";
 import { shelfOf, walkFrom } from "../shelf.ts";
 import type { Shelved } from "../shelf.ts";
@@ -135,6 +136,7 @@ function Walk({
 
 export function FilePage({ fileId }: { readonly fileId: string }) {
   const { client, manifest, files, filesLoaded, status } = useRecord();
+  const alone = useAi()?.allowed === false;
   const navigate = useNavigate();
   const [selectedNote, setSelectedNote] = useState<string>();
   const [on, setOn] = useState<{ fileId: string; value: string }>();
@@ -195,7 +197,7 @@ export function FilePage({ fileId }: { readonly fileId: string }) {
         ) : (
           <h1>{name}</h1>
         )}
-        <FileFacts file={file} />
+        <FileFacts file={file} alone={alone} />
       </header>
       <div className="note-grid">
         <div className="note-main">

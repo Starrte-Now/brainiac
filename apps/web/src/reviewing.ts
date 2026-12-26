@@ -1,4 +1,7 @@
-import { saveReviewed } from "./record.ts";
+import { parseNote, patch, verifyOps } from "@kipi/core";
+import type { Manifest } from "@kipi/core";
+
+import { reviewBase, saveReviewed } from "./record.ts";
 import type { Reviewed } from "./record.ts";
 import { endSession, openSession, sessionFor, SESSION_ITEMS } from "./review.ts";
 
@@ -27,4 +30,29 @@ export async function saveChecked(
     return saved;
   }
   return { error: "Your review session keeps ending. Try again in a moment." };
+}
+
+/** Says everything a note shows is right, as it stands now. What it gives back puts the note as it was. */
+export async function sayRight(
+  id: string,
+  manifest: Manifest | null,
+): Promise<
+  { readonly undo: () => Promise<{ readonly error: string } | undefined> } | { readonly error: string }
+> {
+  const base = reviewBase(id);
+  if (!base) return { error: "An edit to this note is still on its way. Try again once it's saved." };
+  const saved = await saveChecked(
+    id,
+    (raw) => patch(raw, verifyOps(parseNote(raw).data, manifest, base.rev, Date.now())),
+    base,
+    [],
+  );
+  if (saved && "error" in saved) return saved;
+  return {
+    undo: async () => {
+      if (!saved) return undefined;
+      const undone = await saveChecked(id, () => base.raw, saved, []);
+      return undone && "error" in undone ? undone : undefined;
+    },
+  };
 }

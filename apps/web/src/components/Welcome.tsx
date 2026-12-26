@@ -1,11 +1,7 @@
 import { Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 
-import { ask } from "../ask.ts";
-import { activityOf } from "../decode.ts";
-import { useLoad } from "../load.ts";
-import { putOff, usePutOff } from "../offer.ts";
-import { useRecord } from "../record.ts";
+import { putOff, useAi, usePutOff } from "../offer.ts";
 import { track } from "../usage.ts";
 import { AddFile } from "./AddFile.tsx";
 import { Clear } from "./Clear.tsx";
@@ -32,31 +28,9 @@ export function Welcome() {
   );
 }
 
-/** Whether any AI has read the record, asked again when someone comes back from connecting one. Undefined until known. */
-function useConnected(): boolean | undefined {
-  const { status, client } = useRecord();
-  const [request, again] = useState(0);
-  const online = status === "live";
-  const activity = useLoad(
-    online ? `${request}:${client?.state.cursor}` : undefined,
-    async (signal) => {
-      const answer = await ask("/api/onboarding", { signal }, activityOf);
-      return answer.kind === "ok" ? answer.value : undefined;
-    },
-    online ? "activity" : undefined,
-  );
-  useEffect(() => {
-    if (!online) return;
-    const refresh = () => again((n) => n + 1);
-    addEventListener("focus", refresh);
-    return () => removeEventListener("focus", refresh);
-  }, [online]);
-  return activity?.connected;
-}
-
 /** Offered once there is something to ask about, and gone once an AI has read it. Settings has it for good. */
 export function ConnectOffer() {
-  const connected = useConnected();
+  const connected = useAi()?.connected;
   const later = usePutOff();
   // Where setup stands, each time it moves, so the team sees where people stop.
   useEffect(() => {

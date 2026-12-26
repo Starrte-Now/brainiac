@@ -22,7 +22,7 @@ export default {
         await page.getByRole("link", { name: score }).click();
         await page.waitForURL(/\/n\//);
         await page.getByRole("heading", { level: 1, name: "IELTS Academic, November 2026" }).waitFor();
-        await page.getByText("sensitive", { exact: true }).waitFor();
+        await page.getByText("Sensitive", { exact: true }).waitFor();
       },
     },
   ],

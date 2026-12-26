@@ -193,7 +193,7 @@ function Row({
       {value !== undefined && (
         <span className={isYear(value) && score === undefined ? "when" : "value"}>{value}</span>
       )}
-      {quiet(item) ? marks && <span className="mark-icon" /> : <MarkIcon mark={item.mark} />}
+      {silent(item) ? marks && <span className="mark-icon" /> : <MarkIcon mark={item.mark} />}
       {item.mark === "checked" && !item.superseded && (
         <span className="sr-only" role="img" aria-label="Checked" />
       )}
@@ -202,10 +202,16 @@ function Row({
 }
 
 /** Checked is how things should be, so only what isn't gets a mark. */
-export const quiet = ({ mark, superseded }: Item) => superseded || mark === "checked";
+const quiet = ({ mark, superseded }: Item) => superseded || mark === "checked";
 
-export const countOf = (items: ReadonlyArray<Item>) =>
-  `${items.length}${items.every(quiet) ? " · all checked" : ""}`;
+/** Not looked at yet is no fault of a line's. How many are is said once, at the top of the page. */
+const silent = (item: Item) => quiet(item) || item.mark === "unproven";
+
+/** How far a whole list can be trusted, in words. */
+export const trustOf = (items: ReadonlyArray<Item>) => {
+  const left = items.filter((item) => !quiet(item)).length;
+  return left === 0 ? "All checked" : left === items.length ? "None checked yet" : `${left} not checked`;
+};
 
 const PREVIEW = 4;
 
@@ -257,7 +263,7 @@ export function Rows({
             about={aboutFor(item.noteId)}
             asks={asks.get(item.noteId) ?? []}
             index={index}
-            marks={!items.every(quiet)}
+            marks={!items.every(silent)}
             cameFrom={cameFrom}
             beside={beside}
             open={open}
