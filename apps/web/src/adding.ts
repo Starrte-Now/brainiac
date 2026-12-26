@@ -42,6 +42,8 @@ export interface Adder {
   readonly retry: (ids: ReadonlyArray<number>) => void;
   readonly dismiss: (ids: ReadonlyArray<number>) => void;
   readonly resume: () => void;
+  /** It is known now whose record is open, so what was added before that can go. */
+  readonly opened: () => void;
   /** Signing out: nothing more is sent, what's on its way is cut off, and nothing is remembered. */
   readonly stop: () => void;
 }
@@ -60,7 +62,7 @@ export function adder({
   send,
   has,
   online,
-  who = () => undefined,
+  who = () => "whoever is here",
   later = (run) => void setTimeout(run, AGAIN_MS),
 }: {
   readonly send: (
@@ -72,7 +74,7 @@ export function adder({
   /** Whether the record already held a file before this one was sent. */
   readonly has: (sha256: string) => boolean;
   readonly online: () => boolean;
-  /** Whose record is open now. */
+  /** Whose record is open now, or nobody's until that is known. Nothing is sent before it is. */
   readonly who?: () => string | undefined;
   readonly later?: (run: () => void) => void;
 }): Adder {
@@ -92,12 +94,15 @@ export function adder({
 
   async function run(item: Adding) {
     const { id, file } = item;
-    if (item.who !== who()) {
+    // Added as the page opened, before Kipi knew whose it was: it's for whoever that turned out to be.
+    const whose = item.who ?? who();
+    if (whose !== who()) {
       set(id, { kind: "failed", why: "Someone else signed in, so it wasn't sent.", retry: false });
       return pump();
     }
+    list = list.map((one) => (one.id === id ? { ...one, who: whose } : one));
     set(id, { kind: "sending", part: 0 });
-    const sent = await send(file, (part) => set(id, { kind: "sending", part }), stopped.signal, item.who);
+    const sent = await send(file, (part) => set(id, { kind: "sending", part }), stopped.signal, whose);
     if (stopped.signal.aborted) return;
     if (sent.kind === "added") {
       const again =
@@ -122,7 +127,7 @@ export function adder({
   }
 
   function pump() {
-    if (paused || stopped.signal.aborted) return;
+    if (paused || stopped.signal.aborted || who() === undefined) return;
     let room = AT_ONCE - list.filter(({ state }) => state.kind === "sending").length;
     for (const item of list) {
       if (room <= 0) return;
@@ -142,6 +147,7 @@ export function adder({
   return {
     list: () => list,
     paused: () => paused,
+    opened: pump,
     subscribe: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -252,6 +258,7 @@ let owner: string | undefined;
 /** Whose record this tab has open (record.ts). Another tab can sign someone else in, so the shared session won't do. */
 export const belongsTo = (user: string) => {
   owner = user;
+  adding.opened();
 };
 
 const local = new Map<string, { readonly file: File; url?: string }>();

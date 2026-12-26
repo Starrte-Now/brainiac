@@ -11,7 +11,7 @@ function held({
   has = () => false,
   online = () => true,
   who = () => "aisha",
-}: { has?: (sha: string) => boolean; online?: () => boolean; who?: () => string } = {}) {
+}: { has?: (sha: string) => boolean; online?: () => boolean; who?: () => string | undefined } = {}) {
   const waiting = new Map<string, (sent: Sent) => void>();
   const laters: Array<() => void> = [];
   const it = adder({
@@ -45,6 +45,23 @@ describe("adding many files", () => {
     await answer("d");
     expect((await done).map(({ state }) => state.kind)).toEqual(["added", "failed", "added", "added"]);
     expect(states()).toEqual({ a: "added", b: "failed", c: "added", d: "added" });
+  });
+
+  it("holds what was added as the page opened until it's known whose record it is", async () => {
+    const record: { owner?: string } = {};
+    const { it: adding, answer, sending, states } = held({ who: () => record.owner });
+    const done = adding.add([file("a"), file("b")]);
+    expect(sending()).toEqual([]);
+    expect(states()).toEqual({ a: "waiting", b: "waiting" });
+    record.owner = "aisha";
+    adding.opened();
+    expect(sending()).toEqual(["a", "b"]);
+    await answer("a");
+    await answer("b");
+    expect((await done).map(({ state, who }) => [state.kind, who])).toEqual([
+      ["added", "aisha"],
+      ["added", "aisha"],
+    ]);
   });
 
   it("never sends an empty file or one that's too large, and says which it was", async () => {
