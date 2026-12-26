@@ -2,7 +2,6 @@ import { Dialog, DialogBackdrop, DialogContent, DialogDescription, DialogTitle }
 import { X } from "@phosphor-icons/react";
 import { useState } from "react";
 
-import { tourOpen } from "../onboarding.ts";
 import { sendFeedback, useAsking } from "../usage.ts";
 
 /** The message, while the dialog is open: it mounts fresh each time, so a sent one never comes back. */
@@ -87,7 +86,7 @@ export function Feedback({
           <Message close={() => setOpen(false)} />
         </DialogContent>
       </Dialog>
-      {asking && !open && !tourOpen() && (
+      {asking && !open && (
         <div className="feedback-ask" role="status">
           <span>Did something get in your way?</span>
           <button

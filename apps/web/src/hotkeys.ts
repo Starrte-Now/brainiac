@@ -1,7 +1,6 @@
 import { useEffect, useEffectEvent } from "react";
 
 import { isShortcut } from "./keys.ts";
-import { tourOpen } from "./onboarding.ts";
 
 // The keys that work on every page. They press what is on the page already, found by how it is marked:
 // `data-key` a control with a key of its own, `data-card` the thing that control decides, `data-line` a line of a
@@ -92,7 +91,6 @@ export function useHotkeys(open: { find: () => void; folders: () => void; help: 
     }
   };
   const press = useEffectEvent((event: KeyboardEvent) => {
-    if (tourOpen()) return;
     const key = event.key.toLowerCase();
     // Out of an answer, so the keys work again. What was typed stays.
     if (key === "escape" && event.target instanceof HTMLElement && event.target.matches('[data-key="e"]'))

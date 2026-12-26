@@ -54,8 +54,8 @@ it("leaves out what isn't a problem", () => {
 
 it("counts setup by the furthest anyone got, and prints words people and agents sent", () => {
   const summary = summarize([
-    event("a", "site", "steps", { done: "tour" }),
-    event("a", "site", "steps", { done: "tour,connect" }),
+    event("a", "site", "steps", { done: "add" }),
+    event("a", "site", "steps", { done: "add,connect" }),
     event("b", "site", "steps", { done: "" }),
     event("a", "person", "feedback", { page: "/", text: "Where do scores go?" }),
     event("b", "agent", "report", {
@@ -66,10 +66,9 @@ it("counts setup by the furthest anyone got, and prints words people and agents 
       blocked: true,
     }),
   ]);
-  expect(summary.setup.slice(0, 3)).toEqual([
-    { step: "tour", people: 1, of: 2 },
+  expect(summary.setup).toEqual([
+    { step: "add", people: 1, of: 2 },
     { step: "connect", people: 1, of: 2 },
-    { step: "add", people: 0, of: 2 },
   ]);
   const text = lines(summary, 15, ({ baseId }) => baseId).join("\n");
   expect(text).toContain("a on /: Where do scores go?");

@@ -74,7 +74,7 @@ export default {
         await page.getByRole("button", { name: "Approve with your passkey" }).click();
         await page.waitForURL((url) => url.pathname === "/");
         await page.getByRole("button", { name: "Recently deleted", exact: true }).waitFor();
-        await page.getByText(/Nothing in your record yet/).waitFor();
+        await page.getByText(/Keep what every form asks for/).waitFor();
         if (await flashed.evaluate((read) => read()))
           throw new Error("The missing-note screen flashed during delete");
       },

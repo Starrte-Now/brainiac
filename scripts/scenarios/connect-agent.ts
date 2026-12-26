@@ -1,4 +1,4 @@
-import { comeBack, press } from "./press.ts";
+import { press } from "./press.ts";
 import type { Scenario } from "./scenario.ts";
 
 export default {
@@ -6,12 +6,10 @@ export default {
   agent: { level: "write", hold: "0" },
   steps: [
     {
-      name: "agent setup stays reachable after onboarding is dismissed",
+      name: "agent setup is in Settings, whatever was put off",
       run: async (page) => {
-        await page.getByRole("button", { name: "Hide getting started" }).click();
         await page.getByRole("button", { name: "Account" }).click();
         await page.getByRole("menuitem", { name: "Settings" }).click();
-        await page.getByRole("button", { name: /^Getting started/ }).waitFor();
         await page.getByRole("link", { name: /^AI access/ }).click();
         await page.getByRole("heading", { name: "Connect an agent", exact: true }).waitFor();
         await page.getByRole("heading", { name: "No agent can open your record yet." }).waitFor();
@@ -103,16 +101,8 @@ export default {
     {
       name: "an agent appears only after using the record",
       run: async (page, { agent }) => {
-        const overview = new URL("/", page.url()).href;
-        const account = page.url();
-        await page.goto(new URL("/settings", overview).href);
-        await page.getByRole("button", { name: /^Getting started/ }).click();
-        await page.getByText("Waiting for a successful read.").waitFor();
         const result = await agent.call("describe", {});
         if (!result.ok) throw new Error(result.error);
-        await comeBack(page);
-        await page.getByRole("button", { name: "Connect an agent (done)" }).waitFor();
-        await page.goto(account);
         await page.getByRole("link", { name: "reload" }).click();
         await page.getByRole("heading", { name: "One agent can open your record." }).waitFor();
         await page.getByRole("button", { name: "What it did, and disconnecting" }).click();

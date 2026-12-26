@@ -435,10 +435,6 @@ select:focus {
   margin: 0;
   font-size: clamp(44px, 6.4vw, 100px);
 }
-.clear .fold {
-  width: min(680px, 90vw);
-  text-align: left;
-}
 .today {
   max-width: 860px;
   margin: 0 auto;
@@ -1888,7 +1884,6 @@ button.line:not(.switch, .primary, .ghost, .image):hover {
     transform var(--base) var(--ease);
 }
 .delete-dialog h2,
-.coach h2,
 .feedback h2 {
   color: var(--fg);
   margin: 0 0 10px;
@@ -2013,59 +2008,6 @@ button.danger:hover {
   animation: none;
 }
 
-/* Getting started, as a list and not a box */
-.checklist {
-  margin: 0 0 34px;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: none;
-}
-.checklist header {
-  padding: 0 0 12px;
-}
-.checklist h2 {
-  font: 600 27px / 1.1 var(--display);
-  letter-spacing: -0.03em;
-}
-.checklist header p,
-.checklist-count {
-  font: 400 var(--small) / 1.45 var(--font);
-  color: var(--fg-muted);
-}
-.checklist-bar {
-  height: 3px;
-  margin: 0;
-  border-radius: 9px;
-  background: var(--border);
-}
-.task > button,
-.task > button:hover {
-  min-height: 58px;
-  padding: 0;
-  border-radius: 0;
-  justify-content: flex-start;
-  background: none;
-  font-weight: 500;
-}
-.task {
-  border-bottom: 1px solid var(--border);
-}
-.task .panel p {
-  max-width: 38em;
-  font-size: 17px;
-  color: var(--fg-muted);
-}
-.task-icon {
-  display: none;
-}
-.coach {
-  padding: 24px;
-  border: 0;
-  border-radius: 24px;
-  background: var(--bg-raised);
-}
-
 /* Settings in rows */
 .main > .back {
   width: 100%;
@@ -2160,13 +2102,6 @@ button.danger:hover {
 }
 .clear .add-file:hover {
   background: color-mix(in srgb, var(--fg) 86%, var(--bg));
-}
-.clear .fold {
-  margin-top: 56px;
-}
-.clear .checklist h2 {
-  font: 600 20px / 1.2 var(--font);
-  letter-spacing: -0.01em;
 }
 
 /* A photo's frame is the photo's size, so the pile under it is too. */
@@ -2704,6 +2639,77 @@ button.home-ask:not(.switch, .primary) {
   }
   .shelves h2 :is(.count, svg) {
     grid-row: 1 / 3;
+  }
+}
+/* The first visit, and the offer that comes after it */
+.home > .clear {
+  min-height: calc(100dvh - 260px);
+}
+.home > .clear .muted {
+  text-wrap: balance;
+}
+.clear h1 {
+  max-width: 13em;
+}
+@media (max-width: 760px) {
+  /* The bars above and below leave this much, and nobody scrolls to nothing. */
+  .home > .clear {
+    min-height: calc(100dvh - 284px);
+    padding: 0;
+  }
+}
+.welcome-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.clear .welcome-acts {
+  justify-content: center;
+  margin-top: 8px;
+}
+.clear .add-file.quiet,
+.connect-offer .button.quiet {
+  background: var(--bg-input);
+  color: var(--fg);
+}
+.clear .add-file.quiet:hover,
+.connect-offer .button.quiet:hover {
+  background: var(--bg-hover);
+}
+.connect-offer {
+  margin: 0 0 34px;
+  padding: 24px 26px 14px;
+  border-radius: 20px;
+  background: var(--bg-raised);
+}
+.connect-offer h2 {
+  margin: 0 0 6px;
+  font: 600 27px / 1.15 var(--display);
+  letter-spacing: -0.03em;
+}
+.connect-offer p {
+  max-width: 36em;
+  margin: 0 0 16px;
+  color: var(--fg-muted);
+  font-size: 17px;
+}
+.connect-offer summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: 4px;
+  color: var(--fg-muted);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+@media (max-width: 760px) {
+  /* Enough of a new file to know it by, with what to say about it on the same screen. */
+  .note.note[data-proof] .note-grid:has(.kinds) > .file-view {
+    max-height: 30dvh;
+    overflow: auto;
+    overscroll-behavior: contain;
   }
 }
 /* A phone's way to the diary, whose place in the bar is Add's. */
@@ -4361,7 +4367,7 @@ button.shelved-open:hover:not(.primary) {
   .overview:not(.company) {
     padding-inline: 16px;
   }
-  .overview:not(.company) :is(.record-head, .needs-you, .checklist) {
+  .overview:not(.company) :is(.record-head, .needs-you) {
     margin-inline: 8px;
   }
   .overview .kind-tabs {

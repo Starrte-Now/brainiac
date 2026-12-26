@@ -7,9 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import { forgetSentBack, sentBack } from "../auth.ts";
-import { useMedia } from "../media.ts";
 import { BASE, PHONE, still } from "../motion.ts";
-import { tourOpen } from "../onboarding.ts";
 import { OpenFind } from "../finding.ts";
 import { useHotkeys } from "../hotkeys.ts";
 import { linkHere } from "../invite.ts";
@@ -25,7 +23,6 @@ import { Accounts } from "./Accounts.tsx";
 import { Feedback } from "./Feedback.tsx";
 import { HotkeysHelp } from "./Hotkeys.tsx";
 import { Mark } from "./Mark.tsx";
-import { Tour } from "./Onboarding.tsx";
 import { Palette } from "./Palette.tsx";
 import { Say } from "./Say.tsx";
 import { IN_SETTINGS, SettingsBack } from "./Settings.tsx";
@@ -164,7 +161,6 @@ export function Shell({ children }: { readonly children: ReactNode }) {
     folders: () => void navigate({ to: "/", search: { view: "folders" } }),
     help: () => setHelp(true),
   });
-  const phone = useMedia(PHONE);
   const pathname = useLocation({ select: (location) => location.pathname });
   const [over, setOver] = useState(pathname);
   if (over !== pathname) {
@@ -221,7 +217,7 @@ export function Shell({ children }: { readonly children: ReactNode }) {
   }, [address, status]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() !== "k" || !(event.metaKey || event.ctrlKey) || tourOpen()) return;
+      if (event.key.toLowerCase() !== "k" || !(event.metaKey || event.ctrlKey)) return;
       event.preventDefault();
       setPalette((open) => !open);
     };
@@ -236,7 +232,7 @@ export function Shell({ children }: { readonly children: ReactNode }) {
           <Link to="/" className="home" aria-label="Home">
             <Mark />
           </Link>
-          <nav ref={bar} data-tour="nav" aria-label="Main">
+          <nav ref={bar} aria-label="Main">
             {PLACES.map((place) => (
               <Place key={place.to} place={place} here={here} />
             ))}
@@ -246,7 +242,6 @@ export function Shell({ children }: { readonly children: ReactNode }) {
             <button
               type="button"
               className="find"
-              data-tour="find"
               aria-label="Find anything"
               onClick={() => setPalette(true)}
             >
@@ -265,7 +260,7 @@ export function Shell({ children }: { readonly children: ReactNode }) {
           {IN_SETTINGS.test(own) && <SettingsBack />}
           <OpenFind value={() => setPalette(true)}>{children}</OpenFind>
         </main>
-        <nav className="tabs" data-tour="nav" aria-label="Main, at the bottom">
+        <nav className="tabs" aria-label="Main, at the bottom">
           <div>
             {PHONE_PLACES.map((place) =>
               place !== "add" ? (
@@ -283,7 +278,7 @@ export function Shell({ children }: { readonly children: ReactNode }) {
             )}
           </div>
           {/* Something to do, not a place to be, so it stands apart from them. */}
-          <button type="button" data-tour="find" aria-label="Find" onClick={() => setPalette(true)}>
+          <button type="button" aria-label="Find" onClick={() => setPalette(true)}>
             <MagnifyingGlass size={25} weight="bold" aria-hidden />
           </button>
         </nav>
@@ -292,7 +287,6 @@ export function Shell({ children }: { readonly children: ReactNode }) {
         <Palette open={palette} onOpenChange={setPalette} onKeys={() => setHelp(true)} />
         <HotkeysHelp open={help} onOpenChange={setHelp} />
         <Feedback open={feedback} onOpenChange={setFeedback} />
-        <Tour phone={phone} />
         <Toasts />
       </div>
     </MotionConfig>

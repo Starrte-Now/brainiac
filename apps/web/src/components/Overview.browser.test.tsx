@@ -4,9 +4,7 @@ import { page } from "vite-plus/test/browser";
 import { render } from "../../test/render.tsx";
 import { IELTS_2025, IELTS_2026, tab } from "../../test/tab.ts";
 import { OpenFind } from "../finding.ts";
-import { save, setLive, startTour } from "../onboarding.ts";
 import { useRecord } from "../record.ts";
-import { Tour } from "./Onboarding.tsx";
 import { Overview } from "./Overview.tsx";
 import { titleTransition } from "./Rows.tsx";
 import "../styles.css";
@@ -54,7 +52,6 @@ async function timeline() {
 
 beforeEach(() => {
   localStorage.clear();
-  setLive({ tour: undefined, row: undefined, offered: false });
 });
 
 it("says something under the title only when a value looks wrong", async () => {
@@ -73,31 +70,6 @@ it("says something under the title only when a value looks wrong", async () => {
   await expect
     .element(screen.getByRole("link", { name: "1 value looks wrong" }))
     .toHaveAttribute("href", "/values");
-});
-
-it("shows only the tour's stops that are on the page", async () => {
-  withNotes(
-    piano(
-      "01M6AFACT0PIAN0GRADE8NNNNN",
-      "facts/piano-grade-8.md",
-      "Grade 8 piano, distinction",
-      `verified: {by: human, at: ${isoDay()}, rev: 3, fields: [], body: true}\n`,
-    ),
-  );
-  save((s) => ({ ...s, dismissed: true }));
-  startTour();
-  await using screen = await render(
-    <>
-      <Overview />
-      <div data-tour="nav">Nav</div>
-      <Tour phone={false} />
-    </>,
-  );
-  const dialog = screen.getByRole("dialog");
-  // No row is open to show a mark on.
-  await expect.element(dialog).toHaveAccessibleName("Four places");
-  await screen.getByRole("button", { name: "Got it" }).click();
-  await expect.element(dialog).not.toBeInTheDocument();
 });
 
 const id = (n: number) => `01M6AFACT0PIAN0GRADE${String(n).padStart(2, "0")}NNNN`;

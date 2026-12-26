@@ -13,7 +13,6 @@ import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { toast } from "../toast.tsx";
 import { useRef, useState } from "react";
 
-import { setLive } from "../onboarding.ts";
 import { afterNoteChange } from "../record.ts";
 
 interface DeleteDetails {
@@ -91,7 +90,6 @@ export function DeleteNote({
               setConfirmation(undefined);
               afterNoteChange(client, noteId, "delete", () => {
                 if (router.state.location !== origin) return;
-                setLive({ offered: true });
                 if (onDeleted) onDeleted();
                 else void navigate({ to: "/", viewTransition: false });
                 toast.success(`Deleted ${confirmation.title}`, {

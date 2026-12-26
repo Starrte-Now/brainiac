@@ -117,7 +117,6 @@ function Row({
   about,
   asks,
   index,
-  first,
   marks,
   cameFrom,
   beside,
@@ -132,8 +131,6 @@ function Row({
   readonly about: string | undefined;
   readonly asks: ReadonlyArray<Question>;
   readonly index: number;
-  /** The first kind on the page: the tour shows what a mark is on its first row. */
-  readonly first: boolean;
   /** Some row of its list shows a mark, so the rest keep room for one. */
   readonly marks: boolean;
   readonly cameFrom: string | undefined;
@@ -160,7 +157,6 @@ function Row({
     <li
       ref={row}
       className="item"
-      data-tour={first && index === 0 ? "marks" : undefined}
       data-mark={item.mark}
       data-superseded={item.superseded || undefined}
       style={{ "--i": Math.min(index, 12) }}
@@ -241,11 +237,9 @@ export interface Reading {
 
 export function Rows({
   items,
-  first,
   reading: { fileFor, scoreFor, aboutFor, asks, cameFrom, beside, open, onPoint },
 }: {
   readonly items: ReadonlyArray<Item>;
-  readonly first: boolean;
   readonly reading: Reading;
 }) {
   const [list] = useAutoAnimate<HTMLUListElement>(LIST);
@@ -263,7 +257,6 @@ export function Rows({
             about={aboutFor(item.noteId)}
             asks={asks.get(item.noteId) ?? []}
             index={index}
-            first={first}
             marks={!items.every(quiet)}
             cameFrom={cameFrom}
             beside={beside}

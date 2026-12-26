@@ -97,9 +97,9 @@ it("lists a laptop whose sync is paused as broken, and one with a note it can't 
 it("names the setup step most people stop at", () => {
   const problems = rank({
     stage: "prod",
-    events: [steps("a", "connect,add"), steps("b", "connect"), steps("c", "connect"), steps("d", "")],
+    events: [steps("a", "add,connect"), steps("b", "add"), steps("c", "add"), steps("d", "")],
   });
-  expect(problems.map(({ what }) => what)).toEqual(['setup: 2 of 3 people stop before "add"']);
+  expect(problems.map(({ what }) => what)).toEqual(['setup: 2 of 3 people stop before "connect"']);
 });
 
 it("says what it couldn't see and when too few people were there, rather than that all is well", () => {

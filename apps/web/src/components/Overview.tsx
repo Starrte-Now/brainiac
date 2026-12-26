@@ -22,7 +22,6 @@ import { CheckProfiles } from "./Drift.tsx";
 import { Files } from "./Files.tsx";
 import { Ask, OtherWays, Shelves, Slips, ToDiary } from "./Home.tsx";
 import { PageLoading } from "./Loading.tsx";
-import { Checklist } from "./Onboarding.tsx";
 import { FirstNeed } from "./NeedsYou.tsx";
 import { Peek } from "./Peek.tsx";
 import { proofOf } from "./Proof.tsx";
@@ -31,6 +30,7 @@ import type { Reading } from "./Rows.tsx";
 import { MissingFromSearch } from "./SearchGap.tsx";
 import { Timeline } from "./Timeline.tsx";
 import { Tree } from "./Tree.tsx";
+import { ConnectOffer, Welcome } from "./Welcome.tsx";
 import { YearPages } from "./YearPages.tsx";
 
 /** Every kind has the same path, so the hash decides which is the one shown. */
@@ -147,7 +147,7 @@ function Kind({
       )}
       <div className="record-list">
         <div className="group">
-          <Rows items={items} first reading={reading} />
+          <Rows items={items} reading={reading} />
         </div>
       </div>
       {wide && client && shown && reading.open === undefined && (
@@ -244,29 +244,39 @@ export function Overview() {
         {beside}
       </>
     );
+  // With the line down, a record whose only note is on its way out hasn't gone back to being new.
+  if (items.length === 0 && status === "live")
+    return (
+      <>
+        <section className="overview home">
+          <FirstNeed />
+          <Welcome />
+        </section>
+        {beside}
+      </>
+    );
   const off = status === "live" && schemaLoaded ? trouble(counts) : undefined;
   return (
-    <section className="overview home">
-      <h1 className="sr-only">Home</h1>
-      {items.length > 0 ? <Ask /> : <p className="say">Nothing in your record yet.</p>}
-      <Slips hands={atHand(items, notes, now)} />
-      <FirstNeed />
-      {off && (
-        <p>
-          <Link to="/values" className="warn">
-            {off}
-          </Link>
-        </p>
-      )}
-      <MissingFromSearch online={status === "live"} />
-      <Checklist items={items} files={files.length} />
-      {items.length > 0 && (
-        <>
-          <Shelves items={items} notes={notes} now={now} reading={{ ...reading, beside: false }} />
-          <OtherWays dated={years !== undefined} />
-        </>
-      )}
-      {phone && <ToDiary />}
-    </section>
+    <>
+      <section className="overview home">
+        <h1 className="sr-only">Home</h1>
+        <Ask />
+        <Slips hands={atHand(items, notes, now)} />
+        <FirstNeed />
+        {off && (
+          <p>
+            <Link to="/values" className="warn">
+              {off}
+            </Link>
+          </p>
+        )}
+        <MissingFromSearch online={status === "live"} />
+        <ConnectOffer />
+        <Shelves items={items} notes={notes} now={now} reading={{ ...reading, beside: false }} />
+        <OtherWays dated={years !== undefined} />
+        {phone && <ToDiary />}
+      </section>
+      {beside}
+    </>
   );
 }

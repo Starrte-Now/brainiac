@@ -45,10 +45,9 @@ const CRASHED = /: crashed(:|$)/;
 
 /** The setup step most people stop at, once enough of them have started to say so. */
 function lostAt(setup: ReturnType<typeof summarize>["setup"]) {
-  const steps = setup.filter(({ step }) => step !== "tour");
-  let before = steps[0]?.of ?? 0;
+  let before = setup[0]?.of ?? 0;
   let worst: { readonly step: string; readonly lost: number; readonly of: number } | undefined;
-  for (const { step, people } of steps) {
+  for (const { step, people } of setup) {
     const lost = before - people;
     if (lost > (worst?.lost ?? 0)) worst = { step, lost, of: before };
     before = people;
