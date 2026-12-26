@@ -87,6 +87,13 @@
   > :not(.record-list, .note-grid, .beside, .peek, .choosing, .group, .diary-day, .diary-work, .deck, .one) {
   animation: arrive var(--arrive) var(--ease) calc(var(--beat, 0ms) * var(--go)) backwards;
 }
+/* The disc stands over the bar, which nothing inside a moving part can. Its sentences come in instead. */
+.main > section > .brief.brief {
+  animation: none;
+}
+.brief-lines {
+  animation: arrive var(--arrive) var(--ease) calc(60ms * var(--go)) backwards;
+}
 .main:not([data-settled]) > :is(section, article) > * {
   --beat: 100ms;
 }

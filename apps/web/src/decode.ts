@@ -186,6 +186,7 @@ const Handoff = type({
 const Activity = type({
   connected: "boolean",
   "allowed?": "boolean",
+  "used?": { by: "string[]", notes: type({ id: "string", times: "number" }).array() },
 });
 const Fill = type({
   id: "string",

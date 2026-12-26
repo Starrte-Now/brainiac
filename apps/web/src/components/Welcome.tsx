@@ -1,7 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { useEffect } from "react";
 
-import { putOff, useAi, usePutOff } from "../offer.ts";
+import { putOff, usePutOff } from "../offer.ts";
+import type { Ai } from "../offer.ts";
 import { track } from "../usage.ts";
 import { AddFile } from "./AddFile.tsx";
 import { Clear } from "./Clear.tsx";
@@ -29,8 +30,8 @@ export function Welcome() {
 }
 
 /** Offered once there is something to ask about, and gone once an AI has read it. Settings has it for good. */
-export function ConnectOffer() {
-  const connected = useAi()?.connected;
+export function ConnectOffer({ ai }: { readonly ai: Ai }) {
+  const connected = ai?.connected;
   const later = usePutOff();
   // Where setup stands, each time it moves, so the team sees where people stop.
   useEffect(() => {

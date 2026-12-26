@@ -10,6 +10,7 @@ import { kindIcon } from "../icons.ts";
 import { useMedia, WIDE } from "../media.ts";
 import { PHONE } from "../motion.ts";
 import { groupLabel } from "../names.ts";
+import { useAi } from "../offer.ts";
 import { questionsOf } from "../questions.ts";
 import { fileOfNote, notesOf, useRecord } from "../record.ts";
 import { overviewOf, parsedNotes } from "../review.ts";
@@ -18,6 +19,7 @@ import type { Kinds } from "../shelves.ts";
 import { useCurrentInView, useGlide } from "../tabrow.ts";
 import { yearsOf } from "../years.ts";
 import { Beside } from "./Beside.tsx";
+import { Brief } from "./Brief.tsx";
 import { CheckProfiles } from "./Drift.tsx";
 import { Files } from "./Files.tsx";
 import { Ask, OtherWays, Shelves, Slips, Slots, ToDiary } from "./Home.tsx";
@@ -169,6 +171,8 @@ export function Overview() {
   const [pointed, point] = usePointed();
   const { note: openNote, view } = useSearch({ strict: false });
   const phone = useMedia(PHONE);
+  // Asked once, for the two parts of the page that go by it.
+  const ai = useAi();
   // While a note is on its way the address is already the note's. This page stays the one it was until it goes.
   const asked = useLocation({ select: ({ pathname, hash: at }) => (pathname === "/" ? at : undefined) });
   const [hash, setHash] = useState(asked ?? "");
@@ -255,6 +259,7 @@ export function Overview() {
     <>
       <section className="overview home">
         <h1 className="sr-only">Home</h1>
+        {phone && <Brief items={items} notes={notes} now={now} ai={ai} />}
         <Ask />
         <Slips hands={atHand(items, notes, now)} />
         <FirstNeed />
@@ -268,7 +273,7 @@ export function Overview() {
         <MissingFromSearch online={status === "live"} />
         <Slots items={items} />
         <Shelves items={items} notes={notes} now={now} reading={{ ...reading, beside: false }} />
-        <ConnectOffer />
+        <ConnectOffer ai={ai} />
         <OtherWays dated={years !== undefined} />
         {phone && <ToDiary />}
       </section>

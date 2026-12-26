@@ -1,5 +1,5 @@
 import { project as visible } from "./project.ts";
-import { listConnections, principalOf } from "./connections.ts";
+import { connectionName, listConnections, principalOf } from "./connections.ts";
 import type { Connection } from "./connections.ts";
 import { fromJson, toJson } from "./sql.ts";
 import type { Json, Sql } from "./sql.ts";
@@ -130,6 +130,37 @@ export function activity(
   sql: Sql,
 ): Array<{ readonly connection: Connection; readonly calls: Array<AuditCall> }> {
   return listConnections(sql).map((connection) => ({ connection, calls: auditOf(sql, connection.id) }));
+}
+
+const LATELY_MS = 7 * 24 * 60 * 60_000;
+const LATELY_CALLS = 1000;
+
+/**
+ * The notes agents used in the last week, and how many calls used each. Opening, quoting and changing a note is using
+ * it. Coming up in a list or a search isn't, or one broad query would count the whole record.
+ */
+export function usedLately(sql: Sql, now: number) {
+  const times = new Map<string, number>();
+  const by = new Set<string>();
+  for (const connection of listConnections(sql)) {
+    if (connection.kind === "connector") continue;
+    const calls = sql.all<{ noteIds: Json<ReadonlyArray<string>> }>(
+      `SELECT noteIds FROM (
+        SELECT * FROM audit WHERE actor=? ORDER BY id DESC LIMIT ?
+      ) WHERE at > ? AND successSeq IS NOT NULL AND background=0 AND noteIds!='[]'
+        AND tool IN ('get','ask','draft','fill_form','create','update')`,
+      `connection:${connection.id}`,
+      LATELY_CALLS,
+      now - LATELY_MS,
+    );
+    for (const { noteIds } of calls)
+      for (const id of fromJson(noteIds)) {
+        if (id.startsWith("file:") || id.startsWith("secret:")) continue;
+        times.set(id, (times.get(id) ?? 0) + 1);
+        by.add(connectionName(connection));
+      }
+  }
+  return { by: [...by], notes: [...times].map(([id, count]) => ({ id, times: count })) };
 }
 
 export function onboardingActivity(sql: Sql) {
