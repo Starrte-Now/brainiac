@@ -9,7 +9,7 @@ export default {
       run: async (page) => {
         await page.getByRole("link", { name: "Test score" }).click();
         await page.getByRole("button", { name: "Keep it" }).click();
-        await page.getByText("Test is needed.").waitFor();
+        await page.getByText("Fill in “Test” first.").waitFor();
         await page.getByRole("combobox", { name: "Test" }).click();
         await page.getByRole("option", { name: "GRE" }).click();
         await page.getByRole("listbox").waitFor({ state: "hidden" });

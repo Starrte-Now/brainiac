@@ -28,7 +28,7 @@ import { useLoad } from "../load.ts";
 import { SPRING } from "../motion.ts";
 import { arriving, fieldsIn, fileOf, notesOf, useRecord } from "../record.ts";
 import { groupLabel, groupRank, nameOf } from "../names.ts";
-import { parsedNotes } from "../review.ts";
+import { overviewOf, parsedNotes } from "../review.ts";
 import { setTheme, useTheme } from "../theme.ts";
 import { unlock, useUnlocked } from "../unlock.ts";
 import { track } from "../usage.ts";
@@ -253,6 +253,7 @@ function Results({ close: shut, onKeys }: { readonly close: () => void; readonly
   const [only, setOnly] = useState<string>();
   const [every, setEvery] = useState(false);
   const [typed, setTyped] = useState("");
+  const [now] = useState(Date.now);
   const asked = useSettled(typed.trim());
   const searched = asked.length >= SEARCHED_FROM && status === "live" ? asked : undefined;
   const unlocked = useUnlocked();
@@ -281,7 +282,12 @@ function Results({ close: shut, onKeys }: { readonly close: () => void; readonly
   // Read once per opening: the palette is short-lived, and parsing every note on each key press is wasted work.
   const notes = useMemo(() => {
     const read = new Map(parsedNotes(client).map((note) => [note.id, note]));
-    return notesOf(client).map((note) => {
+    const old = new Set(
+      overviewOf(client, manifest, now).items.flatMap(({ noteId, superseded }) =>
+        superseded ? [noteId] : [],
+      ),
+    );
+    const found = notesOf(client).map((note) => {
       const summary = summaryOf(note.data, note.path);
       const file = fileOf(files, note.path, summary.file);
       const name = file?.name;
@@ -291,10 +297,14 @@ function Results({ close: shut, onKeys }: { readonly close: () => void; readonly
         ...summary,
         title: nameOf(summary.title, file),
         name,
+        old: old.has(note.id),
         value: known && (glance(headline(known, manifest)).value ?? scoreOf(known.data)),
       };
     });
-  }, [client, files, manifest]);
+    // A form wants the number that counts, so that one is first, and one that was replaced is last.
+    const rank = ({ old, value }: (typeof found)[number]) => (old ? 2 : value === undefined ? 1 : 0);
+    return found.toSorted((a, b) => rank(a) - rank(b));
+  }, [client, files, manifest, now]);
   const found = (row: string) => matches(row, typed) === 1;
   const chips: ReadonlyArray<Chip> = [
     ...[...Map.groupBy(notes, ({ type }) => type)]
@@ -393,11 +403,14 @@ function Results({ close: shut, onKeys }: { readonly close: () => void; readonly
           event.preventDefault();
           copyValue(chosen.value);
         }}
-        placeholder="Find anything"
+        placeholder="What do you need?"
         // oxlint-disable-next-line jsx-a11y/no-autofocus -- the palette opens on a key press to be typed into.
         autoFocus
       />
-      {(notes.length > 0 || companies.length > 0) && <Chips chips={chips} chosen={only} onChoose={choose} />}
+      {/* Home has the record by kind. Here a kind narrows what was found, once that is of more than one. */}
+      {!idle && (chips.length > 1 || only !== undefined) && (
+        <Chips chips={chips} chosen={only} onChoose={choose} />
+      )}
       <CommandList>
         {hits.length + inside.length === 0 && (
           <CommandEmpty>
@@ -418,15 +431,28 @@ function Results({ close: shut, onKeys }: { readonly close: () => void; readonly
                 </button>
               </>
             ) : (
-              "Nothing says that, by name or inside."
+              <>
+                <p>Nothing in your record says that.</p>
+                <button
+                  type="button"
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") event.stopPropagation();
+                  }}
+                  onClick={() => {
+                    close();
+                    void navigate({ to: "/new" });
+                  }}
+                >
+                  Type it in
+                </button>
+                <p>Passwords and ID numbers aren't searched. They're in Settings.</p>
+              </>
             )}
           </CommandEmpty>
         )}
         {listed.length > 0 && (
           <CommandGroup>
-            <CommandGroupLabel>
-              {short ? "Recently added" : (chips.find(({ key }) => key === only)?.label ?? "Notes")}
-            </CommandGroupLabel>
+            {idle && <CommandGroupLabel>{short ? "Recently added" : "Everything"}</CommandGroupLabel>}
             {listed.map((note, index) => {
               const rowValue = rowOf(note);
               return (
@@ -441,10 +467,11 @@ function Results({ close: shut, onKeys }: { readonly close: () => void; readonly
                     void navigate({ to: "/n/$noteId", params: { noteId: note.id } });
                   }}
                 >
-                  <span className="n">
+                  <span className="n" data-old={note.old || undefined}>
                     {note.title}
                     <small>
                       {note.name && note.name !== note.title ? note.name : groupLabel(note.type) || note.path}
+                      {note.old && ", replaced"}
                     </small>
                   </span>
                   {note.value !== undefined && (

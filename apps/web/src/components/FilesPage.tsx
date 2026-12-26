@@ -473,7 +473,7 @@ export function FilesPage() {
           </p>
         )}
         <div className="files-tools">
-          {first && (
+          {first && files.length > 1 && (
             <Link to="/files/$fileId" params={{ fileId: first.file.sha256 }} onClick={beginWalk}>
               Go through them
             </Link>

@@ -40,7 +40,7 @@ it("says which answer is missing or wrong, by the name on the page", () => {
   const score = { test: "gre", overall: "328", date: "2026-12-12" };
   expect(typed("TestScore", { ...score, overall: "" })).toEqual({
     field: "overall",
-    problem: "Score is needed.",
+    problem: "Fill in “Score” first.",
   });
   expect(typed("TestScore", { ...score, overall: "high" })).toMatchObject({ field: "overall" });
   expect(typed("TestScore", { ...score, date: "2026-02-30" })).toMatchObject({ field: "date" });

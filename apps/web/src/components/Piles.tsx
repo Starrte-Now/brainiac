@@ -84,7 +84,8 @@ export function Piles({
   const piles = pilesOf(files, by, client);
   return (
     <section aria-label="Your piles">
-      <div ref={row} className="gather" role="group" aria-label="Gather by">
+      {/* One file is one pile, however it's gathered. */}
+      <div ref={row} className="gather" role="group" aria-label="Gather by" hidden={files.length === 1}>
         <span aria-hidden>Gather by</span>
         {GATHERS.map(([value, label]) => (
           <button

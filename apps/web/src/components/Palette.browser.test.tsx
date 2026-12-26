@@ -51,13 +51,16 @@ it("opens on the search, and the keyboard alone picks a note, copies its score o
   await using screen = await render(<Palette open onOpenChange={onOpenChange} onKeys={vi.fn()} />);
   await expect.element(page.getByRole("combobox", { name: "Find anything" })).toHaveFocus();
   await userEvent.keyboard("ielts");
-  await expect
-    .element(page.getByRole("option", { name: /March 2025/ }))
-    .toHaveAttribute("aria-selected", "true");
-  await userEvent.keyboard("{ArrowDown}");
+  // The score that counts is first, though the older note comes before it by name.
   await expect
     .element(page.getByRole("option", { name: /November 2026/ }))
     .toHaveAttribute("aria-selected", "true");
+  await expect.element(page.getByRole("option", { name: /March 2025.*replaced/ })).toBeVisible();
+  await userEvent.keyboard("{ArrowDown}");
+  await expect
+    .element(page.getByRole("option", { name: /March 2025/ }))
+    .toHaveAttribute("aria-selected", "true");
+  await userEvent.keyboard("{ArrowUp}");
   const copied = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
   onTestFinished(() => copied.mockRestore());
   await userEvent.keyboard("{Meta>}c{/Meta}");
@@ -108,6 +111,7 @@ it("hides stored Question notes from the palette and tree while keeping ordinary
     .element(page.getByRole("option", { name: /Confirm IELTS writing remark/ }))
     .not.toBeInTheDocument();
 
+  await userEvent.keyboard("questions");
   await page.getByRole("button", { name: /^Pages/ }).click();
   await expect.element(page.getByRole("option", { name: "Questions", exact: true })).toBeVisible();
 
@@ -132,12 +136,15 @@ it("opens on a few notes, and a chip narrows it to one kind while typing goes on
   await expect.element(page.getByRole("option", { name: "Show all 7 notes" })).toBeVisible();
   expect(page.getByRole("option").elements()).toHaveLength(6);
 
+  // Home has the record by kind. Until something is looked for, nothing here is worth narrowing.
+  expect(page.getByRole("group", { name: "Show only" }).elements()).toHaveLength(0);
+  await userEvent.keyboard("fact");
   await page.getByRole("button", { name: /^Tests/ }).click();
   await expect.element(page.getByRole("button", { name: /^Tests/ })).toHaveAttribute("aria-pressed", "true");
   expect(page.getByRole("option").elements()).toHaveLength(2);
   await expect.element(page.getByRole("option").first()).toHaveAttribute("aria-selected", "true");
   await expect.element(search).toHaveFocus();
-  await userEvent.keyboard("number");
+  await userEvent.keyboard(" number");
   await expect.element(page.getByText(/^Nothing here by that name/)).toBeVisible();
   await page.getByRole("button", { name: "Search everything" }).click();
   await expect.element(page.getByRole("option", { name: /Fact number 3/ })).toBeVisible();
@@ -153,7 +160,7 @@ it("lets the keyboard press a chip without opening the row under it", async () =
   const onOpenChange = vi.fn();
   await using _screen = await render(<Palette open onOpenChange={onOpenChange} onKeys={vi.fn()} />);
   await expect.element(page.getByRole("combobox", { name: "Find anything" })).toHaveFocus();
-  await userEvent.keyboard("{Tab}{Tab}{Enter}");
+  await userEvent.keyboard("fact{Tab}{Tab}{Enter}");
   expect(page.getByRole("option").elements()).toHaveLength(1);
   expect(onOpenChange).not.toHaveBeenCalled();
 });
@@ -215,4 +222,12 @@ it("finds words inside a file and a note, and opens the file at them without put
   await vi.waitFor(() => expect(screen.router.state.location.pathname).toBe(`/files/${sha256}`));
   expect(screen.router.state.location.href).not.toContain("cumulative");
   expect(screen.router.state.location.state.asked).toEqual({ text: "cumulative", page: 3 });
+});
+
+it("offers to take in what it couldn't find", async () => {
+  mockRecord(IELTS_2025);
+  await using screen = await render(<Palette open onOpenChange={vi.fn()} onKeys={vi.fn()} />);
+  await userEvent.keyboard("toefl");
+  await page.getByRole("button", { name: "Type it in" }).click();
+  await vi.waitFor(() => expect(screen.router.state.location.pathname).toBe("/new"));
 });
