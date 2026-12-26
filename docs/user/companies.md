@@ -6,7 +6,7 @@ Your own record stays yours. The company never sees it.
 
 ## Start a company
 
-1. Open **Folders** and choose **Start a company**.
+1. Press your initial in the corner and choose **Start a company**.
 2. Give its name, your name there, and your work email.
 
 It opens with a profile to fill in and one group for each kind of fact. Each fact has one place, so you and your agents update it once.
@@ -17,7 +17,7 @@ It opens with a profile to fill in and one group for each kind of fact. Each fac
 2. Under **Invite someone**, give their email and what they can do.
 3. Choose **Invite with your passkey**. Kipi emails them when it can, and always gives you the same link to send yourself.
 
-The link works once and runs out in 7 days. They join with any Kipi account, and give their name and work email. An invite sent to the address they sign in with also shows in their **Folders**. A company you are in is in the bar at the top, beside your record, and in **Folders**.
+The link works once and runs out in 7 days. They join with any Kipi account, and give their name and work email. An invite sent to the address they sign in with also shows in the menu in their corner. A company you are in is in that menu too, beside your own record.
 
 | Role       | What they can do                                                                          |
 | ---------- | ----------------------------------------------------------------------------------------- |

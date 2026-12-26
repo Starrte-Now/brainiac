@@ -36,7 +36,7 @@ never:
 
 The list covers every fact's fields, and the fields and text of `me.md`, your profiles and your drafts. Your decisions, documents, diary and inbox only record what was said, so they're left alone.
 
-You can still write what you like. When a note of yours breaks a rule, **Data** marks it **Looks wrong**. The same goes for a [profile or page about you](./profiles.md) that says the words, which Kipi looks for when it checks the page.
+You can still write what you like. When a note of yours breaks a rule, **Home** marks it **Looks wrong**. The same goes for a [profile or page about you](./profiles.md) that says the words, which Kipi looks for when it checks the page.
 
 An agent can add a rule. Removing or loosening one always waits for you in **Proposals**.
 

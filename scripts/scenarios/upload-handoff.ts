@@ -52,11 +52,14 @@ export default {
       run: async (page, { agent }) => {
         const described = await agent.call("describe", {});
         if (!described.ok) throw new Error(described.error);
-        await page.locator('input[type="file"]').setInputFiles({
-          name: FILENAME,
-          mimeType: "text/plain",
-          buffer: Buffer.from(CERTIFICATE),
-        });
+        await page
+          .locator('input[type="file"]')
+          .first()
+          .setInputFiles({
+            name: FILENAME,
+            mimeType: "text/plain",
+            buffer: Buffer.from(CERTIFICATE),
+          });
         await page.waitForURL(/\/n\/[0-9A-HJKMNP-TV-Z]{26}$/);
         noteId = page.url().split("/").pop();
         if (!noteId) throw new Error("the upload opened no note");

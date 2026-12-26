@@ -325,7 +325,7 @@ const STOPS = [
   {
     target: "nav",
     title: "Four places",
-    body: "Needs you is everything waiting for your answer, with a count. Data is what your Claude read from your files, for you to check. Files is what you've added and how it's sorted. Diary is there when you want to write.",
+    body: "Home is everything you've kept. Needs you is what waits for your answer, with a count. Files is what you've added and how it's sorted. Diary is there when you want to write.",
   },
   {
     target: "marks",

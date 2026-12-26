@@ -20,7 +20,7 @@ export { noHttpErrorCodes } from "@antithesishq/bombadil/browser/defaults/proper
 /** Leaving the app, or the account it runs as, ends the visit rather than testing it. */
 const LEAVES = /^(?:https?:\/\/(?!localhost)|mailto:|\/account|\/sign-in)/;
 const stays = ({ href, accessibleName, textContent }: Fingerprint) =>
-  !LEAVES.test(href ?? "") && !/sign out|account/i.test(accessibleName ?? textContent ?? "");
+  !LEAVES.test(href ?? "") && !/sign out|add another account/i.test(accessibleName ?? textContent ?? "");
 const inApp = (action: ActionTemplate) =>
   typeof action !== "object" || !("Click" in action) || stays(action.Click.fingerprint);
 

@@ -4,7 +4,7 @@ Every note and file opens in one pane, with its fields beside its body. The site
 
 ## Find a note
 
-- **Data** (site): Where you land, and where the Kipi mark takes you. What needs you comes first, then everything you've kept, grouped by kind, with each item's value and whether you checked it.
+- **Home** (site): Where you land, and where the Kipi mark takes you. What needs you comes first, then everything you've kept, grouped by kind, with each item's value and whether you checked it.
 - **Files** (site): What just arrived comes first, then every file in piles of its own pages.
 - **Find anything** (site): Press `⌘K` (`Ctrl+K` on Windows and Linux), or the magnifying glass beside the bar at the bottom of a phone. It lists notes with every word you type in their title, path, or uploaded file name, so "ielts" lists your IELTS notes. Under those come the lines inside your files and notes that say what you typed, and pressing one opens the file there. Files are searched once you've said what they are, and only while you're online. Scans, photos and vault documents aren't. A file only your passkey opens is searched once you press **Search private files too** and use your passkey. `Enter` opens the note. **Copy** beside a score or grade copies it, ready for a form, and so does `⌘C` (`Ctrl+C`) on the highlighted note. Names work offline.
 - **Folders** (site): The button at the top left opens the folder tree, with a search box. Notes go by their titles. With more than 20 notes, only the top folders start open.
@@ -17,18 +17,18 @@ Answered questions stay in your record for your agents, but the tree and **Find 
 
 Press `?` on any page to see them all. They work whenever you aren't typing, and **Single-key shortcuts** there turns them off.
 
-| Key             | Action                                                                                   |
-| --------------- | ---------------------------------------------------------------------------------------- |
-| `1` `2` `3` `4` | Goes to **Needs you**, **Data**, **Files** or **Diary**. `5` and `6` are your companies. |
-| `/` or `⌘K`     | Opens **Find anything**.                                                                 |
-| `b`             | Opens **Folders**.                                                                       |
-| `j` `k`         | Moves to the next or previous item in a list. `Enter` opens it.                          |
-| `←` `→`         | Moves between tabs, or between files when one is open.                                   |
-| `Esc`           | Goes back from a note or file, or closes what's open.                                    |
-| `a`             | Adds files, on **Data** and **Files**.                                                   |
-| `e`             | Edits the note's text, answers the question, or starts writing in the diary.             |
-| `y` `x`         | Accepts or approves, or rejects. With several on the page, it's the one you're on.       |
-| `s`             | Puts it off for later.                                                                   |
+| Key             | Action                                                                             |
+| --------------- | ---------------------------------------------------------------------------------- |
+| `1` `2` `3` `4` | Goes to **Home**, **Needs you**, **Files** or **Diary**.                           |
+| `/` or `⌘K`     | Opens **Find anything**.                                                           |
+| `b`             | Opens **Folders**.                                                                 |
+| `j` `k`         | Moves to the next or previous item in a list. `Enter` opens it.                    |
+| `←` `→`         | Moves between tabs, or between files when one is open.                             |
+| `Esc`           | Goes back from a note or file, or closes what's open.                              |
+| `a`             | Opens **Add**.                                                                     |
+| `e`             | Edits the note's text, answers the question, or starts writing in the diary.       |
+| `y` `x`         | Accepts or approves, or rejects. With several on the page, it's the one you're on. |
+| `s`             | Puts it off for later.                                                             |
 
 [Review](./review.md) has a few of its own.
 
@@ -39,13 +39,13 @@ A note shows a form for the fields its type defines, with the page it came from 
 - **Fields**: Each field gets the input its type asks for. Invalid input is never sent. A date saves when you leave the field or press `Enter`, so a half-typed year never lands. A yes or no field is a switch and saves when you flip it. A tick shows beside a field once its change is saved.
 - **Body**: Kipi saves your text exactly as you typed it. It never rewrites the rest of the file. A link to another note, such as `[Profile](../facts/profile.md)`, opens it. Point at a link to see what it goes to. A link with a line to itself shows as a card: a note's score, a file's first page, or a [saved link's](./links.md) title and first words. Kipi asks no site for any of this, so a page you never saved shows only its address. A picture on another site shows its description instead, since loading it would tell that site you opened the note.
 - **Checked values**: Changing a value you marked correct in review asks for your passkey. The edit waits in the field until you approve it, and the new value is unchecked until you mark it correct. See [Privacy and approvals](./privacy.md).
-- **Missing from search**: If Kipi can't index a note, the note says so and offers **Retry**. **Data** lists the ones search can't find at all. The note is saved and still opens. Search finds it again once the retry finishes.
+- **Missing from search**: If Kipi can't index a note, the note says so and offers **Retry**. **Home** lists the ones search can't find at all. The note is saved and still opens. Search finds it again once the retry finishes.
 - **Sensitive notes offline**: A sensitive note saves only online. Offline, you can read it but not edit it.
 - **Changes from elsewhere**: An edit from another tab, your phone, your laptop or an agent appears at once. It doesn't move your cursor or drop what you are typing. If two devices change the same field, Kipi keeps both values and asks you to choose in **Proposals**.
 
-To type something in, press **Type it in** on **Data**. Pick what it is, such as a test score, a degree or a job, and fill in the few details it asks for. Its page opens with the rest, which can wait. It needs you to be online, because scores and grades are never kept on the device.
+**Add**, in the bar on every page, takes **Files** or **Type it in**. For something typed, pick what it is, such as a test score, a degree or a job, and fill in the few details it asks for. Its page opens with the rest, which can wait. It needs you to be online, because scores and grades are never kept on the device.
 
-Add files with **Add files** on **Files** or **Data**, or drop them anywhere on the site. One file opens at once. Several, or a whole folder, wait on [Files](#add-many-files). New notes also come from your Claude, an [import](./import.md), or a file you add to your [local copy](./local-copy.md). **Move**, **Privacy** and **Delete** are at the end of a note. A deleted note stays in **Recently deleted** for **30 days**.
+Add files with **Add → Files**, or drop them anywhere on the site. One file opens at once. Several, or a whole folder, wait on [Files](#add-many-files). New notes also come from your Claude, an [import](./import.md), or a file you add to your [local copy](./local-copy.md). **Move**, **Privacy** and **Delete** are at the end of a note. A deleted note stays in **Recently deleted** for **30 days**.
 
 ## Add many files
 

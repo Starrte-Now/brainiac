@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { parseNote, Refusal } from "@kipi/core";
 import { beforeEach, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -74,6 +75,12 @@ it("says what was pressed and what did nothing, and never what the person typed 
   for (const said of ["IELTS", "November", "eight", "half", IELTS_2026.id]) expect(words).not.toContain(said);
 });
 
+/** Opened by the offer itself here. The corner opens it on a page. */
+function Asks() {
+  const [open, setOpen] = useState(false);
+  return <Feedback open={open} onOpenChange={setOpen} />;
+}
+
 it("asks what went wrong after a form is left half done, once a day, and sends the answer", async () => {
   const form = (
     <form className="secret-form">
@@ -83,14 +90,14 @@ it("asks what went wrong after a form is left half done, once a day, and sends t
   await using screen = await render(
     <>
       {form}
-      <Feedback />
+      <Asks />
     </>,
   );
   const home = location.href;
   onTestFinished(() => history.replaceState(null, "", home));
   const leave = async (to: string) => {
     await userEvent.fill(screen.getByRole("textbox", { name: "Number" }), "123");
-    await screen.rerender(<Feedback />);
+    await screen.rerender(<Asks />);
     history.replaceState(null, "", to);
     viewed(to);
     return events();
@@ -110,7 +117,7 @@ it("asks what went wrong after a form is left half done, once a day, and sends t
   await screen.rerender(
     <>
       {form}
-      <Feedback />
+      <Asks />
     </>,
   );
   expect((await leave("/review")).filter(({ name }) => name === "abandon")).toHaveLength(2);

@@ -52,7 +52,7 @@ async function app() {
   const root = createRoot(container);
   root.render(<RouterProvider router={router} />);
   const bar = page.getByRole("navigation", { name: "Main", exact: true });
-  await expect.element(bar.getByRole("link", { name: "Data" })).toHaveAttribute("aria-current", "page");
+  await expect.element(bar.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
   return {
     router,
     container,
@@ -74,7 +74,7 @@ it("lights the place that was pressed at once, and says its page is on its way",
   router.routesById["/diary"].options.loader = () => code.promise;
   await place("Diary").click();
   await expect.element(place("Diary")).toHaveAttribute("aria-current", "page");
-  expect(place("Data").element().hasAttribute("aria-current")).toBe(false);
+  expect(place("Home").element().hasAttribute("aria-current")).toBe(false);
   await vi.waitFor(() => expect(container.querySelector(".page-loading")).not.toBeNull());
   code.resolve();
   await expect.element(page.getByRole("heading", { name: "Diary" })).toBeVisible();
@@ -87,7 +87,7 @@ it("hears every press, however quickly they come", async () => {
   const heard: Array<string> = [];
   const hear = ({ target }: Event) => target instanceof Element && heard.push(target.textContent);
   document.addEventListener("click", hear, true);
-  const names = ["Files", "Diary", "Data", "Files", "Diary"];
+  const names = ["Files", "Diary", "Home", "Files", "Diary"];
   // By where it is, as a finger does, and with no wait for whatever still moves over it.
   for (const name of names) await place(name).click({ force: true });
   document.removeEventListener("click", hear, true);
@@ -105,8 +105,8 @@ const places = (container: Element) =>
       ({ at, box }) =>
         `${at.getAttribute("href") ?? at.getAttribute("aria-label")} ${[box.x, box.y, box.width, box.height].map(Math.round).join(" ")}`,
     )
-    // The account and the way to the team come with the app. Their room is kept for them.
-    .filter((place) => !/^(?:\/settings|Something off)/.test(place));
+    // The account comes with the app. Its room is kept for it.
+    .filter((place) => !place.startsWith("Account"));
 
 it.each([
   { on: "a desktop", width: 1200 },

@@ -39,7 +39,7 @@ A web page or a chat you name as a source counts as one, even though it isn't a 
 
 ## Surfaces
 
-- **Site and phone**: Flags on **Data**, and the snapshot in your files.
+- **Site and phone**: Flags on **Home**, and the snapshot in your files.
 - **Laptop**: Links sync to your local copy like any note.
 - **Agents**: Your Claude saves links, reads them and their text, and sees the flags.
 - **Browser extension**: Doesn't save links yet.

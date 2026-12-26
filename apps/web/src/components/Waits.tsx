@@ -10,30 +10,22 @@ const MOST = 99;
 
 /** The way to everything that waits, on every page, with how much of it can't go on without the person. */
 export function NeedsPlace({ here, icon = false }: { readonly here: boolean; readonly icon?: boolean }) {
-  const waits = useWaits();
-  const pressing = pressingOf(waits);
+  const pressing = pressingOf(useWaits());
   return (
     <Link
       to="/today"
       className="needs-place"
       aria-current={here ? "page" : undefined}
-      aria-keyshortcuts="1"
-      aria-label={
-        pressing > 0
-          ? `Needs you: ${pressing} waiting`
-          : waits.length > 0
-            ? "Needs you: things to check"
-            : undefined
-      }
+      aria-keyshortcuts="2"
+      aria-label={pressing > 0 ? `Needs you: ${pressing} waiting` : undefined}
     >
       {icon && <Tray size={23} weight={here ? "fill" : "regular"} aria-hidden />}
       Needs you
-      {pressing > 0 ? (
+      {/* Files to sort and values to check can always wait, and a mark that never clears is one nobody sees. */}
+      {pressing > 0 && (
         <b>
           <NumberFlow value={Math.min(pressing, MOST)} suffix={pressing > MOST ? "+" : ""} />
         </b>
-      ) : (
-        waits.length > 0 && <i className="dot" aria-hidden />
       )}
     </Link>
   );

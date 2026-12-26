@@ -8,8 +8,8 @@ const GROUPS = [
   {
     title: "Go to",
     keys: [
-      [["1"], "Needs you"],
-      [["2"], "Data"],
+      [["1"], "Home"],
+      [["2"], "Needs you"],
       [["3"], "Files"],
       [["4"], "Diary"],
       [["b"], "Folders"],
@@ -28,7 +28,7 @@ const GROUPS = [
   {
     title: "Do",
     keys: [
-      [["a"], "Add files"],
+      [["a"], "Add"],
       [["e"], "Edit, answer or write"],
       [["y"], "Correct, accept or approve"],
       [["x"], "Reject"],

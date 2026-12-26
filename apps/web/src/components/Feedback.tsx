@@ -1,5 +1,5 @@
 import { Dialog, DialogBackdrop, DialogContent, DialogDescription, DialogTitle } from "@ui-sdk/react/dialog";
-import { ChatTeardropText, X } from "@phosphor-icons/react";
+import { X } from "@phosphor-icons/react";
 import { useState } from "react";
 
 import { tourOpen } from "../onboarding.ts";
@@ -68,24 +68,19 @@ function Message({ close }: { readonly close: () => void }) {
 }
 
 /**
- * The way to tell the team something is wrong, from the bar on every page, and the one-line offer to when a visit
+ * The way to tell the team something is wrong, opened from the corner on every page, and the one-line offer to when a visit
  * looks like it went badly (usage.ts decides when, once a day at most).
  */
-export function Feedback() {
-  const [open, setOpen] = useState(false);
+export function Feedback({
+  open,
+  onOpenChange: setOpen,
+}: {
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+}) {
   const [asking, settle] = useAsking();
   return (
     <>
-      <button
-        type="button"
-        className="ghost feedback-button"
-        data-usage="feedback"
-        aria-label="Something off?"
-        title="Something off? Tell the team"
-        onClick={() => setOpen(true)}
-      >
-        <ChatTeardropText size={18} />
-      </button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogBackdrop className="palette-backdrop" />
         <DialogContent className="dialog delete-dialog">

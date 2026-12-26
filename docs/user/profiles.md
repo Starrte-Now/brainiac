@@ -65,7 +65,7 @@ ResearchGate, IEEE Xplore and some others refuse to be read by a program. Add th
 
 ## Surfaces
 
-- **Site and phone**: Flags on **Data** and the profile's page, **Check now**, and **Copy**.
+- **Site and phone**: Flags on **Home** and the profile's page, **Check now**, and **Copy**.
 - **Laptop**: Profiles sync to your local copy, and your Claude sees the same flags there from the last check.
 - **Agents**: Your Claude sees each flag with the text to paste. It can add a profile, which Kipi reads once, but it can't ask for another check, since checks cost money.
 - **Browser extension**: No part.

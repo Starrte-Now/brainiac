@@ -2548,10 +2548,6 @@ h2 {
   margin-top: 16px;
 }
 /* Telling the team something is wrong: the bar's button, its form, and the offer after a bad patch. */
-.feedback-button {
-  padding: 4px;
-  color: var(--fg-muted);
-}
 .feedback {
   display: grid;
   gap: 10px;

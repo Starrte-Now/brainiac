@@ -103,7 +103,7 @@ Once you belong to a [company](./companies.md), each agent's sentence says wheth
 
 After connecting, ask your agent "what is my current role and since when?" To try the save-and-cite flow:
 
-1. On **Data**, ask your agent to run Kipi `describe`.
+1. On **Home**, ask your agent to run Kipi `describe`.
 2. In **Account**, choose notes for the agent and select **Project** under **Folders and note types**. Save access with your passkey.
 3. Ask your agent to save a real project with one decision. The checklist's **Copy example** gives a prompt to edit.
 4. Accept its proposal in **Proposals**, then check the summary in **Review** and choose **Correct**.

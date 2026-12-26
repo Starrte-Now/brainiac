@@ -15,12 +15,12 @@ import { useHotkeys } from "../hotkeys.ts";
 import { linkHere } from "../invite.ts";
 import { notesOf, start, useOnline, useRecord } from "../record.ts";
 import type { Status } from "../record.ts";
-import { PLACES } from "../places.ts";
+import { PHONE_PLACES, PLACES } from "../places.ts";
 import { useGlide } from "../tabrow.ts";
 import { followDevice } from "../theme.ts";
 import { viewed } from "../usage.ts";
 import { AddingDock, DropAnywhere } from "./AddFile.tsx";
-import { CompanyPlaces, CompanySide } from "./CompanySide.tsx";
+import { AddMenu } from "./AddMenu.tsx";
 import { Accounts } from "./Accounts.tsx";
 import { Feedback } from "./Feedback.tsx";
 import { Files } from "./Files.tsx";
@@ -35,6 +35,7 @@ import { NeedsPlace, WaitsNav } from "./Waits.tsx";
 
 /** Where Account's own bar sends Find (apps/worker/src/auth/pages.ts): that page has nothing to look through. */
 const FIND = "#find";
+const ADD = "#add";
 
 /** By now the last part of a page has come in. */
 const WAVE_MS = 700;
@@ -54,22 +55,27 @@ const placeOf = (pathname: string) =>
           ? "/files"
           : undefined;
 
-function Places({ here, icons = false }: { readonly here: string | undefined; readonly icons?: boolean }) {
-  return (
-    <>
-      <NeedsPlace here={here === "/today"} icon={icons} />
-      {PLACES.map(({ to, label, icon: Glyph }, index) => (
-        <Link
-          key={to}
-          to={to}
-          aria-current={here === to ? "page" : undefined}
-          aria-keyshortcuts={String(index + 2)}
-        >
-          {icons && <Glyph size={23} weight={here === to ? "fill" : "regular"} aria-hidden />}
-          {label}
-        </Link>
-      ))}
-    </>
+function Place({
+  place: { to, label, icon: Glyph },
+  here,
+  icon = false,
+}: {
+  readonly place: (typeof PLACES)[number];
+  readonly here: string | undefined;
+  readonly icon?: boolean;
+}) {
+  const lit = here === to;
+  return to === "/today" ? (
+    <NeedsPlace here={lit} icon={icon} />
+  ) : (
+    <Link
+      to={to}
+      aria-current={lit ? "page" : undefined}
+      aria-keyshortcuts={String(PLACES.findIndex((place) => place.to === to) + 1)}
+    >
+      {icon && <Glyph size={23} weight={lit ? "fill" : "regular"} aria-hidden />}
+      {label}
+    </Link>
   );
 }
 
@@ -157,6 +163,11 @@ export function Shell({ children }: { readonly children: ReactNode }) {
   const [drawer, setDrawer] = useState(false);
   const [palette, setPalette] = useState(() => location.hash === FIND);
   const [help, setHelp] = useState(false);
+  const [feedback, setFeedback] = useState(false);
+  /** Which of the two Adds is open: the bar's, or a phone's. Only one is ever on the screen. */
+  const [adding, setAdding] = useState<"bar" | "phone" | undefined>(() =>
+    location.hash !== ADD ? undefined : matchMedia(PHONE).matches ? "phone" : "bar",
+  );
   useHotkeys({
     find: () => setPalette(true),
     folders: () => setDrawer(true),
@@ -171,6 +182,7 @@ export function Shell({ children }: { readonly children: ReactNode }) {
     setDrawer(false);
     setPalette(false);
     setHelp(false);
+    setAdding(undefined);
   }
   useEveryPage(client !== undefined);
   // A note opened beside the list is a note seen.
@@ -178,6 +190,8 @@ export function Shell({ children }: { readonly children: ReactNode }) {
     select: (location) => location.maskedLocation?.pathname ?? location.pathname,
   });
   const here = placeOf(pathname);
+  // What is added or dropped goes in the person's own record, so never while a company's page is open.
+  const ownRecord = !own.startsWith("/c/");
   const bar = useRef<HTMLElement>(null);
   useGlide(bar, "bar", pathname);
   const main = useRef<HTMLElement>(null);
@@ -200,7 +214,8 @@ export function Shell({ children }: { readonly children: ReactNode }) {
   useEffect(followDevice, []);
   // Found once: coming back to this page later isn't asking again.
   useEffect(() => {
-    if (location.hash === FIND) history.replaceState(history.state, "", location.pathname + location.search);
+    if (location.hash === FIND || location.hash === ADD)
+      history.replaceState(history.state, "", location.pathname + location.search);
   }, []);
   useEffect(() => {
     // A field saves when it's left, and closing the page is leaving it.
@@ -228,7 +243,6 @@ export function Shell({ children }: { readonly children: ReactNode }) {
     <>
       <Tree notes={notesOf(client)} files={files} selected={note ?? beside} onOpen={() => setDrawer(false)} />
       <Files files={files} selected={fileId} onOpen={() => setDrawer(false)} />
-      <CompanySide onOpen={() => setDrawer(false)} />
     </>
   );
   return (
@@ -247,13 +261,14 @@ export function Shell({ children }: { readonly children: ReactNode }) {
             >
               <SidebarSimple size={23} />
             </button>
-            <Link to="/" className="home" aria-label="Your data">
+            <Link to="/" className="home" aria-label="Home">
               <Mark />
             </Link>
           </div>
           <nav ref={bar} data-tour="nav" aria-label="Main">
-            <Places here={here} />
-            <CompanyPlaces />
+            {PLACES.map((place) => (
+              <Place key={place.to} place={place} here={here} />
+            ))}
           </nav>
           <div className="bar-end">
             <Reach status={status} />
@@ -268,8 +283,10 @@ export function Shell({ children }: { readonly children: ReactNode }) {
               <span className="find-label">Find anything</span>
               <kbd>⌘K</kbd>
             </button>
-            <Feedback />
-            <Accounts />
+            {ownRecord && (
+              <AddMenu open={adding === "bar"} onOpenChange={(open) => setAdding(open ? "bar" : undefined)} />
+            )}
+            <Accounts onFeedback={() => setFeedback(true)} />
           </div>
         </header>
         <Drawer open={drawer} onOpenChange={setDrawer} side="left">
@@ -291,18 +308,31 @@ export function Shell({ children }: { readonly children: ReactNode }) {
         </main>
         <nav className="tabs" data-tour="nav" aria-label="Main, at the bottom">
           <div>
-            <Places here={here} icons />
+            {PHONE_PLACES.map((place) =>
+              place !== "add" ? (
+                <Place key={place.to} place={place} here={here} icon />
+              ) : (
+                ownRecord && (
+                  <AddMenu
+                    key="add"
+                    phone
+                    open={adding === "phone"}
+                    onOpenChange={(open) => setAdding(open ? "phone" : undefined)}
+                  />
+                )
+              ),
+            )}
           </div>
           {/* Something to do, not a place to be, so it stands apart from them. */}
           <button type="button" data-tour="find" aria-label="Find" onClick={() => setPalette(true)}>
             <MagnifyingGlass size={25} weight="bold" aria-hidden />
           </button>
         </nav>
-        {/* A file dropped goes in the person's own record, so never while a company's page is open. */}
-        {!own.startsWith("/c/") && <DropAnywhere />}
+        {ownRecord && <DropAnywhere />}
         <AddingDock shown={!/^\/files\/?$/.test(pathname)} />
         <Palette open={palette} onOpenChange={setPalette} onKeys={() => setHelp(true)} />
         <HotkeysHelp open={help} onOpenChange={setHelp} />
+        <Feedback open={feedback} onOpenChange={setFeedback} />
         <Tour phone={phone} />
         <Toasts />
       </div>

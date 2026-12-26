@@ -36,7 +36,7 @@ import { fileLabel } from "./Files.tsx";
 import { pageOf, Proof, proofOf } from "./Proof.tsx";
 
 const PAGES = [
-  { to: "/", label: "Data" },
+  { to: "/", label: "Home" },
   { to: "/files", label: "Files" },
   { to: "/diary", label: "Diary" },
   { to: "/today", label: "Needs you" },

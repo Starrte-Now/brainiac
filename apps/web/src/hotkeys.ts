@@ -60,6 +60,8 @@ function turn(by: 1 | -1): boolean {
   return next !== undefined;
 }
 
+/** Add is in the bar, for the pages with no way to add of their own. */
+const barAdd = () => document.querySelector<HTMLElement>('.bar [data-key="a"]') ?? undefined;
 const place = (n: number) => trigger([...document.querySelectorAll<HTMLElement>(".bar nav a")][n - 1]);
 
 export function useHotkeys(open: { find: () => void; folders: () => void; help: () => void }) {
@@ -81,10 +83,10 @@ export function useHotkeys(open: { find: () => void; folders: () => void; help: 
       case "escape":
         return trigger(inMain("[data-back]")[0]);
       default:
-        return /^[1-6]$/.test(key)
+        return /^[1-4]$/.test(key)
           ? place(Number(key))
           : /^[aexy]$/.test(key)
-            ? trigger(controlFor(key))
+            ? trigger(controlFor(key) ?? (key === "a" ? barAdd() : undefined))
             : false;
     }
   };

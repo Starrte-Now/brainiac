@@ -15,7 +15,8 @@ export default {
           await bar.waitFor();
           const boxes = await Promise.all(
             [
-              ...(await bar.getByRole("link", { name: /Needs you|Data|Files|Diary/ }).all()),
+              ...(await bar.getByRole("link", { name: /Home|Needs you|Files/ }).all()),
+              bar.getByText("Add", { exact: true }),
               bar.getByLabel("Find"),
             ].map((one) => one.boundingBox()),
           );
