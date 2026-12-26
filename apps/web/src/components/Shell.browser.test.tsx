@@ -1,6 +1,6 @@
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { createRoot } from "react-dom/client";
-import { beforeEach, expect, it, vi } from "vite-plus/test";
+import { beforeEach, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 
 import "../styles.css";
@@ -11,6 +11,7 @@ import { routerInPage } from "../../test/router.ts";
 import { tab } from "../../test/tab.ts";
 import { useRecord } from "../record.ts";
 import { Frame } from "./Frame.tsx";
+import { Shell } from "./Shell.tsx";
 
 vi.mock(import("../ask.ts"), async (original) => ({
   ...(await original()),
@@ -123,4 +124,26 @@ it.each([
   expect(ready.length).toBeGreaterThan(5);
   await using frame = await render(<Frame />);
   expect(places(frame.container)).toEqual(ready);
+});
+
+it("keeps an invite's secret for after signing in, and out of the address", async () => {
+  const home = location.href;
+  onTestFinished(() => {
+    history.replaceState(null, "", home);
+    sessionStorage.clear();
+  });
+  // Someone signed out opens the link. Sign-in was just tried, so the page stays put and can be looked at.
+  sessionStorage.setItem("kipi:sent-back", "1");
+  history.replaceState(null, "", "/join#the-secret");
+  vi.mocked(useRecord).mockReturnValue({
+    ...vi.mocked(useRecord)(),
+    client: undefined,
+    status: "signed-out",
+  });
+  await using screen = await render(<Shell>Join</Shell>);
+  await expect
+    .element(screen.getByRole("link", { name: "Sign in" }))
+    .toHaveAttribute("href", "/sign-in?next=%2Fjoin");
+  expect(sessionStorage.getItem("kipi:invite")).toBe("the-secret");
+  expect(location.hash).toBe("");
 });

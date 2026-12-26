@@ -22,6 +22,7 @@ import { useMedia } from "../media.ts";
 import { BASE, PHONE, still } from "../motion.ts";
 import { tourOpen } from "../onboarding.ts";
 import { useHotkeys } from "../hotkeys.ts";
+import { linkHere } from "../invite.ts";
 import { notesOf, start, useOnline, useRecord } from "../record.ts";
 import type { Status } from "../record.ts";
 import { PLACES } from "../places.ts";
@@ -90,6 +91,8 @@ function SignedOut() {
   const [stay] = useState(() => !navigator.onLine || sentBack());
   const signIn = `/sign-in?next=${encodeURIComponent(location.pathname + location.search)}`;
   useEffect(() => {
+    // An invite's link says who it's for after its #, which sign-in wouldn't bring back.
+    if (location.pathname === "/join") linkHere();
     if (stay) forgetSentBack();
     else location.replace(signIn);
   }, [stay, signIn]);
