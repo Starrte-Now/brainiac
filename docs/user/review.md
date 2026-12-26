@@ -15,7 +15,12 @@ The number beside **Needs you** counts only the first part, and **Home** says th
 
 ## Read your record
 
-**Home** asks what you need. Press the question, or `⌘K`, to find anything.
+On a phone, **Home** opens with what is going on:
+
+- **The dots**: One for each item you keep, the newest one large. Those an agent opened, quoted or changed in the last week are amber. Coming up in a list or a search doesn't count. Press the disc to open it, then slide a finger across to read any item.
+- **The sentences**: What is due and what runs out, your newest decision, your projects, work and study, and what your agents used. Kipi fills them in from your items' fields, without an AI, so they work offline. Press a name to see its dot, and press it again to open it.
+
+Then **Home** asks what you need. Press the question, or `⌘K`, to find anything.
 
 - **Ready to copy**: Up to three facts sit under it, each with **Copy**. The numbers your open applications ask for come first, then your other scores and grades, newest first, and your next deadline. One you've replaced is never offered.
 - **The shelves**: Your record is on up to five: **Applying to**, **Study**, **Work**, **You** and **Everything else**. Press one to see a few of its items, anything that looks wrong first. The kinds under them each open a page with every item of that kind. The shelf you opened last stays open.

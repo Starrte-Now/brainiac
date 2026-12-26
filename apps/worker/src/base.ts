@@ -29,6 +29,7 @@ import {
   selectNotes,
   setLevel,
   onboardingActivity,
+  usedLately,
   allowApp,
   authenticate,
   blockApp,
@@ -1315,8 +1316,10 @@ export class Base extends DurableObject<Env> {
     return "status" in ctx ? ctx : notePrivacy(this.sql, noteId, ctx);
   }
 
-  onboardingActivity(): ReturnType<typeof onboardingActivity> {
-    return onboardingActivity(this.sql);
+  onboardingActivity(): ReturnType<typeof onboardingActivity> & {
+    readonly used: ReturnType<typeof usedLately>;
+  } {
+    return { ...onboardingActivity(this.sql), used: usedLately(this.sql, Date.now()) };
   }
 
   activity(): ReturnType<typeof activity> {

@@ -34,11 +34,13 @@ const subscribe = (listener: () => void) => {
 };
 export const usePutOff = () => useSyncExternalStore(subscribe, isPutOff, () => true);
 
+export type Ai = ReturnType<typeof activityOf>;
+
 /**
  * Whether an AI has read the record, and whether any is allowed to. Asked again when someone comes back from connecting
  * one, and undefined until known.
  */
-export function useAi(): { readonly connected: boolean; readonly allowed?: boolean } | undefined {
+export function useAi(): Ai {
   const { status, client } = useRecord();
   const [request, again] = useState(0);
   const online = status === "live";

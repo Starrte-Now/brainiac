@@ -16,6 +16,7 @@ import {
   setLevel,
   changesSince,
   onboardingActivity,
+  usedLately,
   connect,
   principalOf,
   project,
@@ -253,6 +254,27 @@ export const connectionCases: Record<string, Case> = {
     equal(onboardingActivity(sql).connected, true);
     disconnect(sql, client.id);
     equal(onboardingActivity(sql).connected, false);
+  },
+  "a note counts as used when an agent opens it, not when a list holds it or a week has gone": (sql) => {
+    migrate(sql);
+    same(usedLately(sql, T0), { by: [], notes: [] });
+    const agent = granted(sql, { level: "write" });
+    const create = (title: string) =>
+      callTool(sql, "create", { type: "Project", fields: { title } }, via(agent, T0 - 8 * DAY_MS));
+    ok(create("BusKoi").ok && create("Harbour").ok);
+    const [first, second] = sql.all<{ id: string }>("SELECT id FROM notes ORDER BY seq");
+    ok(first && second);
+    same(usedLately(sql, T0).notes, []);
+    ok(callTool(sql, "query", { type: "Project" }, via(agent)).ok);
+    ok(callTool(sql, "get", { ids: [second.id] }, { ...via(agent), background: true }).ok);
+    same(usedLately(sql, T0).notes, []);
+    ok(callTool(sql, "get", { ids: [first.id] }, via(agent)).ok);
+    ok(callTool(sql, "get", { ids: [first.id] }, via(agent)).ok);
+    const lately = usedLately(sql, T0);
+    same(lately.notes, [{ id: first.id, times: 2 }]);
+    equal(lately.by.length, 1);
+    disconnect(sql, agent.id);
+    same(usedLately(sql, T0).notes, []);
   },
   "only the creating connection can demonstrate reading its saved project again": (sql) => {
     migrate(sql);

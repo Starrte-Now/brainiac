@@ -18,6 +18,7 @@ export {
 } from "./approvals.ts";
 export {
   onboardingActivity,
+  usedLately,
   activity,
   auditOf,
   FOLLOW_UP_MS,
