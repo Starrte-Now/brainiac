@@ -17,7 +17,7 @@ The number beside **Needs you** counts only the first part, and **Home** says th
 
 On a phone, **Home** opens with what is going on:
 
-- **The dots**: One for each item you keep, with those of a kind together. Those an agent opened, quoted or changed in the last week are amber. Coming up in a list or a search doesn't count. Hold the disc and your kinds open under it: slide down to one, such as **Papers**, and let go to go there. Its dots stay lit, and the line beside them says how many of them your AI used. Slide back up and let go to stay on **Home**. A tap opens the same list to press.
+- **The dots**: One for each item you keep, with those of a kind together. Those an agent opened, quoted or changed in the last week are amber. Coming up in a list or a search doesn't count. Hold the disc and your kinds open under it: slide down to one, such as **Papers**, and let go to go there. Its dots stay lit, and the line beside them says how many of them your AI used. Slide back up and let go to stay on **Home**. A tap opens the same list to press. The first time you open **Home**, it shows you how once; touch anything to end that.
 - **The sentences**: What is due and what runs out, your newest decision, your projects, work and study, and what your agents used. Kipi fills them in from your items' fields, without an AI, so they work offline. A thin amber line marks a name an agent used. Press a name to open it.
 
 Then **Home** asks what you need. Press the question, or `⌘K`, to find anything.

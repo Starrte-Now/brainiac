@@ -33,7 +33,10 @@ const uses = (...ids: ReadonlyArray<string>): Ai => ({
   used: { by: ["claude.ai"], notes: ids.map((id) => ({ id, times: 3 })) },
 });
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => {
+  localStorage.clear();
+  localStorage.setItem("kipi:shown-dots", "1");
+});
 
 const middle = (target: Element) => {
   const { top, bottom } = target.getBoundingClientRect();
@@ -155,4 +158,43 @@ it("claims nothing of an AI until it is known", async () => {
   await expect.element(screen.getByText("6 notes in your record")).toBeVisible();
   await screen.rerender(ui({ connected: false }));
   await expect.element(screen.getByText("6 notes. The ones your AI uses will light up.")).toBeVisible();
+});
+
+it("shows once how the disc is held, and goes nowhere", async () => {
+  localStorage.clear();
+  await page.viewport(390, 844);
+  await using screen = await render(ui(uses(idOf(0))));
+  await expect.element(screen.getByText("Hold, slide, then let go")).toBeVisible();
+  await expect
+    .poll(() => screen.container.querySelector("[data-picked]")?.textContent, { timeout: 6000 })
+    .toBe("Projects 3");
+  // No one can press or hear what only shows.
+  expect(screen.container.querySelector(".brief-kinds")).toHaveProperty("inert", true);
+  await expect.poll(() => screen.container.querySelector(".brief-finger"), { timeout: 6000 }).toBeNull();
+  expect(screen.container.querySelector(".brief-kinds")).toBeNull();
+  expect(screen.router.state.location.hash).toBe("");
+  expect(localStorage.getItem("kipi:shown-dots")).toBe("1");
+});
+
+it("stops showing at the first press, which lands", async () => {
+  localStorage.clear();
+  await page.viewport(390, 844);
+  await using screen = await render(ui(uses(idOf(0))));
+  await expect.poll(() => screen.container.querySelector(".brief-kinds"), { timeout: 6000 }).not.toBeNull();
+  await screen.getByRole("link", { name: "Harbour" }).click({ force: true });
+  await expect.poll(() => screen.router.state.location.pathname).toBe(`/n/${idOf(0)}`);
+  await expect.poll(() => screen.container.querySelector(".brief-finger, .brief-kinds")).toBeNull();
+});
+
+it("keeps the page its size while it is pressed", async () => {
+  await page.viewport(390, 844);
+  await using screen = await render(<section className="overview home">{ui(uses())}</section>);
+  const home = screen.container.querySelector(".home");
+  const map = screen.getByRole("button", { name: /^Your notes/ });
+  const stays = async () => {
+    await expect.poll(() => home?.matches(":active")).toBe(true);
+    expect(home && getComputedStyle(home).scale).toBe("none");
+    expect(home?.getAnimations()).toEqual([]);
+  };
+  await Promise.all([map.click({ delay: 800 }), stays()]);
 });

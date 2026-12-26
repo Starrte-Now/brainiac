@@ -1,10 +1,11 @@
 import type { Item, QuestionNote } from "@kipi/core";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import type { PointerEvent } from "react";
 
 import { aiName, briefOf } from "../brief.ts";
 import type { Used } from "../brief.ts";
+import { calm } from "../motion.ts";
 import { dotsFor, HALF, MARK_COUNT, pathOf } from "../dots.ts";
 import type { Dots } from "../dots.ts";
 import { groupLabel } from "../names.ts";
@@ -12,18 +13,20 @@ import type { Ai } from "../offer.ts";
 import { shelvesOf } from "../shelves.ts";
 import { plural } from "./Rows.tsx";
 
+/** Someone has gone somewhere by holding the disc, and so needn't be told they can. */
 const HELD = "kipi:held-dots";
-/** Whether someone has gone somewhere by holding the disc, and so needn't be told they can. */
-const hasHeld = () => {
+/** They have been shown how. */
+const SHOWN = "kipi:shown-dots";
+const isKept = (key: string) => {
   try {
-    return localStorage.getItem(HELD) !== null;
+    return localStorage.getItem(key) !== null;
   } catch {
     return false;
   }
 };
-const keepHeld = () => {
+const keep = (key: string) => {
   try {
-    localStorage.setItem(HELD, "1");
+    localStorage.setItem(key, "1");
   } catch {
     // Told again next time.
   }
@@ -182,6 +185,23 @@ function DotMap({
   );
 }
 
+const STOPS = ["pointerdown", "keydown", "wheel", "scroll", "visibilitychange"] as const;
+const SHOW_AFTER_MS = 1200;
+
+/** Resolves false if it was stopped first. */
+const pause = (ms: number, { signal }: AbortController) =>
+  new Promise<boolean>((resolve) => {
+    if (signal.aborted) {
+      resolve(false);
+      return;
+    }
+    const timer = setTimeout(() => resolve(true), ms);
+    signal.addEventListener("abort", () => {
+      clearTimeout(timer);
+      resolve(false);
+    });
+  });
+
 /** What is going on in the record: a dot for each note, which is also the way to any kind, and a few sentences. */
 export function Brief({
   items,
@@ -199,9 +219,12 @@ export function Brief({
   /** Where the kinds start, just under what is said, and whether a finger is still down on them. */
   const [open, setOpen] = useState<{ readonly top: number; readonly held: boolean }>();
   const [picked, setPicked] = useState<string>();
-  const [told, setTold] = useState(hasHeld);
+  const [told, setTold] = useState(() => isKept(HELD));
   const said = useRef<HTMLParagraphElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  /** A finger that isn't theirs is showing them how. */
+  const [showing, setShowing] = useState(false);
+  const finger = useRef<HTMLDivElement>(null);
 
   const kinds = useMemo(() => shelvesOf(items).flatMap((shelf) => shelf.kinds), [items]);
   const { ids, large, dots } = useMemo(() => {
@@ -233,6 +256,69 @@ export function Brief({
     return kinds[at]?.[0];
   };
 
+  const openAt = (held: boolean) => setOpen({ top: said.current?.getBoundingClientRect().bottom ?? 0, held });
+  const slideTo = (y: number) => {
+    const next = kindAt(y);
+    if (next !== picked) setPicked(next);
+    return next !== picked && next !== undefined;
+  };
+
+  const showOpen = useEffectEvent(() => openAt(true));
+  const showSlide = useEffectEvent((y: number) => slideTo(y));
+  const many = kinds.length > 1;
+  // Once, and only to someone who is looking at it and doing nothing else. Anything they do ends it.
+  useEffect(() => {
+    if (!many || isKept(SHOWN) || calm()) return;
+    const stop = new AbortController();
+    const end = () => stop.abort();
+    for (const type of STOPS) document.addEventListener(type, end, { capture: true, passive: true });
+    let began = false;
+    const show = async () => {
+      if (!(await pause(SHOW_AFTER_MS, stop))) return;
+      if (document.hidden || scrollY > 0 || document.querySelector("dialog[open], [role=dialog]")) return;
+      keep(SHOWN);
+      began = true;
+      setShowing(true);
+      if (!(await pause(50, stop))) return;
+      const dot = finger.current;
+      const disc = dot?.parentElement?.querySelector(".brief-map")?.getBoundingClientRect();
+      if (!dot || !disc) return;
+      const x = disc.left + disc.width / 2;
+      const start = disc.top + disc.height / 2;
+      const move = async (from: number, to: number, duration: number) => {
+        const slide = dot.animate(
+          [{ transform: `translate(${x}px, ${from}px)` }, { transform: `translate(${x}px, ${to}px)` }],
+          { duration, easing: "ease-in-out", fill: "forwards" },
+        );
+        while (slide.playState === "running") {
+          if (!(await pause(16, stop))) return false;
+          const { top, height } = dot.getBoundingClientRect();
+          showSlide(top + height / 2);
+        }
+        return pause(500, stop);
+      };
+      // It lands, holds, goes down to the third kind or the last, and comes back to leave them where they were.
+      dot.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300 });
+      if (!(await move(start, start, 300))) return;
+      showOpen();
+      if (!(await pause(400, stop))) return;
+      const rows = document.querySelectorAll(".brief-kinds a");
+      const row = rows[Math.min(2, rows.length - 1)]?.getBoundingClientRect();
+      if (!row || !(await move(start, row.top + row.height / 2, 1100))) return;
+      await move(row.top + row.height / 2, start, 700);
+    };
+    void show().finally(() => {
+      if (!began) return;
+      setShowing(false);
+      setOpen(undefined);
+      setPicked(undefined);
+    });
+    return () => {
+      end();
+      for (const type of STOPS) document.removeEventListener(type, end, { capture: true });
+    };
+  }, [many]);
+
   useEffect(() => {
     if (!open) return;
     const away = ({ target }: MouseEvent) => {
@@ -261,29 +347,31 @@ export function Brief({
         lit={lit}
         large={large}
         picked={mine}
-        open={open !== undefined}
+        open={open !== undefined && !showing}
         onOpen={(held) => {
-          setOpen({ top: said.current?.getBoundingClientRect().bottom ?? 0, held });
+          openAt(held);
           if (held) tick();
         }}
         onClose={close}
         onSlide={(y) => {
-          const next = kindAt(y);
-          if (next === picked) return;
-          setPicked(next);
-          if (next !== undefined) tick();
+          if (slideTo(y)) tick();
         }}
         onLetGo={(y) => {
           const type = kindAt(y);
           close();
           if (type === undefined) return;
-          keepHeld();
+          keep(HELD);
           setTold(true);
           void navigate({ to: "/", hash: type });
         }}
       />
       {open && (
-        <nav className="brief-kinds" aria-label="Kinds" style={{ top: open.top, "--kinds": kinds.length }}>
+        <nav
+          className="brief-kinds"
+          aria-label="Kinds"
+          inert={showing}
+          style={{ top: open.top, "--kinds": kinds.length }}
+        >
           <div ref={list}>
             {kinds.map(([type, { length }]) => (
               <Link
@@ -314,17 +402,20 @@ export function Brief({
               />
             )}
           </span>
-          {!told && (
+          {(!told || showing) && (
             <small>
-              {open?.held
-                ? mine
-                  ? "Let go to open"
-                  : "Let go here to stay"
-                : "Hold the circle to go to a kind"}
+              {showing
+                ? "Hold, slide, then let go"
+                : open?.held
+                  ? mine
+                    ? "Let go to open"
+                    : "Let go here to stay"
+                  : "Hold the circle to go to a kind"}
             </small>
           )}
         </span>
       </p>
+      {showing && <div ref={finger} className="brief-finger" aria-hidden />}
       <div className="brief-lines">
         {sentences.map((parts) => (
           <p key={parts.map((part) => (typeof part === "string" ? part : part.text)).join("")}>

@@ -438,13 +438,13 @@
 .walk a,
 .company-head nav a,
 .account,
-.home {
+.bar .home {
   transition:
     color var(--fast) ease,
     background-color var(--fast) ease,
     scale var(--base) var(--ease);
 }
-:is(.ask-kind, .back, .tabs a, .company-head nav a, .account, .home, .walk a):active {
+:is(.ask-kind, .back, .tabs a, .company-head nav a, .account, .bar .home, .walk a):active {
   scale: 0.96;
 }
 :is(.shelved-open, .moment, .tree-row):active {
