@@ -147,6 +147,14 @@ export const STARTER_TYPES: Manifest["types"] = {
   TestScore: fromCatalog("test-score@1"),
 };
 
+/** What can type into a form for the person. A list, so a note can't put words of its own in a form's rules. */
+export const FILL_WITH = [
+  "OpenCode Browse",
+  "Claude in Chrome",
+  "my browser's own agent",
+  "I copy it",
+] as const;
+
 export const BUILT_IN_TYPES: Manifest["types"] = {
   ...STARTER_TYPES,
   Fact: {
@@ -164,12 +172,16 @@ export const BUILT_IN_TYPES: Manifest["types"] = {
     folder: "settings",
     key: ["kind"],
     fields: {
-      kind: { values: ["agents", "glossary", "views", "review", "outputs", "diary"], required: true },
+      kind: {
+        values: ["agents", "glossary", "views", "review", "outputs", "diary", "forms"],
+        required: true,
+      },
       terms: { kind: "mapping", example: "{CGPA: GPA, NTU: Northvale Technical University}" },
       never: {
         kind: "list",
         example: "[CEH, {say: Certified Ethical Hacker, unless: Team Matrix, because: it is a course}]",
       },
+      fill_with: { values: [...FILL_WITH] },
     },
   },
   Document: {

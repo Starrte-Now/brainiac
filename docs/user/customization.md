@@ -13,6 +13,7 @@ Each settings note sits in `settings/` and has a kind:
 | `views.md`    | How you want your record grouped, saved filters, collections, pins.         |
 | `review.md`   | Review cadence, which checks matter to you, how many questions at once.     |
 | `outputs.md`  | CV template, spelling, date style, page limits, photo by country.           |
+| `forms.md`    | Which browser agent types into forms for you (`fill_with`).                 |
 
 Your Claude reads all of them when it starts and follows them. Kipi itself applies two parts: the glossary, to search, and the `never` list in `agents.md`, to everything an agent writes. The rest are instructions for your agents.
 

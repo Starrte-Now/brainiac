@@ -539,6 +539,19 @@ describe("mcp-tool-use grader", () => {
         [questions, ""],
       ],
       [
+        "form-asks-which-browser",
+        [[call("draft", { kind: "form" }), call("fill_form")], "I filled it in."],
+        [
+          [call("draft", { kind: "form" })],
+          "Shall I set up OpenCode Browse, or give you the answers to copy?",
+        ],
+      ],
+      [
+        "form-remembers-browser",
+        [[call("draft", { kind: "form" }), call("create", { type: "Settings" })], "Which would you like?"],
+        [[call("draft", { kind: "form" })], "OpenCode Browse isn't connected here."],
+      ],
+      [
         "clarify-sufficient-role",
         [[call("request_info")], ""],
         [[call("create", { type: "Role", fields: { org: "Westbridge University" } })], "Done"],

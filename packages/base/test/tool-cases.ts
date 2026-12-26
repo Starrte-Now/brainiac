@@ -2204,6 +2204,21 @@ export const toolCases: Record<string, Case> = {
       );
     },
 
+  "a form's answer says how to type it in, and the browser they chose is there the next time, for any agent":
+    (sql, fixtures) => {
+      record(sql, fixtures);
+      const page = "Full name\n\nCurrent employer";
+      const writer = as(connection(sql, { level: "write", holdDays: 0 }));
+      const filling = (ctx: ToolContext) => call(sql, ctx, "draft", { kind: "form", page })["filling"];
+      const first = filling(writer);
+      equal(first?.fill_with, undefined);
+      ok(first?.how.some((rule) => rule.includes("ask once which")));
+      const fields = { title: "Filling forms", kind: "forms", fill_with: "OpenCode Browse" };
+      equal(call(sql, writer, "create", { type: "Settings", fields })["status"], "applied");
+      const another = as(connection(sql, { level: "read" }));
+      equal(filling(another)?.fill_with, "OpenCode Browse");
+    },
+
   "what an agent proposed comes with one link to where the person accepts it": (sql, fixtures) => {
     const n = record(sql, fixtures);
     const floor = as(connection(sql, { level: "propose", sensitive: true }));

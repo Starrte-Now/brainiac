@@ -10,6 +10,7 @@ import {
   contextsOf,
   detect,
   FieldSpec,
+  FILL_WITH,
   fieldsText,
   findClash,
   findQuestions,
@@ -3684,6 +3685,16 @@ const FORM_RULES = [
   "Then say briefly what is empty, what you worked out and how, any reason or plan you framed for them, and that nothing outside checked was verified. Offer to save what they answer, so the next form has it.",
 ];
 
+/** How an agent gets a form onto the page. Only a form's answer carries it, so no other session pays for it. */
+const FILLING = [
+  "This is for typing into the page. When they only want the answers, give those.",
+  "Type with a browser tool you already have: OpenCode Browse, Claude in Chrome, or an agentic browser's own. fill_with, when it's here, is the one they chose.",
+  'With no browser tool and no fill_with, ask once which they\'d like: a browser agent they already use, OpenCode Browse, or the answers to copy. Browse is an extension that lets their agents use the tabs they lend it. Its page, https://github.com/anomalyco/browse, says how to install it. They can, or you can once they\'ve seen the exact command and said yes to it. Then keep the choice: create {type: "Settings", fields: {title: "Filling forms", kind: "forms", fill_with}}, or update the one there.',
+  "For a scholarship, visa or admission form, or when they ask to check, go a section at a time: show each answer, where it's from and whether they've checked it, and type the section once they say it's right. Fill any other form through, then say what you typed.",
+  "Hand them the tab for a sign-in, a captcha, a password or an ID number, and never type those yourself. Leave Submit to them.",
+  "A long form takes days. Before you stop, write under ## Progress in its Application note: the sections done, what's left, the files it still wants and who you wait on. Start from there next time.",
+];
+
 const INBOX_NAMED = 10;
 
 function form(sql: Sql, ctx: Call, page: string, target: NoteRow | undefined) {
@@ -3701,6 +3712,9 @@ function form(sql: Sql, ctx: Call, page: string, target: NoteRow | undefined) {
   for (const { note } of taken) ctx.shown.add(note.id);
   const rules = seen.filter((note) => note.type === "Settings" && fieldsOf(note)["kind"] === "agents");
   for (const { id } of rules) ctx.shown.add(id);
+  const chose = seen.find((note) => note.type === "Settings" && fieldsOf(note)["kind"] === "forms");
+  if (chose) ctx.shown.add(chose.id);
+  const fillWith = chose && FILL_WITH.find((one) => one === fieldsOf(chose)["fill_with"]);
   const questions = seen.filter((note) => note.type === "Question");
   const waiting = proposalRows(sql, ctx, { open: true, changes: false }).length;
   const unfiled = seen.filter((note) => note.type === "InboxItem");
@@ -3745,12 +3759,13 @@ function form(sql: Sql, ctx: Call, page: string, target: NoteRow | undefined) {
     }),
     ...(!reader.sensitive && { scope: { sensitive: false } }),
     rules: FORM_RULES,
+    filling: { ...(fillWith !== undefined && { fill_with: fillWith }), how: FILLING },
     house_rules: rules.map(houseRule),
     message: `${
       left.length === 0
         ? `These are all ${taken.length} current notes you can see, so fill the form now: searching again finds nothing more.`
         : `These ${taken.length} notes fit the page best; leftByFolder counts the ones that fit it less. For a field they don't answer, ask once with ask {mode: "context"}, naming every such field together.`
-    }${waiting + unfiled.length > 0 ? " What waits in notInRecordYet may answer an empty field: get an inbox item by path or query Proposal, and tell the person it isn't filed." : ""} A document's own pages aren't here: get its path if a field needs them. To type it into the page through the person's extension, call fill_form${company ? " in their own record, with these values" : ""}.${company ? " A founder's own history (studies, past roles) is in their own record: draft the same page there, and say which record each answer is from. Money is in finance/, which only owners see." : scopeNoteOf(reader)}`,
+    }${waiting + unfiled.length > 0 ? " What waits in notInRecordYet may answer an empty field: get an inbox item by path or query Proposal, and tell the person it isn't filed." : ""} A document's own pages aren't here: get its path if a field needs them. filling says how to type it into the page. Only when they ask for Kipi's own extension, call fill_form${company ? " in their own record, with these values" : ""}.${company ? " A founder's own history (studies, past roles) is in their own record: draft the same page there, and say which record each answer is from. Money is in finance/, which only owners see." : scopeNoteOf(reader)}`,
   });
 }
 
