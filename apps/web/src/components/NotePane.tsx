@@ -22,6 +22,7 @@ import { NoteState } from "./NoteState.tsx";
 import { Say } from "./Say.tsx";
 import { Proof, proofOf } from "./Proof.tsx";
 import { Requirements } from "./Requirements.tsx";
+import { SaysHere, saysSomething } from "./SaysHere.tsx";
 import { SearchGap } from "./SearchGap.tsx";
 import { SyncState } from "./SyncState.tsx";
 import { TitleEdit } from "./TitleEdit.tsx";
@@ -220,6 +221,9 @@ export function NotePane({
       <div className="note-grid">
         <div className="note-main">
           {file && <KindForm key={file.sha256} file={file} />}
+          {file && saysSomething(file) && (
+            <SaysHere key={`says:${file.sha256}`} client={client} noteId={noteId} file={file} />
+          )}
           {application && (
             <Requirements
               client={client}
@@ -240,7 +244,7 @@ export function NotePane({
             noteId={noteId}
             manifest={manifest}
             schema={typeSpec(manifest, data["type"]) !== undefined}
-            {...(file && data["type"] === "Document" && { always: DOCUMENT_DETAILS })}
+            {...(file && data["type"] === "Document" && !saysSomething(file) && { always: DOCUMENT_DETAILS })}
             disabled={readOnly}
             onPoint={(field, value) => setOn({ noteId, field, value })}
           />

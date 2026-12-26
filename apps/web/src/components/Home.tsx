@@ -48,6 +48,42 @@ export function Slips({ hands }: { readonly hands: ReadonlyArray<AtHand> }) {
   );
 }
 
+const SLOTS = [
+  { label: "CGPA", types: ["Education"], said: "Your degree and its grade", kind: "Education" },
+  { label: "Test score", types: ["TestScore"], said: "IELTS, TOEFL, GRE", kind: "TestScore" },
+  { label: "Passport", types: ["IdDocument"], said: "Its number, and when it expires" },
+  { label: "Next deadline", types: ["Application"], said: "What you're applying to", kind: "Application" },
+] as const;
+/** Past this many things, someone knows what Kipi is for, and an empty slot is only in the way. */
+const FEW = 8;
+
+/** What nearly every form asks for, with room left for what isn't here yet. */
+export function Slots({ items }: { readonly items: ReadonlyArray<Item> }) {
+  const has = new Set(items.map(({ type }) => type));
+  const empty = SLOTS.filter(({ types }) => !types.some((type) => has.has(type)));
+  if (items.length > FEW || empty.length === 0) return null;
+  return (
+    <section className="slots" aria-label="Worth adding next">
+      <p>Forms ask for these most.</p>
+      <ul>
+        {empty.map((slot) => (
+          <li key={slot.label}>
+            <Link
+              {...("kind" in slot
+                ? { to: "/new" as const, search: { kind: slot.kind } }
+                : { to: "/secrets" as const, search: { add: true as const } })}
+            >
+              <small>{slot.label}</small>
+              <strong>Add</strong>
+              <span>{slot.said}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 /** The shelf left open, so coming back from a note finds the page as it was. */
 let left: string | undefined;
 

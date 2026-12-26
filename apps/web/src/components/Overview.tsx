@@ -20,7 +20,7 @@ import { yearsOf } from "../years.ts";
 import { Beside } from "./Beside.tsx";
 import { CheckProfiles } from "./Drift.tsx";
 import { Files } from "./Files.tsx";
-import { Ask, OtherWays, Shelves, Slips, ToDiary } from "./Home.tsx";
+import { Ask, OtherWays, Shelves, Slips, Slots, ToDiary } from "./Home.tsx";
 import { PageLoading } from "./Loading.tsx";
 import { FirstNeed } from "./NeedsYou.tsx";
 import { Peek } from "./Peek.tsx";
@@ -266,8 +266,9 @@ export function Overview() {
           </p>
         )}
         <MissingFromSearch online={status === "live"} />
-        <ConnectOffer />
+        <Slots items={items} />
         <Shelves items={items} notes={notes} now={now} reading={{ ...reading, beside: false }} />
+        <ConnectOffer />
         <OtherWays dated={years !== undefined} />
         {phone && <ToDiary />}
       </section>
