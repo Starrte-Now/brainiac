@@ -27,6 +27,7 @@ export interface McpOptions {
     request: Request,
   ) => Promise<{ readonly userId: string; readonly clientId: string } | undefined>;
   readonly passages?: boolean;
+  readonly skill?: () => Promise<string>;
   readonly devUser?: (token: string) => Promise<string | undefined>;
 }
 
@@ -120,7 +121,11 @@ export async function serveMcp(request: Request, records: Records, options: McpO
       calls.push(answer);
       return answer;
     },
-    { ...(options.passages && { passages: true }), ...(via.background && { unattended: true }) },
+    {
+      ...(options.passages && { passages: true }),
+      ...(via.background && { unattended: true }),
+      ...(options.skill && { skill: options.skill }),
+    },
   );
   // Only for a client that asks (scripts/latency.ts): a header goes out before the answer, so this one waits for the
   // tool to end. Everyone else gets each answer as it comes, and the library's keep-alive while a tool is slow. A tool

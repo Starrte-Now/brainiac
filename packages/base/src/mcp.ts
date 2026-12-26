@@ -6,6 +6,7 @@ import { approvedInChat } from "./approve-in-chat.ts";
 import { runs } from "./chat.ts";
 import { PROMPTS } from "./prompts.ts";
 import { READS } from "./reads.ts";
+import { serveSkill } from "./skill.ts";
 import { ASK_PASSAGES, TOOLS } from "./tools.ts";
 import type { Answer } from "./tools.ts";
 
@@ -21,11 +22,13 @@ const say = (text: string) => ({
 export interface Serving {
   readonly passages?: boolean;
   readonly unattended?: boolean;
+  /** The text of Kipi's skill. A laptop answering offline has none to give. */
+  readonly skill?: () => Promise<string>;
 }
 
 function toolServer(
   call: (name: string, args: unknown) => Promise<Answer>,
-  { passages, unattended = false }: Serving,
+  { passages, unattended = false, skill }: Serving,
 ): McpServer {
   const server = new McpServer({ name: "kipi", version: "0.0.0" }, { instructions: INSTRUCTIONS });
   for (const [name, tool] of Object.entries(TOOLS)) {
@@ -65,6 +68,7 @@ function toolServer(
       );
     else server.registerPrompt(name, { title, description }, () => say(prompt.text()));
   }
+  if (skill) serveSkill(server, skill);
   return server;
 }
 

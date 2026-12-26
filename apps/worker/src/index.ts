@@ -508,6 +508,11 @@ export default {
       return withDb(env, ctx, (pool) =>
         serveMcp(request, records(env, ctx, pool), {
           passages: asksPassages(env),
+          skill: async () => {
+            const file = await env.ASSETS.fetch(new URL("/skill.md", url));
+            if (!file.ok) throw new Error(`The site has no skill.md: ${file.status}`);
+            return file.text();
+          },
           ...(oauth && { oauth: (asking) => oauth.client(asking) }),
           ...(devToken && {
             devUser: async (token) => (await import("./dev.ts")).mcpTokenUser(token, devToken),

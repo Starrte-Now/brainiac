@@ -12,6 +12,8 @@ Press your initial in the corner, open **Settings → AI access** and find **Con
 - **Grok**: **Copy and open Grok** copies the URL and opens Grok's connectors. Add a custom connector named Kipi and paste the URL.
 - **Any other client**: Under **Another AI**, copy the **Remote MCP URL** (`https://<domain>/mcp`) and add it with Streamable HTTP and OAuth. Kipi needs a client that identifies itself with a client metadata URL (CIMD). Copying the URL does not authorize anything.
 
+Claude also gets Kipi's skill with the connection, which teaches it how to work with your record. There's nothing to install. It can take a day to show in a connection you made before.
+
 ### Command line clients
 
 - **Claude Code**:

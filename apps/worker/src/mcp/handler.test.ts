@@ -1,3 +1,7 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { type } from "arktype";
 import { expect, it, onTestFinished, vi } from "vite-plus/test";
 
@@ -305,4 +309,55 @@ it.each([
   const plain = await modern(tool, capabilities, {}, { headers });
   expect(plain.inputRequests).toBeUndefined();
   expect(plain.content?.[0]?.text).toBe(JSON.stringify(HELD));
+});
+
+const SKILL_URI = "skill://kipi/SKILL.md";
+const SKILL_TEXT = readFileSync(
+  join(import.meta.dirname, "../../../cli/plugin/skills/kipi/SKILL.md"),
+  "utf8",
+);
+const Skills = type({
+  result: {
+    "skills?": type({
+      uri: "string",
+      frontmatter: { name: "string", description: "string" },
+      resources: type({ uri: "string", digest: "string", size: "number" }).array(),
+    }).array(),
+    "contents?": type({ uri: "string", text: "string" }).array(),
+    "capabilities?": { "extensions?": "object" },
+  },
+});
+/** What a client that takes skills asks for, one request at a time. */
+const skills = async (method: string, params: object = {}, name?: string) => {
+  const request = new Request("https://kipi.test/mcp", {
+    method: "POST",
+    headers: {
+      authorization: "Bearer brd_test",
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+      "mcp-protocol-version": NEWEST,
+      "mcp-method": method,
+      ...(name !== undefined && { "mcp-name": name }),
+    },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params: { ...params, _meta: meta } }),
+  });
+  const res = await serveMcp(request, records(found), {
+    devUser: async () => "nadia",
+    skill: async () => SKILL_TEXT,
+  });
+  const text = await res.text();
+  return Skills.assert(JSON.parse(text.slice(text.indexOf("{")))).result;
+};
+
+it("gives Kipi's skill to a client that takes skills, with the bytes its listing promises", async () => {
+  const found = await skills("server/discover");
+  expect(found.capabilities?.extensions).toHaveProperty(["io.modelcontextprotocol/skills"]);
+  const [entry] = (await skills("skills/list")).skills ?? [];
+  expect(entry).toMatchObject({ uri: SKILL_URI, frontmatter: { name: "kipi" } });
+  const [file] = (await skills("resources/read", { uri: SKILL_URI }, SKILL_URI)).contents ?? [];
+  expect(file?.text).toBe(SKILL_TEXT);
+  const digest = createHash("sha256").update(SKILL_TEXT).digest("hex");
+  expect(entry?.resources).toEqual([
+    { uri: SKILL_URI, digest: `sha256:${digest}`, size: new TextEncoder().encode(SKILL_TEXT).length },
+  ]);
 });
